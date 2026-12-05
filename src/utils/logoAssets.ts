@@ -1,7 +1,7 @@
-import officialLogoPng from '../assets/images/gcap_official_logo.png';
-import luxuryGoldImg from '../assets/images/gcap_luxury_logo_1790665820788.jpg';
-import officialSealImg from '../assets/images/gcap_emblem_seal_1790665840672.jpg';
-import corporateEliteImg from '../assets/images/gcap_hd_logo_premium_1790349527564.jpg';
+const officialLogoPng = '/assets/images/gcap_official_logo.png';
+const luxuryGoldImg = '/assets/images/gcap_luxury_logo_1790665820788.jpg';
+const officialSealImg = '/assets/images/gcap_emblem_seal_1790665840672.jpg';
+const corporateEliteImg = '/assets/images/gcap_hd_logo_premium_1790349527564.jpg';
 
 export interface LogoAssetInfo {
   id: string;

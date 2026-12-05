@@ -27,9 +27,9 @@ const INITIAL_TRANSACTIONS: Transaction[] = [
     id: 'WTH3260749976',
     referenceId: 'WTH3260749976',
     userId: 'usr-1790000000555',
-    userLoginId: '7808056040',
+    userLoginId: '7564841400',
     userName: 'Amit Kumar',
-    userPhone: '7808056040',
+    userPhone: '+91 7564841400',
     type: 'WITHDRAWAL',
     amount: 818.4,
     grossAmount: 880.0,
@@ -78,96 +78,231 @@ export function mergeTransactionsSafely(incoming: Transaction[], existing: Trans
   });
 }
 
-export function computeAuthoritativeWallet(userId?: string, userProfile?: UserProfile | null): Wallet {
+const round2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
+
+export function doesRecordBelongToUser(
+  userOrId: string | Partial<UserProfile> | null | undefined,
+  record: { userId?: string; userLoginId?: string; userPhone?: string } | null | undefined
+): boolean {
+  if (!userOrId || !record) return false;
+
+  const cleanDigits = (v: any) => String(v || '').replace(/[^0-9]/g, '');
+  const getLast10 = (v: any) => {
+    const d = cleanDigits(v);
+    return d.length >= 10 ? d.slice(-10) : d;
+  };
+
+  let targetId = '';
+  let targetLogin = '';
+  let targetPhone10 = '';
+
+  if (typeof userOrId === 'string') {
+    const raw = userOrId.toLowerCase().trim();
+    if (!raw) return false;
+    targetId = raw;
+    targetLogin = raw;
+    targetPhone10 = getLast10(raw);
+  } else {
+    targetId = String(userOrId.id || '').toLowerCase().trim();
+    targetLogin = String(userOrId.loginId || '').toLowerCase().trim();
+    targetPhone10 = getLast10(userOrId.phone || userOrId.loginId || '');
+  }
+
+  const rUserId = String(record.userId || '').toLowerCase().trim();
+  const rLoginId = String(record.userLoginId || '').toLowerCase().trim();
+  const rPhone10 = getLast10(record.userPhone || '');
+
+  // Strict guard: if BOTH sides carry canonical `usr-...` IDs and they differ, never match across users via stale loginId/phone
+  if (targetId.startsWith('usr-') && rUserId.startsWith('usr-') && targetId !== rUserId) {
+    return false;
+  }
+
+  if (targetId && rUserId && targetId === rUserId) return true;
+  if (targetId && rUserId && targetId.replace(/^usr-/, '') === rUserId.replace(/^usr-/, '') && targetId.replace(/^usr-/, '').length >= 6) {
+    return true;
+  }
+  if (targetLogin && rLoginId && targetLogin === rLoginId) return true;
+  if (targetLogin && rUserId && targetLogin === rUserId) return true;
+  if (targetId && rLoginId && targetId === rLoginId) return true;
+  if (targetPhone10 && targetPhone10.length === 10 && rPhone10 && targetPhone10 === rPhone10) return true;
+  if (targetPhone10 && targetPhone10.length === 10 && rLoginId === targetPhone10) return true;
+
+  return false;
+}
+
+export function reconcileUserWallet(
+  userOrId: string | Partial<UserProfile> | null | undefined,
+  baseWallet?: Partial<Wallet> | null,
+  allInvestments?: ActiveInvestment[],
+  allTransactions?: Transaction[]
+): Wallet {
+  const existing = { ...INITIAL_WALLET, ...(baseWallet || {}) };
+  const isAdminTarget =
+    typeof userOrId === 'object' && userOrId !== null
+      ? (userOrId.role === 'ADMIN' || String(userOrId.id || '').toLowerCase() === 'usr-admin-01' || String(userOrId.loginId || '').toLowerCase() === 'admin')
+      : (String(userOrId || '').toLowerCase() === 'usr-admin-01' || String(userOrId || '').toLowerCase() === 'admin');
+
+  if (isAdminTarget) {
+    return {
+      cashBalance: typeof existing.cashBalance === 'number' ? existing.cashBalance : 0,
+      gpBalance: typeof existing.gpBalance === 'number' ? existing.gpBalance : 0,
+      totalInvested: 0,
+      totalEarned: 0,
+      royaltyEarned: 0,
+      pendingWithdrawals: typeof existing.pendingWithdrawals === 'number' ? existing.pendingWithdrawals : 0,
+      pendingDeposits: typeof existing.pendingDeposits === 'number' ? existing.pendingDeposits : 0,
+      totalWithdrawn: 0,
+    };
+  }
+
+  const invSource = Array.isArray(allInvestments) ? allInvestments : getStoredInvestments();
+  const txnSource = Array.isArray(allTransactions) ? allTransactions : getStoredTransactions();
+
+  const invMap = new Map<string, ActiveInvestment>();
+  for (const inv of invSource) {
+    if (inv && inv.id && doesRecordBelongToUser(userOrId, inv)) {
+      invMap.set(inv.id, inv);
+    }
+  }
+  const userInvs = Array.from(invMap.values());
+
+  const txnMap = new Map<string, Transaction>();
+  for (const t of txnSource) {
+    if (!t) continue;
+    const key = t.id || t.referenceId;
+    if (key && doesRecordBelongToUser(userOrId, t)) {
+      txnMap.set(key, t);
+    }
+  }
+  const userTxns = Array.from(txnMap.values());
+
+  const totalInv = round2(
+    userInvs
+      .filter((i) => i.status !== 'COMPLETED')
+      .reduce((sum, inv) => sum + (Number(inv.investedAmount) || 0), 0)
+  );
+  const grossNormalEarned = round2(
+    userInvs
+      .filter((i) => i.royaltyStage !== '1825D_ROYALTY')
+      .reduce((sum, inv) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
+  );
+  const grossRoyaltyEarned = round2(
+    userInvs
+      .filter((i) => i.royaltyStage === '1825D_ROYALTY')
+      .reduce((sum, inv) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
+  );
+
+  // Admin manual earning credits / referral bonuses (exclude cycle payouts already summed in inv.earnedSoFar)
+  const adminBonusEarned = round2(
+    userTxns
+      .filter(
+        (t) =>
+          t.status === 'SUCCESS' &&
+          (t.type === 'REFERRAL_BONUS' ||
+            (t.type === 'RETURN_PAYOUT' &&
+              !String(t.id || '').startsWith('txn-cyc-') &&
+              !String(t.id || '').startsWith('txn-cyc-init-')))
+      )
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+  );
+
+  const activeWithdrawals = userTxns.filter(
+    (t) => t.type === 'WITHDRAWAL' && t.status !== 'REJECTED' && t.status !== 'FAILED'
+  );
+
+  let earningWithdrawn = 0;
+  let royaltyWithdrawn = 0;
+  let cashWithdrawn = 0;
+  for (const w of activeWithdrawals) {
+    const wAmt = Number(w.grossAmount || w.amount || 0);
+    if (w.withdrawalSource === 'ROYALTY') {
+      royaltyWithdrawn += wAmt;
+    } else if (w.withdrawalSource === 'CASH') {
+      cashWithdrawn += wAmt;
+    } else {
+      earningWithdrawn += wAmt;
+    }
+  }
+  earningWithdrawn = round2(earningWithdrawn);
+  royaltyWithdrawn = round2(royaltyWithdrawn);
+  cashWithdrawn = round2(cashWithdrawn);
+
+  const totalWithdrawn = round2(earningWithdrawn + royaltyWithdrawn + cashWithdrawn);
+  const pendingWithdrawals = round2(
+    userTxns
+      .filter((t) => t.type === 'WITHDRAWAL' && t.status === 'PENDING')
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+  );
+  const pendingDeposits = round2(
+    userTxns
+      .filter((t) => t.type === 'DEPOSIT' && t.status === 'PENDING')
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+  );
+
+  // Authoritative net remaining balance = Gross Earned - Total Withdrawn from that source
+  const hasEarningLedger = userInvs.length > 0 || earningWithdrawn > 0 || adminBonusEarned > 0;
+  const totalEarned = hasEarningLedger
+    ? Math.max(0, round2(grossNormalEarned + adminBonusEarned - earningWithdrawn))
+    : Math.max(0, round2(typeof existing.totalEarned === 'number' ? existing.totalEarned : 0));
+
+  const hasRoyaltyLedger = grossRoyaltyEarned > 0 || royaltyWithdrawn > 0;
+  const royaltyEarned = hasRoyaltyLedger
+    ? Math.max(0, round2(grossRoyaltyEarned - royaltyWithdrawn))
+    : Math.max(0, round2(typeof existing.royaltyEarned === 'number' ? existing.royaltyEarned : 0));
+
+  const totalInvested = userInvs.length > 0
+    ? totalInv
+    : Math.max(0, round2(typeof existing.totalInvested === 'number' ? existing.totalInvested : 0));
+
+  return {
+    cashBalance: typeof existing.cashBalance === 'number' ? round2(existing.cashBalance) : INITIAL_WALLET.cashBalance,
+    gpBalance: typeof existing.gpBalance === 'number' ? round2(existing.gpBalance) : INITIAL_WALLET.gpBalance,
+    totalInvested,
+    totalEarned,
+    royaltyEarned,
+    pendingWithdrawals: Math.max(pendingWithdrawals, typeof existing.pendingWithdrawals === 'number' ? round2(existing.pendingWithdrawals) : 0),
+    pendingDeposits: Math.max(pendingDeposits, typeof existing.pendingDeposits === 'number' ? round2(existing.pendingDeposits) : 0),
+    totalWithdrawn,
+  };
+}
+
+export function computeAuthoritativeWallet(
+  userId?: string,
+  userProfile?: UserProfile | null,
+  baseWalletOverride?: Partial<Wallet> | null,
+  investmentsOverride?: ActiveInvestment[],
+  transactionsOverride?: Transaction[]
+): Wallet {
   try {
     const userKey = userId ? `inv_portal_wallet_${userId}` : null;
     const raw = userKey ? localStorage.getItem(userKey) : localStorage.getItem(STORAGE_KEYS.WALLET);
-    
-    let activeUser: any = userProfile || null;
+
+    let activeUser: UserProfile | null = userProfile || null;
     if (!activeUser) {
       try {
-        const authRaw = typeof window !== 'undefined' ? localStorage.getItem('inv_portal_auth_user') : null;
+        const authRaw =
+          typeof window !== 'undefined'
+            ? (localStorage.getItem('gcap_active_session_v1') ||
+               localStorage.getItem('gcap_current_user') ||
+               localStorage.getItem('inv_portal_auth_user'))
+            : null;
         if (authRaw) activeUser = JSON.parse(authRaw);
       } catch {}
     }
 
-    const allInvs = getStoredInvestments();
-    const targetId = userId || activeUser?.id || activeUser?.loginId || activeUser?.phone || '';
-    const cleanTarget = String(targetId).toLowerCase().trim();
-    const cleanDigits = cleanTarget.replace(/[^0-9]/g, '');
-    const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
-
-    const userInvs = allInvs.filter(inv => {
-      if (!cleanTarget) return false;
-      const iUserId = String(inv.userId || '').toLowerCase().trim();
-      const iLoginId = String(inv.userLoginId || '').toLowerCase().trim();
-      const iPhone = String(inv.userPhone || '').replace(/[^0-9]/g, '');
-      const iPhone10 = iPhone.length >= 10 ? iPhone.slice(-10) : iPhone;
-      return (
-        iUserId.includes(cleanTarget) ||
-        cleanTarget.includes(iUserId) ||
-        iLoginId.includes(cleanTarget) ||
-        cleanTarget.includes(iLoginId) ||
-        (cleanDigits && iPhone.includes(cleanDigits)) ||
-        (last10 && iPhone10 && iPhone10 === last10) ||
-        (activeUser && (iUserId === String(activeUser.id).toLowerCase() || iLoginId === String(activeUser.loginId).toLowerCase()))
-      );
-    });
-
-    // Authoritative derivation strictly from THIS user's investments
-    const totalGen = Math.round(userInvs.filter(i => i.royaltyStage !== '1825D_ROYALTY').reduce((sum, inv) => sum + (inv.earnedSoFar || inv.totalEarnedSoFar || 0), 0) * 100) / 100;
-    const royaltyGen = Math.round(userInvs.filter(i => i.royaltyStage === '1825D_ROYALTY').reduce((sum, inv) => sum + (inv.earnedSoFar || inv.totalEarnedSoFar || 0), 0) * 100) / 100;
-    const totalInv = Math.round(userInvs.reduce((sum, inv) => sum + (inv.investedAmount || 0), 0) * 100) / 100;
-
-    const cleanPhone = (p: any) => {
-      const d = String(p || '').replace(/[^0-9]/g, '');
-      return d.length >= 10 ? d.slice(-10) : d;
-    };
-    const targetPhone10 = cleanPhone(targetId) || (activeUser ? cleanPhone(activeUser.phone) : '');
-
-    const allTxns = getStoredTransactions();
-    const userTxns = allTxns.filter(t => {
-      if (t.type !== 'WITHDRAWAL') return false;
-      if (t.status === 'REJECTED' || t.status === 'FAILED') return false;
-      if (!cleanTarget) return false;
-      const tUserId = String(t.userId || '').toLowerCase().trim();
-      const tLogin = String(t.userLoginId || '').toLowerCase().trim();
-      const tPhone10 = cleanPhone(t.userPhone);
-      const tUserPhoneRaw = String(t.userPhone || '').toLowerCase().trim();
-      return (
-        tUserId.includes(cleanTarget) ||
-        cleanTarget.includes(tUserId) ||
-        tLogin.includes(cleanTarget) ||
-        cleanTarget.includes(tLogin) ||
-        (targetPhone10 && tPhone10 && targetPhone10 === tPhone10) ||
-        (cleanTarget && tUserPhoneRaw.includes(cleanTarget)) ||
-        (activeUser && (tUserId === String(activeUser.id).toLowerCase() || tLogin === String(activeUser.loginId).toLowerCase()))
-      );
-    });
-    const txnWithdrawnSum = userTxns.reduce((sum, t) => sum + (t.grossAmount || t.amount || 0), 0);
-
     const parsed = raw ? JSON.parse(raw) : {};
-    const totalWithdrawn = Math.max(
-      typeof parsed.totalWithdrawn === 'number' ? parsed.totalWithdrawn : 0,
-      txnWithdrawnSum
-    );
-    
-    // Authoritative derivation: Available balance is generated earnings minus total withdrawn
-    const derivedEarned = Math.max(0, Math.round((totalGen - totalWithdrawn) * 100) / 100);
-    const totalEarned = derivedEarned;
-    const royaltyEarned = Math.max(royaltyGen, typeof parsed.royaltyEarned === 'number' ? parsed.royaltyEarned : 0);
-    const totalInvested = Math.max(totalInv, typeof parsed.totalInvested === 'number' ? parsed.totalInvested : 0);
+    const mergedBase = { ...parsed, ...(baseWalletOverride || {}) };
+    const identity: string | Partial<UserProfile> =
+      activeUser && (!userId || doesRecordBelongToUser(activeUser, { userId }))
+        ? activeUser
+        : (userId || activeUser || '');
 
-    const wallet: Wallet = {
-      cashBalance: typeof parsed.cashBalance === 'number' ? parsed.cashBalance : INITIAL_WALLET.cashBalance,
-      gpBalance: typeof parsed.gpBalance === 'number' ? parsed.gpBalance : INITIAL_WALLET.gpBalance,
-      totalInvested,
-      totalEarned,
-      royaltyEarned,
-      pendingWithdrawals: typeof parsed.pendingWithdrawals === 'number' ? parsed.pendingWithdrawals : 0,
-      pendingDeposits: typeof parsed.pendingDeposits === 'number' ? parsed.pendingDeposits : 0,
-      totalWithdrawn,
-    };
+    const wallet = reconcileUserWallet(
+      identity,
+      mergedBase,
+      investmentsOverride,
+      transactionsOverride
+    );
 
     if (userKey) {
       localStorage.setItem(userKey, JSON.stringify(wallet));
@@ -367,26 +502,12 @@ export function filterUserInvestments(allInvestments: ActiveInvestment[], user: 
   if (!user) return sourceList;
   if (user.role === 'ADMIN') return sourceList;
 
-  const userIdLower = (user.id || '').toLowerCase().trim();
-  const loginIdLower = (user.loginId || '').toLowerCase().trim();
-  const phoneClean = (user.phone || '').replace(/[^0-9]/g, "");
-  const phone10 = phoneClean.length >= 10 ? phoneClean.slice(-10) : phoneClean;
-
-  return sourceList.filter(i => {
-    if (!i) return false;
-    const iUserId = (i.userId || '').toLowerCase().trim();
-    const iLoginId = (i.userLoginId || '').toLowerCase().trim();
-    const iPhone = (i.userPhone || '').replace(/[^0-9]/g, "");
-    const iPhone10 = iPhone.length >= 10 ? iPhone.slice(-10) : iPhone;
-
-    return Boolean(
-      (userIdLower && iUserId === userIdLower) ||
-      (loginIdLower && iLoginId === loginIdLower) ||
-      (phone10 && iPhone10 === phone10) ||
-      (userIdLower && phone10 && iUserId.includes(phone10)) ||
-      (phone10 && iUserId.includes(phone10))
-    );
-  });
+  const matched = sourceList.filter((i) => i && doesRecordBelongToUser(user, i));
+  const uniqueMap = new Map<string, ActiveInvestment>();
+  for (const inv of matched) {
+    if (inv && inv.id) uniqueMap.set(inv.id, inv);
+  }
+  return Array.from(uniqueMap.values());
 }
 
 export function getStoredTransactions(): Transaction[] {

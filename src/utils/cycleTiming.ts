@@ -144,6 +144,7 @@ export function reconcileAllInvestmentsWithTime(
 
   const updatedInvestments = investments.map((inv) => {
     if (!inv || inv.status !== 'ACTIVE') return inv;
+    if (inv.planId === 'daily-deposit' || inv.planId === 'fixed-deposit') return inv;
 
     let current6hRate = 0.040;
     if (inv.planId === 'long-term') {

@@ -13,13 +13,21 @@ import {
   CompanyProfile,
   UserRole,
 } from '../types';
-import { normalizeInvestmentsList, getStoredInvestments, getStoredTransactions, computeAuthoritativeWallet } from './storage';
+import {
+  normalizeInvestmentsList,
+  getStoredInvestments,
+  getStoredTransactions,
+  computeAuthoritativeWallet,
+  doesRecordBelongToUser,
+  reconcileUserWallet,
+} from './storage';
 import { apiFetch, isDirectServerHost } from './apiConfig';
 import { recordDeletedUserId, isUserDeleted } from './authStorage';
 import {
   fetchFullFirestoreState,
   getCachedFirestoreState,
   saveTransactionsToFirestore,
+  deleteTransactionFromFirestore,
   saveInvestmentsToFirestore,
   saveWalletsToFirestore,
   savePlansToFirestore,
@@ -28,7 +36,12 @@ import {
   saveTreasuryToFirestore,
   saveBankDetailsToFirestore,
   saveMessagesToFirestore,
+  markMessageReadInFirestore,
+  dismissMessageInFirestore,
+  fetchReadNotificationsFromFirestore,
+  saveReadNotificationsToFirestore,
   updateFirestoreBridgeCache,
+  markWriteQuotaExhausted,
   FirestoreDatabaseState,
 } from '../lib/firestoreBridge';
 
@@ -93,13 +106,33 @@ export function findUserAndAllAliases(userId: string, users: UserProfile[]): { u
 }
 
 // Helper to get a user's wallet with robust alias lookup and live authoritative reconciliation
-export function getWalletForUser(userId: string, wallets: Record<string, Wallet>, users: UserProfile[]): Wallet {
-  const { user } = findUserAndAllAliases(userId, users);
-  const targetId = user?.id || user?.loginId || user?.phone || userId;
-  return computeAuthoritativeWallet(targetId, user);
+export function getWalletForUser(
+  userId: string,
+  wallets: Record<string, Wallet>,
+  users: UserProfile[],
+  investments?: ActiveInvestment[],
+  transactions?: Transaction[]
+): Wallet {
+  const { user, aliases } = findUserAndAllAliases(userId, users);
+  let baseWallet: Wallet | null = null;
+  if (wallets && typeof wallets === 'object') {
+    for (const k of aliases) {
+      if (k && wallets[k]) {
+        baseWallet = wallets[k];
+        break;
+      }
+    }
+  }
+  const targetIdentity = user || userId;
+  return reconcileUserWallet(
+    targetIdentity,
+    baseWallet,
+    investments,
+    transactions
+  );
 }
 
-// Helper to get all active/completed investments for a specific user using robust alias resolution
+// Helper to get all active/completed investments for a specific user using strict identity resolution
 export function getUserInvestments(
   userOrId: string | UserProfile,
   investments: ActiveInvestment[] = [],
@@ -110,47 +143,13 @@ export function getUserInvestments(
     : (typeof window !== 'undefined' ? normalizeInvestmentsList(getStoredInvestments()) : []);
   if (!Array.isArray(sourceList) || sourceList.length === 0) return [];
 
-  let userId = '';
-  let uLogin = '';
-  let uPhone = '';
-
-  if (typeof userOrId === 'object' && userOrId !== null) {
-    userId = String(userOrId.id || '').toLowerCase().trim();
-    uLogin = String(userOrId.loginId || '').toLowerCase().trim();
-    uPhone = String(userOrId.phone || '').trim();
-  } else {
-    userId = String(userOrId || '').toLowerCase().trim();
-    const found = (users || []).find((u) => u && (u.id === userId || u.loginId === userId || (u.phone && u.phone.includes(userId))));
-    if (found) {
-      if (!userId) userId = String(found.id || '').toLowerCase().trim();
-      uLogin = String(found.loginId || '').toLowerCase().trim();
-      uPhone = String(found.phone || '').trim();
-    }
+  let resolvedUser: string | UserProfile = userOrId;
+  if (typeof userOrId === 'string') {
+    const found = findUserAndAllAliases(userOrId, users).user;
+    if (found) resolvedUser = found;
   }
 
-  const cleanDigits = userId.replace(/[^0-9]/g, '');
-  const uPhoneDigits = uPhone.replace(/[^0-9]/g, '');
-  const phone10 = (uPhoneDigits.length >= 10 ? uPhoneDigits.slice(-10) : uPhoneDigits) ||
-                  (cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits);
-
-  const matched = sourceList.filter((inv) => {
-    if (!inv) return false;
-    const invUserId = String(inv.userId || '').toLowerCase().trim();
-    const invLoginId = String(inv.userLoginId || '').toLowerCase().trim();
-    const invPhone = String(inv.userPhone || '').replace(/[^0-9]/g, '');
-    const invPhone10 = invPhone.length >= 10 ? invPhone.slice(-10) : invPhone;
-
-    // Direct id match
-    if (userId && invUserId && (invUserId === userId || invUserId.includes(userId) || userId.includes(invUserId))) return true;
-    // Login ID match
-    if (uLogin && invLoginId && invLoginId === uLogin) return true;
-    if (userId && invLoginId && invLoginId === userId) return true;
-    // Phone match
-    if (phone10 && invPhone10 && invPhone10 === phone10) return true;
-    if (phone10 && (invUserId.includes(phone10) || invLoginId.includes(phone10))) return true;
-
-    return false;
-  });
+  const matched = sourceList.filter((inv) => inv && doesRecordBelongToUser(resolvedUser, inv));
 
   // Deduplicate by inv.id to prevent duplicate plans showing up for any user
   const uniqueMap = new Map<string, ActiveInvestment>();
@@ -242,80 +241,35 @@ export function formatDatabaseToCentralResponse(
       ? findUserAndAllAliases(userId, fs.users || [])
       : { user: null, aliases: [] };
 
+    const targetIdentity = foundUser || userId || '';
     const userTxns = (fs.transactions || []).filter((t: any) => {
-      if (!t) return false;
-      const cleanReq = String(userId || '').toLowerCase().trim();
-      const reqDigitsStr = cleanReq.replace(/[^0-9]/g, "");
-      const req10 = reqDigitsStr.length >= 10 ? reqDigitsStr.slice(-10) : reqDigitsStr;
-
-      const tUserId = (t.userId || "").toLowerCase().trim();
-      const tUserLoginId = (t.userLoginId || "").toLowerCase().trim();
-      const tUserPhone = (t.userPhone || "").replace(/[^0-9]/g, "");
-      const tPhone10 = tUserPhone.length >= 10 ? tUserPhone.slice(-10) : tUserPhone;
-      const tNote = ((t.note || "") + " " + (t.noteHi || "")).toLowerCase();
-
-      const aliasMatch = aliases.some((a) => {
-        if (!a) return false;
-        const cleanA = a.toLowerCase().trim();
-        return tUserId === cleanA || tUserLoginId === cleanA;
-      });
-
-      const isDirectMatch =
-        aliasMatch ||
-        tUserId === cleanReq ||
-        tUserLoginId === cleanReq ||
-        (req10 && tPhone10 === req10);
-
-      const isNoteMatch =
-        Boolean(cleanReq && cleanReq.length >= 4 && tNote.includes(cleanReq)) ||
-        Boolean(req10 && req10.length >= 6 && tNote.includes(req10));
-
-      return isDirectMatch || isNoteMatch;
+      if (!t || !targetIdentity) return false;
+      return doesRecordBelongToUser(targetIdentity, t);
     });
     const userInvestments = normalizeInvestmentsList(
-      (fs.investments || []).filter((i: any) => {
-        if (!i) return false;
-        const iUserId = (i.userId || "").toLowerCase().trim();
-        const iUserLoginId = (i.userLoginId || "").toLowerCase().trim();
-        const iPhone = (i.userPhone || "").replace(/[^0-9]/g, "");
-        const iPhone10 = iPhone.length >= 10 ? iPhone.slice(-10) : iPhone;
-
-        return aliases.some((a) => {
-          if (!a) return false;
-          const cleanA = a.toLowerCase().trim();
-          const clean10 = cleanA.replace(/[^0-9]/g, "").slice(-10);
-          return (
-            iUserId === cleanA ||
-            iUserLoginId === cleanA ||
-            (clean10 && clean10.length >= 6 && iPhone10 === clean10) ||
-            iUserId.includes(cleanA)
-          );
-        }) || !i.userId;
-      })
+      (fs.investments || []).filter((i: any) => i && targetIdentity && doesRecordBelongToUser(targetIdentity, i))
     );
-    const userWallet = userId ? getWalletForUser(userId, fs.wallets || {}, fs.users || []) : {
-      cashBalance: 0,
-      gpBalance: 0,
-      totalInvested: 0,
-      totalEarned: 0,
-      royaltyEarned: 0,
-      pendingWithdrawals: 0,
-      pendingDeposits: 0,
-      totalWithdrawn: 0,
-    };
+    const userWallet = userId
+      ? getWalletForUser(userId, fs.wallets || {}, fs.users || [], fs.investments || [], fs.transactions || [])
+      : {
+          cashBalance: 0,
+          gpBalance: 0,
+          totalInvested: 0,
+          totalEarned: 0,
+          royaltyEarned: 0,
+          pendingWithdrawals: 0,
+          pendingDeposits: 0,
+          totalWithdrawn: 0,
+        };
     const userBank = (userId && fs.bankDetails && fs.bankDetails[userId]) || null;
     const { aliases: msgAliases } = userId
       ? findUserAndAllAliases(userId, fs.users || [])
       : { aliases: [] };
     const lowerAliases = msgAliases.map((a) => a.toLowerCase());
 
-    const hasInvestmentsForMsg = (fs.investments || []).some((inv: any) => {
-      if (inv.status !== 'ACTIVE') return false;
-      const iUid = (inv.userId || '').toLowerCase();
-      return lowerAliases.includes(iUid);
-    });
+    const hasInvestmentsForMsg = userInvestments.some((inv: any) => inv.status === 'ACTIVE');
 
-    const userWalletForMsg = userId ? getWalletForUser(userId, fs.wallets || {}, fs.users || []) : null;
+    const userWalletForMsg = userId ? userWallet : null;
     const hasPositiveBalanceForMsg = userWalletForMsg
       ? (userWalletForMsg.cashBalance || 0) > 0 || (userWalletForMsg.gpBalance || 0) > 0
       : false;
@@ -364,216 +318,330 @@ export async function fetchCentralState(
   userId?: string,
   role: UserRole = 'USER'
 ): Promise<CentralStateResponse | null> {
-  // 0. Instant Cache Check for Sub-second UI Load on Vercel
-  const cached = getCachedFirestoreState();
+  const params = new URLSearchParams();
+  if (userId) params.append('userId', userId);
+  params.append('role', role);
+  params.append('t', Date.now().toString());
 
-  // 1. Try Express Central API (with fast timeout)
-  try {
-    const params = new URLSearchParams();
-    if (userId) params.append('userId', userId);
-    params.append('role', role);
-    params.append('t', Date.now().toString());
-
-    const res = await apiFetch(`${API_BASE}/central/state?${params.toString()}`, {
+  // Always fetch BOTH current server API AND live Firebase Firestore in parallel so every URL/device stays 100% unified
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/central/state?${params.toString()}`, {
       headers: {
         'Cache-Control': 'no-cache',
         Pragma: 'no-cache',
       },
-    });
+    }).then(async (res) => (res.ok ? ((await res.json().catch(() => null)) as CentralStateResponse | null) : null)),
+    fetchFullFirestoreState(),
+  ]);
 
-    if (res.ok) {
-      const data: CentralStateResponse = await res.json().catch(() => null);
-      if (data && data.success) {
-        if (Array.isArray((data as any).deletedUserIds)) {
-          (data as any).deletedUserIds.forEach((id: string) => recordDeletedUserId(id));
-        }
-        if (data.users && Array.isArray(data.users)) {
-          data.users = data.users.filter((u: any) => u && u.id && !isUserDeleted(u));
-        }
+  const data = apiSettled.status === 'fulfilled' && apiSettled.value?.success ? apiSettled.value : null;
+  const fsState = fsSettled.status === 'fulfilled' ? fsSettled.value : getCachedFirestoreState();
+  const fsFormatted = fsState ? formatDatabaseToCentralResponse(fsState, userId, role) : null;
 
-        // Sync to client-side FirestoreBridge cache
-        if (role === 'ADMIN') {
-          updateFirestoreBridgeCache({
-            users: data.users || [],
-            wallets: data.wallets || {},
-            investments: data.investments || [],
-            transactions: data.transactions || [],
-            plans: data.plans || [],
-            rules: data.rules || null,
-            liveConfig: data.liveConfig || null,
-            bankDetails: (data.bankDetails as Record<string, BankAccountDetails>) || {},
-            treasury: data.treasury || null,
-            treasuryLogs: data.treasuryLogs || [],
-            messages: data.messages || [],
-            lastUpdated: data.lastUpdated || new Date().toISOString(),
-          });
-        } else if (userId) {
-          const { aliases } = findUserAndAllAliases(userId, []);
-          const walletsMap: Record<string, Wallet> = {};
-          if (data.wallet) {
-            aliases.forEach(alias => {
-              if (alias) walletsMap[alias] = data.wallet!;
-            });
-          }
-
-          updateFirestoreBridgeCache({
-            transactions: data.transactions || [],
-            investments: data.investments || [],
-            wallets: walletsMap,
-            bankDetails: data.bankDetails ? { [userId]: data.bankDetails as BankAccountDetails } : {},
-            plans: data.plans || [],
-            rules: data.rules || null,
-            liveConfig: data.liveConfig || null,
-            messages: data.messages || [],
-            lastUpdated: data.lastUpdated || new Date().toISOString(),
-          });
-        }
-
-        return data;
-      }
+  if (data) {
+    if ((data as any).firestoreWritePaused === true) {
+      markWriteQuotaExhausted(true);
+    } else if ((data as any).firestoreWritePaused === false) {
+      markWriteQuotaExhausted(false);
     }
-  } catch (err) {
-    console.log('[CentralSync] API fetch failed, trying Firestore fallback...', err);
+    if (Array.isArray((data as any).deletedUserIds)) {
+      (data as any).deletedUserIds.forEach((id: string) => recordDeletedUserId(id));
+    }
+    if (data.users && Array.isArray(data.users)) {
+      data.users = data.users.filter((u: any) => u && u.id && !isUserDeleted(u));
+    }
   }
 
-  // 2. Direct Firestore State (Instant fallback for Vercel)
+  // Merge API state + Shared Firestore state so neither container can hide records written on another host
+  if (data && fsFormatted) {
+    const apiTs = data.lastUpdated ? new Date(data.lastUpdated).getTime() : 0;
+    const fsTs = fsFormatted.lastUpdated ? new Date(fsFormatted.lastUpdated).getTime() : 0;
+    const preferFs = fsTs >= apiTs;
+
+    // Union transactions by id/referenceId, preferring final statuses over PENDING
+    const txnMap = new Map<string, Transaction>();
+    const addTxn = (t: Transaction) => {
+      if (!t) return;
+      const k = t.id || t.referenceId;
+      if (!k) return;
+      const prev = txnMap.get(k);
+      if (!prev) {
+        txnMap.set(k, t);
+      } else {
+        const prevFinal = prev.status === 'SUCCESS' || prev.status === 'REJECTED' || prev.status === 'FAILED';
+        const incFinal = t.status === 'SUCCESS' || t.status === 'REJECTED' || t.status === 'FAILED';
+        if (prevFinal && t.status === 'PENDING') return;
+        if (incFinal && prev.status === 'PENDING') {
+          txnMap.set(k, { ...prev, ...t });
+        } else {
+          const prevTime = Number(prev.timestamp || (prev.date ? new Date(prev.date).getTime() : 0));
+          const incTime = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+          txnMap.set(k, incTime >= prevTime ? { ...prev, ...t } : { ...t, ...prev });
+        }
+      }
+    };
+    (preferFs ? (data.transactions || []) : (fsFormatted.transactions || [])).forEach(addTxn);
+    (preferFs ? (fsFormatted.transactions || []) : (data.transactions || [])).forEach(addTxn);
+    const mergedTxns = Array.from(txnMap.values()).sort(
+      (a, b) => (b.timestamp || new Date(b.date || 0).getTime()) - (a.timestamp || new Date(a.date || 0).getTime())
+    );
+
+    // Union investments by id, keeping max cycle/earned progress
+    const invMap = new Map<string, ActiveInvestment>();
+    const addInv = (inv: ActiveInvestment) => {
+      if (!inv?.id) return;
+      const prev = invMap.get(inv.id);
+      if (!prev) {
+        invMap.set(inv.id, inv);
+      } else {
+        const maxCycles = Math.max(prev.completedCyclesCount || 0, inv.completedCyclesCount || 0);
+        const maxEarned = Math.max(prev.earnedSoFar || 0, inv.earnedSoFar || 0);
+        const maxWithdrawn = Math.max(prev.totalWithdrawn || 0, inv.totalWithdrawn || 0);
+        invMap.set(inv.id, {
+          ...prev,
+          ...inv,
+          completedCyclesCount: maxCycles,
+          cyclesCompleted: maxCycles,
+          earnedSoFar: maxEarned,
+          totalEarnedSoFar: maxEarned,
+          totalWithdrawn: maxWithdrawn,
+        });
+      }
+    };
+    (preferFs ? (data.investments || []) : (fsFormatted.investments || [])).forEach(addInv);
+    (preferFs ? (fsFormatted.investments || []) : (data.investments || [])).forEach(addInv);
+    const mergedInvs = Array.from(invMap.values());
+
+    // Union messages by id preserving read/dismissed lists
+    const msgMap = new Map<string, AdminMessage>();
+    [...(data.messages || []), ...(fsFormatted.messages || [])].forEach((m) => {
+      if (!m?.id) return;
+      const prev = msgMap.get(m.id);
+      if (!prev) {
+        msgMap.set(m.id, m);
+      } else {
+        msgMap.set(m.id, {
+          ...prev,
+          ...m,
+          readByUserIds: Array.from(new Set([...(prev.readByUserIds || []), ...(m.readByUserIds || [])])),
+          dismissedByUserIds: Array.from(new Set([...(prev.dismissedByUserIds || []), ...(m.dismissedByUserIds || [])])),
+        });
+      }
+    });
+    const mergedMsgs = Array.from(msgMap.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+    const merged: CentralStateResponse = {
+      ...data,
+      plans: (preferFs && fsFormatted.plans?.length) ? fsFormatted.plans : (data.plans || fsFormatted.plans),
+      rules: (preferFs && fsFormatted.rules) ? fsFormatted.rules : (data.rules || fsFormatted.rules),
+      liveConfig: (preferFs && fsFormatted.liveConfig) ? fsFormatted.liveConfig : (data.liveConfig || fsFormatted.liveConfig),
+      companyProfile: (preferFs && fsFormatted.companyProfile) ? fsFormatted.companyProfile : (data.companyProfile || fsFormatted.companyProfile),
+      treasury: (preferFs && fsFormatted.treasury) ? fsFormatted.treasury : (data.treasury || fsFormatted.treasury),
+      treasuryLogs: (preferFs && fsFormatted.treasuryLogs?.length) ? fsFormatted.treasuryLogs : (data.treasuryLogs || fsFormatted.treasuryLogs),
+      transactions: mergedTxns,
+      investments: mergedInvs,
+      messages: mergedMsgs,
+      lastUpdated: preferFs ? fsFormatted.lastUpdated : data.lastUpdated,
+    };
+
+    if (role === 'ADMIN') {
+      const userMap = new Map<string, UserProfile>();
+      (data.users || []).forEach((u) => { if (u?.id && !isUserDeleted(u)) userMap.set(u.id, u); });
+      (fsFormatted.users || []).forEach((u) => {
+        if (u?.id && !isUserDeleted(u)) {
+          const prev = userMap.get(u.id);
+          userMap.set(u.id, prev ? (preferFs ? { ...prev, ...u } : { ...u, ...prev }) : u);
+        }
+      });
+      merged.users = Array.from(userMap.values());
+      const mergedWallets: Record<string, Wallet> = { ...(data.wallets || {}), ...(preferFs ? fsFormatted.wallets : {}) };
+      for (const u of merged.users) {
+        if (!u?.id || u.role === 'ADMIN') continue;
+        const reconciled = reconcileUserWallet(u, mergedWallets[u.id] || null, mergedInvs, mergedTxns);
+        const { aliases } = findUserAndAllAliases(u.id, merged.users);
+        aliases.forEach((k) => {
+          if (k) mergedWallets[k] = { ...reconciled };
+        });
+      }
+      merged.wallets = mergedWallets;
+
+      updateFirestoreBridgeCache(
+        {
+          users: merged.users,
+          wallets: mergedWallets,
+          investments: mergedInvs,
+          transactions: mergedTxns,
+          plans: merged.plans || [],
+          rules: merged.rules || null,
+          liveConfig: merged.liveConfig || null,
+          bankDetails: (merged.bankDetails as Record<string, BankAccountDetails>) || {},
+          treasury: merged.treasury || null,
+          treasuryLogs: merged.treasuryLogs || [],
+          messages: mergedMsgs,
+          lastUpdated: merged.lastUpdated || new Date().toISOString(),
+        },
+        { isFullSnapshot: true }
+      );
+    } else if (userId) {
+      const reconciledUserWallet = reconcileUserWallet(
+        userId,
+        (preferFs ? fsFormatted.wallet : data.wallet) || data.wallet || fsFormatted.wallet || null,
+        mergedInvs,
+        mergedTxns
+      );
+      merged.wallet = reconciledUserWallet;
+      const { aliases } = findUserAndAllAliases(userId, fsState?.users || []);
+      const walletsMap: Record<string, Wallet> = {};
+      aliases.forEach((alias) => {
+        if (alias) walletsMap[alias] = reconciledUserWallet;
+      });
+      updateFirestoreBridgeCache(
+        {
+          transactions: mergedTxns,
+          investments: mergedInvs,
+          wallets: walletsMap,
+          bankDetails: merged.bankDetails ? { [userId]: merged.bankDetails as BankAccountDetails } : {},
+          plans: merged.plans || [],
+          rules: merged.rules || null,
+          liveConfig: merged.liveConfig || null,
+          messages: mergedMsgs,
+          lastUpdated: merged.lastUpdated || new Date().toISOString(),
+        },
+        { isFullSnapshot: false }
+      );
+    }
+
+    return merged;
+  }
+
+  if (data) {
+    if (role === 'ADMIN') {
+      updateFirestoreBridgeCache(
+        {
+          users: data.users || [],
+          wallets: data.wallets || {},
+          investments: data.investments || [],
+          transactions: data.transactions || [],
+          plans: data.plans || [],
+          rules: data.rules || null,
+          liveConfig: data.liveConfig || null,
+          bankDetails: (data.bankDetails as Record<string, BankAccountDetails>) || {},
+          treasury: data.treasury || null,
+          treasuryLogs: data.treasuryLogs || [],
+          messages: data.messages || [],
+          lastUpdated: data.lastUpdated || new Date().toISOString(),
+        },
+        { isFullSnapshot: true }
+      );
+    } else if (userId) {
+      const { aliases } = findUserAndAllAliases(userId, []);
+      const walletsMap: Record<string, Wallet> = {};
+      if (data.wallet) {
+        aliases.forEach((alias) => {
+          if (alias) walletsMap[alias] = data.wallet!;
+        });
+      }
+      updateFirestoreBridgeCache(
+        {
+          transactions: data.transactions || [],
+          investments: data.investments || [],
+          wallets: walletsMap,
+          bankDetails: data.bankDetails ? { [userId]: data.bankDetails as BankAccountDetails } : {},
+          plans: data.plans || [],
+          rules: data.rules || null,
+          liveConfig: data.liveConfig || null,
+          messages: data.messages || [],
+          lastUpdated: data.lastUpdated || new Date().toISOString(),
+        },
+        { isFullSnapshot: false }
+      );
+    }
+    return data;
+  }
+
+  if (fsFormatted) {
+    return fsFormatted;
+  }
+
+  const cached = getCachedFirestoreState();
   if (cached) {
     const formatted = formatDatabaseToCentralResponse(cached, userId, role);
     if (formatted) return formatted;
-  }
-
-  try {
-    const fs = await fetchFullFirestoreState();
-    if (fs) return formatDatabaseToCentralResponse(fs, userId, role);
-  } catch (fsErr) {
-    console.log('[CentralSync] Firestore fallback failed:', fsErr);
   }
 
   return null;
 }
 
 /**
- * Post a new transaction (Deposit / Withdrawal / Investment / GP Swap) to central database
+ * Post a new transaction (Deposit / Withdrawal / Investment / GP Swap) to BOTH Express API & Firebase Firestore
  */
 export async function apiCreateTransaction(
   transaction: Transaction,
   userId: string,
   wallet?: Wallet
 ): Promise<{ success: boolean; transaction?: Transaction; wallet?: Wallet; error?: string }> {
-  // 1. Instantly append transaction & wallet to local memory cache & localStorage so zero-latency reads contain it
-  try {
-    const { aliases } = findUserAndAllAliases(userId, []);
-    const walletsMap: Record<string, Wallet> = {};
-    if (wallet) {
-      aliases.forEach(alias => {
-        if (alias) walletsMap[alias] = wallet;
-      });
-    }
-    const fs = await fetchFullFirestoreState();
-    if (fs) {
-      const currentTxns = fs.transactions || [];
-      const map = new Map<string, Transaction>();
-      const key = transaction.id || transaction.referenceId;
-      if (key) map.set(key, transaction);
-      currentTxns.forEach((t) => {
-        if (t) {
-          const k = t.id || t.referenceId;
-          if (k && !map.has(k)) map.set(k, t);
-        }
-      });
-      const merged = Array.from(map.values()).sort((a, b) => {
-        const timeA = a.timestamp || (a.date ? new Date(a.date).getTime() : 0);
-        const timeB = b.timestamp || (b.date ? new Date(b.date).getTime() : 0);
-        return timeB - timeA;
-      });
-      updateFirestoreBridgeCache({
-        transactions: merged,
-        ...(wallet ? { wallets: walletsMap } : {}),
-      });
-      saveTransactionsToFirestore(merged).catch(() => {});
-    }
-  } catch (e) {
-    console.log('[apiCreateTransaction] Early cache sync note:', e);
-  }
+  const newTxn: Transaction = {
+    ...transaction,
+    id: transaction.id || `txn-${Date.now()}`,
+    userId,
+    timestamp: transaction.timestamp || Date.now(),
+    date: transaction.date || new Date().toISOString(),
+  };
 
-  try {
-    const res = await apiFetch(`${API_BASE}/transactions`, {
+  const { aliases } = findUserAndAllAliases(userId, getCachedFirestoreState()?.users || []);
+  const walletsMap: Record<string, Wallet> = {};
+  if (wallet) {
+    aliases.forEach((alias) => {
+      if (alias) walletsMap[alias] = wallet;
+    });
+  }
+  updateFirestoreBridgeCache(
+    {
+      transactions: [newTxn],
+      ...(wallet ? { wallets: walletsMap } : {}),
+    },
+    { isFullSnapshot: false }
+  );
+
+  // Persist to BOTH server API and Firebase Firestore simultaneously
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/transactions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transaction, userId, wallet }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) {
-        if (result.wallet) {
-          const { aliases } = findUserAndAllAliases(userId, []);
-          const walletsMap: Record<string, Wallet> = {};
-          aliases.forEach(alias => {
-            if (alias) walletsMap[alias] = result.wallet;
-          });
-          updateFirestoreBridgeCache({
-            wallets: walletsMap,
-          });
-        }
-        return result;
+      body: JSON.stringify({ transaction: newTxn, userId, wallet }),
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    (async () => {
+      await saveTransactionsToFirestore([newTxn]);
+      if (wallet) {
+        await saveWalletsToFirestore(walletsMap);
       }
+      return true;
+    })(),
+  ]);
+
+  const apiResult = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiResult && apiResult.success) {
+    if (apiResult.wallet) {
+      const apiWalletsMap: Record<string, Wallet> = {};
+      aliases.forEach((alias) => {
+        if (alias) apiWalletsMap[alias] = apiResult.wallet;
+      });
+      updateFirestoreBridgeCache({ wallets: apiWalletsMap }, { isFullSnapshot: false });
+      saveWalletsToFirestore(apiWalletsMap).catch(() => {});
     }
-  } catch (err: any) {
-    console.log('[apiCreateTransaction] API fetch failed, using direct Firestore:', err);
+    return apiResult;
   }
 
-  // Direct Firestore write for Vercel
-  try {
-    const fs = await fetchFullFirestoreState();
-    const currentTxns = fs?.transactions || [];
-    const currentWallets = fs?.wallets || {};
-    const existingWallet: Wallet = getWalletForUser(userId, currentWallets, fs?.users || []);
-    let userWallet: Wallet = wallet ? { ...existingWallet, ...wallet } : { ...existingWallet };
-
-    const newTxn: Transaction = {
-      ...transaction,
-      id: transaction.id || `txn-${Date.now()}`,
-      userId,
-      timestamp: transaction.timestamp || Date.now(),
-      date: transaction.date || new Date().toISOString().split('T')[0],
-    };
-
-    if (!wallet) {
-      if (newTxn.type === 'SWAP_GP') {
-        const swapAmt = Number(newTxn.amount || 0);
-        const gpEarned = Number(newTxn.gpEarned || swapAmt);
-        userWallet.cashBalance = Math.max(0, (userWallet.cashBalance || 0) - swapAmt);
-        userWallet.gpBalance = (userWallet.gpBalance || 0) + gpEarned;
-      } else if (newTxn.type === 'DEPOSIT') {
-        userWallet.pendingDeposits = (userWallet.pendingDeposits || 0) + newTxn.amount;
-      } else if (newTxn.type === 'WITHDRAWAL') {
-        userWallet.pendingWithdrawals = (userWallet.pendingWithdrawals || 0) + newTxn.amount;
-      }
-    }
-
-    const updatedTxns = [newTxn, ...currentTxns.filter((t) => t.id !== newTxn.id)];
-    const updatedWallets = updateWalletForUserInMap(userId, currentWallets, fs?.users || [], userWallet);
-
-    await saveTransactionsToFirestore(updatedTxns);
-    await saveWalletsToFirestore(updatedWallets);
-
-    const { aliases } = findUserAndAllAliases(userId, fs?.users || []);
-    const walletsMap: Record<string, Wallet> = {};
-    aliases.forEach(alias => {
-      if (alias) walletsMap[alias] = userWallet;
-    });
-    updateFirestoreBridgeCache({
-      wallets: walletsMap,
-    });
-
-    return { success: true, transaction: newTxn, wallet: userWallet };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message || 'Firestore write failed' };
+  const fsOk = fsSettled.status === 'fulfilled' && fsSettled.value === true;
+  if (fsOk) {
+    return { success: true, transaction: newTxn, wallet };
   }
+
+  return { success: false, error: 'Database write failed' };
 }
 
 /**
- * Admin updates transaction status (e.g. APPROVE / REJECT deposit or withdrawal)
+ * Admin updates transaction status (e.g. APPROVE / REJECT deposit or withdrawal) across API & Firestore
  */
 export async function apiUpdateTransaction(
   transaction: Transaction,
@@ -585,18 +653,34 @@ export async function apiUpdateTransaction(
   treasury?: CompanyTreasury;
   error?: string;
 }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/transactions/update`, {
+  updateFirestoreBridgeCache({ transactions: [transaction] }, { isFullSnapshot: false });
+
+  const [apiSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/transactions/update`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transaction, adminId }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    saveTransactionsToFirestore([transaction]),
+  ]);
+
+  const apiResult = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiResult && apiResult.success) {
+    const targetUserId = transaction.userId || '';
+    const promises: Promise<any>[] = [];
+    if (apiResult.wallet && targetUserId) {
+      const { aliases } = findUserAndAllAliases(targetUserId, getCachedFirestoreState()?.users || []);
+      const wMap: Record<string, Wallet> = {};
+      aliases.forEach((a) => { if (a) wMap[a] = apiResult.wallet; });
+      updateFirestoreBridgeCache({ wallets: wMap }, { isFullSnapshot: false });
+      promises.push(saveWalletsToFirestore(wMap));
     }
-  } catch (err: any) {
-    console.log('[apiUpdateTransaction] API failed, using direct Firestore:', err);
+    if (apiResult.treasury) {
+      updateFirestoreBridgeCache({ treasury: apiResult.treasury }, { isFullSnapshot: false });
+      promises.push(saveTreasuryToFirestore(apiResult.treasury));
+    }
+    await Promise.allSettled(promises);
+    return apiResult;
   }
 
   // Direct Firestore fallback for Vercel
@@ -667,31 +751,28 @@ export async function apiUpdateTransaction(
 export async function apiAddTransaction(
   transaction: Transaction
 ): Promise<{ success: boolean; transaction?: Transaction; treasury?: CompanyTreasury; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/transactions/add`, {
+  updateFirestoreBridgeCache({ transactions: [transaction] }, { isFullSnapshot: false });
+
+  const [apiSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/transactions/add`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transaction }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) {
-        if (result.treasury) {
-          updateFirestoreBridgeCache({ treasury: result.treasury });
-        }
-        return result;
-      }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    saveTransactionsToFirestore([transaction]),
+  ]);
+
+  const result = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (result && result.success) {
+    if (result.treasury) {
+      updateFirestoreBridgeCache({ treasury: result.treasury }, { isFullSnapshot: false });
+      await saveTreasuryToFirestore(result.treasury).catch(() => {});
     }
-  } catch (err: any) {
-    console.log('[apiAddTransaction] API failed, using direct Firestore:', err);
+    return result;
   }
 
   try {
     const fs = await fetchFullFirestoreState();
-    const currentTxns = fs?.transactions || [];
-    const updated = [transaction, ...currentTxns.filter((t) => t.id !== transaction.id)];
-    await saveTransactionsToFirestore(updated);
-    
     let updatedTreasury = fs?.treasury;
     const amount = Number(transaction.amount || 0);
     if (transaction.status === 'SUCCESS' && (transaction.type === 'DEPOSIT' || transaction.type === 'ADMIN_ADD') && amount > 0 && fs?.treasury) {
@@ -713,71 +794,66 @@ export async function apiAddTransaction(
 }
 
 /**
- * Admin deletes a transaction
+ * Admin deletes a transaction across both API and Firestore
  */
 export async function apiDeleteTransaction(
   transactionId: string
 ): Promise<{ success: boolean; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/transactions/${transactionId}`, {
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/transactions/${transactionId}`, {
       method: 'DELETE',
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
-    }
-  } catch (err: any) {
-    console.log('[apiDeleteTransaction] API failed, using direct Firestore:', err);
-  }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    deleteTransactionFromFirestore(transactionId),
+  ]);
 
-  try {
-    const fs = await fetchFullFirestoreState();
-    const currentTxns = fs?.transactions || [];
-    const updated = currentTxns.filter((t) => t.id !== transactionId);
-    await saveTransactionsToFirestore(updated);
-    return { success: true };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message };
-  }
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true };
+  return { success: false, error: 'Failed to delete transaction' };
 }
 
 /**
- * User subscribes / creates a new ActiveInvestment
+ * User subscribes / creates a new ActiveInvestment across both API and Firestore
  */
 export async function apiCreateInvestment(
   investment: ActiveInvestment,
   userId: string,
   wallet?: Wallet
 ): Promise<{ success: boolean; investment?: ActiveInvestment; wallet?: Wallet; error?: string }> {
+  const { aliases } = findUserAndAllAliases(userId, getCachedFirestoreState()?.users || []);
+  const wMap: Record<string, Wallet> = {};
   if (wallet) {
-    updateFirestoreBridgeCache({
-      wallets: {
-        [userId]: wallet,
-      },
-    });
+    aliases.forEach((a) => { if (a) wMap[a] = wallet; });
   }
+  updateFirestoreBridgeCache(
+    {
+      investments: [investment],
+      ...(wallet ? { wallets: wMap } : {}),
+    },
+    { isFullSnapshot: false }
+  );
 
-  try {
-    const res = await apiFetch(`${API_BASE}/investments`, {
+  const [apiSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/investments`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ investment, userId, wallet }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) {
-        if (result.wallet) {
-          updateFirestoreBridgeCache({
-            wallets: {
-              [userId]: result.wallet,
-            },
-          });
-        }
-        return result;
-      }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    (async () => {
+      await saveInvestmentsToFirestore([investment]);
+      if (wallet) await saveWalletsToFirestore(wMap);
+    })(),
+  ]);
+
+  const result = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (result && result.success) {
+    if (result.wallet) {
+      const apiWMap: Record<string, Wallet> = {};
+      aliases.forEach((a) => { if (a) apiWMap[a] = result.wallet; });
+      updateFirestoreBridgeCache({ wallets: apiWMap }, { isFullSnapshot: false });
+      await saveWalletsToFirestore(apiWMap).catch(() => {});
     }
-  } catch (err: any) {
-    console.log('[apiCreateInvestment] API failed, using direct Firestore:', err);
+    return result;
   }
 
   try {
@@ -827,26 +903,30 @@ export async function apiUpdateInvestment(
     resolvedWalletUpdates = walletUpdatesOrUserId;
   }
 
-  try {
-    const res = await apiFetch(`${API_BASE}/investments/update`, {
+  updateFirestoreBridgeCache({ investments: [investment] }, { isFullSnapshot: false });
+
+  const [apiSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/investments/update`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ investment, walletUpdates: resolvedWalletUpdates, userId: resolvedUserId }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    saveInvestmentsToFirestore([investment]),
+  ]);
+
+  const result = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (result && result.success) {
+    if (resolvedUserId && result.wallet) {
+      const { aliases } = findUserAndAllAliases(resolvedUserId, getCachedFirestoreState()?.users || []);
+      const wMap: Record<string, Wallet> = {};
+      aliases.forEach((a) => { if (a) wMap[a] = result.wallet; });
+      await saveWalletsToFirestore(wMap).catch(() => {});
     }
-  } catch (err: any) {
-    console.log('[apiUpdateInvestment] API failed, using direct Firestore:', err);
+    return result;
   }
 
   try {
     const fs = await fetchFullFirestoreState();
-    const currentInvestments = fs?.investments || [];
-    const updatedInvestments = currentInvestments.map((i) => (i.id === investment.id ? { ...i, ...investment } : i));
-    await saveInvestmentsToFirestore(updatedInvestments);
-
     let updatedWallet: Wallet | undefined;
     if (resolvedUserId && resolvedWalletUpdates && fs?.wallets) {
       const currentWallets = fs.wallets;
@@ -863,149 +943,115 @@ export async function apiUpdateInvestment(
 }
 
 /**
- * Admin saves updated investment plans to central database
+ * Admin saves updated investment plans to BOTH API & Firestore
  */
 export async function apiSavePlans(
   plans: InvestmentPlan[]
 ): Promise<{ success: boolean; plans?: InvestmentPlan[]; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/plans/save`, {
+  updateFirestoreBridgeCache({ plans }, { isFullSnapshot: false });
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/plans/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ plans }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
-    }
-  } catch (err: any) {
-    console.log('[apiSavePlans] API failed, using direct Firestore:', err);
-  }
-
-  try {
-    await savePlansToFirestore(plans);
-    return { success: true, plans };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message };
-  }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    savePlansToFirestore(plans),
+  ]);
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true, plans };
+  return { success: false, error: 'Failed to save plans' };
 }
 
 /**
- * Admin saves updated platform rules to central database
+ * Admin saves updated platform rules to BOTH API & Firestore
  */
 export async function apiSaveRules(
   rules: AppRules
 ): Promise<{ success: boolean; rules?: AppRules; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/rules/save`, {
+  updateFirestoreBridgeCache({ rules }, { isFullSnapshot: false });
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/rules/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rules }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
-    }
-  } catch (err: any) {
-    console.log('[apiSaveRules] API failed, using direct Firestore:', err);
-  }
-
-  try {
-    await saveRulesToFirestore(rules);
-    return { success: true, rules };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message };
-  }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    saveRulesToFirestore(rules),
+  ]);
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true, rules };
+  return { success: false, error: 'Failed to save rules' };
 }
 
 /**
- * Admin saves live interface config (announcements, QR, UPI, etc.)
+ * Admin saves live interface config (announcements, QR, UPI, etc.) to BOTH API & Firestore
  */
 export async function apiSaveLiveConfig(
   liveConfig: LiveInterfaceConfig
 ): Promise<{ success: boolean; liveConfig?: LiveInterfaceConfig; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/live-config/save`, {
+  updateFirestoreBridgeCache({ liveConfig }, { isFullSnapshot: false });
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/live-config/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ liveConfig }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
-    }
-  } catch (err: any) {
-    console.log('[apiSaveLiveConfig] API failed, using direct Firestore:', err);
-  }
-
-  try {
-    await saveLiveConfigToFirestore(liveConfig);
-    return { success: true, liveConfig };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message };
-  }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    saveLiveConfigToFirestore(liveConfig),
+  ]);
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true, liveConfig };
+  return { success: false, error: 'Failed to save liveConfig' };
 }
 
 /**
- * Admin updates company treasury balance and logs
+ * Admin updates company treasury balance and logs in BOTH API & Firestore
  */
 export async function apiUpdateTreasury(
   treasury: CompanyTreasury,
   log?: TreasuryLog | TreasuryLog[]
 ): Promise<{ success: boolean; treasury?: CompanyTreasury; logs?: TreasuryLog[]; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/treasury/update`, {
+  const logsArray = log ? (Array.isArray(log) ? log : [log]) : undefined;
+  updateFirestoreBridgeCache({ treasury, ...(logsArray ? { treasuryLogs: logsArray } : {}) }, { isFullSnapshot: false });
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/treasury/update`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ treasury, log }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
-    }
-  } catch (err: any) {
-    console.log('[apiUpdateTreasury] API failed, using direct Firestore:', err);
-  }
-
-  try {
-    const logsArray = log ? (Array.isArray(log) ? log : [log]) : undefined;
-    await saveTreasuryToFirestore(treasury, logsArray);
-    return { success: true, treasury, logs: logsArray };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message };
-  }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    saveTreasuryToFirestore(treasury, logsArray),
+  ]);
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true, treasury, logs: logsArray };
+  return { success: false, error: 'Failed to update treasury' };
 }
 
 /**
- * User saves bank / UPI details
+ * User saves bank / UPI details to BOTH API & Firestore
  */
 export async function apiSaveBankDetails(
   userId: string,
   details: BankAccountDetails
 ): Promise<{ success: boolean; details?: BankAccountDetails; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/bank-details`, {
+  updateFirestoreBridgeCache({ bankDetails: { [userId]: details } }, { isFullSnapshot: false });
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/bank-details`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, details }),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
-    }
-  } catch (err: any) {
-    console.log('[apiSaveBankDetails] API failed, using direct Firestore:', err);
-  }
-
-  try {
-    const fs = await fetchFullFirestoreState();
-    const currentBank = fs?.bankDetails || {};
-    currentBank[userId] = details;
-    await saveBankDetailsToFirestore(currentBank);
-    return { success: true, details };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message };
-  }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    (async () => {
+      const fs = await fetchFullFirestoreState();
+      const currentBank = { ...(fs?.bankDetails || {}), [userId]: details };
+      return await saveBankDetailsToFirestore(currentBank);
+    })(),
+  ]);
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true, details };
+  return { success: false, error: 'Failed to save bank details' };
 }
 
 /**
@@ -1042,22 +1088,25 @@ export async function apiAdminAdjustUserWallet(
           aliases.forEach((a) => {
             if (a) aliasWallets[a] = result.wallet!;
           });
-          updateFirestoreBridgeCache({
-            wallets: aliasWallets,
-            ...(result.treasury ? { treasury: result.treasury } : {})
-          });
+          updateFirestoreBridgeCache(
+            {
+              wallets: aliasWallets,
+              ...(result.treasury ? { treasury: result.treasury } : {}),
+            },
+            { isFullSnapshot: false }
+          );
 
-          // Non-blocking background Firestore sync
-          fetchFullFirestoreState().then((fs) => {
+          try {
+            const fs = await fetchFullFirestoreState();
             const currentWallets = fs?.wallets || {};
             const updatedWallets = updateWalletForUserInMap(userId, currentWallets, fs?.users || [], result.wallet);
-            saveWalletsToFirestore(updatedWallets).catch(() => {});
-            if (result.treasury) {
-              saveTreasuryToFirestore(result.treasury, result.treasuryLogs).catch(() => {});
-            }
-          }).catch((fsSyncErr) => {
+            await Promise.allSettled([
+              saveWalletsToFirestore(updatedWallets),
+              ...(result.treasury ? [saveTreasuryToFirestore(result.treasury, result.treasuryLogs)] : []),
+            ]);
+          } catch (fsSyncErr) {
             console.log('[apiAdminAdjustUserWallet] Direct Firestore sync warn:', fsSyncErr);
-          });
+          }
         }
         return result;
       }
@@ -1147,51 +1196,43 @@ export async function apiUpdateWallet(
     return { success: false, error: 'Invalid wallet or userId' };
   }
 
-  try {
-    const res = await apiFetch(`${API_BASE}/wallet/update`, {
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/wallet/update`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, wallet }),
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    (async () => {
+      const fs = await fetchFullFirestoreState();
+      const updatedWallets = updateWalletForUserInMap(userId, fs?.wallets || {}, fs?.users || [], wallet);
+      await saveWalletsToFirestore(updatedWallets);
+      return true;
+    })(),
+  ]);
+
+  const result = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (result && result.success) {
+    const targetWallet = result.wallet || wallet;
+    const { aliases } = findUserAndAllAliases(userId, getCachedFirestoreState()?.users || []);
+    const walletsMap: Record<string, Wallet> = {};
+    aliases.forEach((alias) => {
+      if (alias) walletsMap[alias] = targetWallet;
     });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) {
-        if (result.wallet) {
-          const { aliases } = findUserAndAllAliases(userId, []);
-          const walletsMap: Record<string, Wallet> = {};
-          aliases.forEach(alias => {
-            if (alias) walletsMap[alias] = result.wallet;
-          });
-          updateFirestoreBridgeCache({
-            wallets: walletsMap
-          });
-        }
-        return result;
-      }
-    }
-  } catch (err: any) {
-    console.log('[apiUpdateWallet] API failed, using direct Firestore:', err);
+    updateFirestoreBridgeCache({ wallets: walletsMap }, { isFullSnapshot: false });
+    await saveWalletsToFirestore(walletsMap).catch(() => {});
+    return result;
   }
 
-  try {
-    const fs = await fetchFullFirestoreState();
-    const currentWallets = fs?.wallets || {};
-    const updatedWallets = updateWalletForUserInMap(userId, currentWallets, fs?.users || [], wallet);
-    await saveWalletsToFirestore(updatedWallets);
-
-    const { aliases } = findUserAndAllAliases(userId, fs?.users || []);
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) {
+    const { aliases } = findUserAndAllAliases(userId, getCachedFirestoreState()?.users || []);
     const walletsMap: Record<string, Wallet> = {};
-    aliases.forEach(alias => {
+    aliases.forEach((alias) => {
       if (alias) walletsMap[alias] = wallet;
     });
-    updateFirestoreBridgeCache({
-      wallets: walletsMap
-    });
-
+    updateFirestoreBridgeCache({ wallets: walletsMap }, { isFullSnapshot: false });
     return { success: true, wallet };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr.message };
   }
+  return { success: false, error: 'Failed to update wallet' };
 }
 
 /**
@@ -1254,58 +1295,52 @@ export async function apiFetchMessages(
 export async function apiSendAdminMessage(
   message: Partial<AdminMessage>
 ): Promise<{ success: boolean; message?: AdminMessage; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/admin/messages`, {
+  const newMsg: AdminMessage = {
+    id: message.id || `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    title: message.title || '',
+    titleHi: message.titleHi || message.title || '',
+    content: message.content || '',
+    contentHi: message.contentHi || message.content || '',
+    type: message.type || 'INFO',
+    senderName: message.senderName || 'GCap Official Admin',
+    targetType: message.targetType || 'ALL',
+    targetUserId: message.targetUserId,
+    targetUserLoginId: message.targetUserLoginId,
+    targetUserName: message.targetUserName,
+    targetUserIds: message.targetUserIds,
+    priority: message.priority || 'NORMAL',
+    category: message.category || 'ANNOUNCEMENT',
+    showPopup: message.showPopup !== false,
+    showAsPopup: message.showPopup !== false,
+    createdAt: message.createdAt || new Date().toISOString(),
+    timestamp: message.timestamp || Date.now(),
+    expiresAt: message.expiresAt,
+    readByUserIds: message.readByUserIds || [],
+    dismissedByUserIds: message.dismissedByUserIds || [],
+    actionLabel: message.actionLabel,
+    actionUrl: message.actionUrl,
+  };
+
+  updateFirestoreBridgeCache({ messages: [newMsg] }, { isFullSnapshot: false });
+
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/admin/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(message),
-    });
-    if (res.ok) {
-      const result = await res.json().catch(() => null);
-      if (result && result.success) return result;
-    }
-  } catch (err: any) {
-    console.log('[apiSendAdminMessage] API failed, creating fallback message:', err);
-  }
-
-  try {
-    const newMsg: AdminMessage = {
-      id: message.id || `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      title: message.title || '',
-      titleHi: message.titleHi || message.title || '',
-      content: message.content || '',
-      contentHi: message.contentHi || message.content || '',
-      type: message.type || 'INFO',
-      senderName: message.senderName || 'GCap Official Admin',
-      targetType: message.targetType || 'ALL',
-      targetUserId: message.targetUserId,
-      targetUserLoginId: message.targetUserLoginId,
-      targetUserName: message.targetUserName,
-      targetUserIds: message.targetUserIds,
-      priority: message.priority || 'NORMAL',
-      category: message.category || 'ANNOUNCEMENT',
-      showPopup: message.showPopup !== false,
-      showAsPopup: message.showPopup !== false,
-      createdAt: message.createdAt || new Date().toISOString(),
-      timestamp: message.timestamp || Date.now(),
-      expiresAt: message.expiresAt,
-      readByUserIds: message.readByUserIds || [],
-      dismissedByUserIds: message.dismissedByUserIds || [],
-      actionLabel: message.actionLabel,
-      actionUrl: message.actionUrl,
-    };
-
-    try {
+      body: JSON.stringify(newMsg),
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    (async () => {
       const fs = await fetchFullFirestoreState().catch(() => null);
       const currentMsgs = fs?.messages || [];
       const updated = [newMsg, ...currentMsgs.filter((m: any) => m.id !== newMsg.id)];
-      saveMessagesToFirestore(updated).catch(() => {});
-    } catch (_) {}
+      return await saveMessagesToFirestore(updated);
+    })(),
+  ]);
 
-    return { success: true, message: newMsg };
-  } catch (fsErr: any) {
-    return { success: false, error: fsErr?.message || 'Failed to send message' };
-  }
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true, message: newMsg };
+  return { success: false, error: 'Failed to send message' };
 }
 
 /**
@@ -1353,74 +1388,81 @@ export async function apiSyncAdminMessagesBatch(
 }
 
 /**
- * Mark a message as read by user
+ * Mark a message as read by user (persists to both Backend API and Firebase Firestore)
  */
 export async function apiMarkMessageRead(
   messageId: string,
   userId: string
 ): Promise<{ success: boolean }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/messages/${messageId}/read`, {
+  const [apiRes, fsRes] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/messages/${messageId}/read`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId }),
-    });
-    if (res.ok) return await res.json();
-  } catch {
-    // ignore
-  }
+    }).then((r) => (r.ok ? r.json() : { success: false })),
+    markMessageReadInFirestore(messageId, userId),
+  ]);
 
-  try {
-    const fs = await fetchFullFirestoreState();
-    const currentMsgs = fs?.messages || [];
-    const updated = currentMsgs.map((m) => {
-      if (m.id === messageId && !m.readByUserIds.includes(userId)) {
-        return { ...m, readByUserIds: [...m.readByUserIds, userId] };
-      }
-      return m;
-    });
-    await saveMessagesToFirestore(updated);
-    return { success: true };
-  } catch {
-    return { success: false };
-  }
+  const okApi = apiRes.status === 'fulfilled' && apiRes.value?.success;
+  const okFs = fsRes.status === 'fulfilled' && fsRes.value;
+  return { success: Boolean(okApi || okFs) };
 }
 
 /**
- * Dismiss a message popup for a user
+ * Dismiss a message popup for a user (persists to both Backend API and Firebase Firestore)
  */
 export async function apiDismissMessagePopup(
   messageId: string,
   userId: string
 ): Promise<{ success: boolean }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/messages/${messageId}/dismiss`, {
+  const [apiRes, fsRes] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/messages/${messageId}/dismiss`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId }),
-    });
-    if (res.ok) return await res.json();
-  } catch {
-    // ignore
-  }
+    }).then((r) => (r.ok ? r.json() : { success: false })),
+    dismissMessageInFirestore(messageId, userId),
+  ]);
 
-  try {
-    const fs = await fetchFullFirestoreState();
-    const currentMsgs = fs?.messages || [];
-    const updated = currentMsgs.map((m) => {
-      if (m.id === messageId && !m.dismissedByUserIds.includes(userId)) {
-        return { ...m, dismissedByUserIds: [...m.dismissedByUserIds, userId] };
-      }
-      return m;
-    });
-    await saveMessagesToFirestore(updated);
-    return { success: true };
-  } catch {
-    return { success: false };
-  }
+  const okApi = apiRes.status === 'fulfilled' && apiRes.value?.success;
+  const okFs = fsRes.status === 'fulfilled' && fsRes.value;
+  return { success: Boolean(okApi || okFs) };
 }
 
 export const apiDismissMessage = apiDismissMessagePopup;
+
+/**
+ * Fetch and sync per-user read notification IDs from Firebase Firestore & Backend
+ */
+export async function apiFetchReadNotifIds(userId: string): Promise<string[]> {
+  if (!userId) return [];
+  const [fsRes, apiRes] = await Promise.allSettled([
+    fetchReadNotificationsFromFirestore(userId),
+    apiFetch(`${API_BASE}/notifications/read-state?userId=${encodeURIComponent(userId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => (d?.success && Array.isArray(d.readIds) ? d.readIds : [])),
+  ]);
+  const fsIds: string[] = fsRes.status === 'fulfilled' && Array.isArray(fsRes.value) ? fsRes.value : [];
+  const apiIds: string[] = apiRes.status === 'fulfilled' && Array.isArray(apiRes.value) ? apiRes.value : [];
+  return Array.from(new Set([...fsIds, ...apiIds])).filter(Boolean);
+}
+
+export async function apiSaveReadNotifIds(userId: string, readIds: string[]): Promise<boolean> {
+  if (!userId || !Array.isArray(readIds) || readIds.length === 0) return false;
+  const uniqueIds = Array.from(new Set(readIds)).filter(Boolean);
+  const [fsRes, apiRes] = await Promise.allSettled([
+    saveReadNotificationsToFirestore(userId, uniqueIds),
+    apiFetch(`${API_BASE}/notifications/read-state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, readIds: uniqueIds }),
+    }).then((r) => r.ok),
+  ]);
+  return Boolean(
+    (fsRes.status === 'fulfilled' && fsRes.value) ||
+      (apiRes.status === 'fulfilled' && apiRes.value)
+  );
+}
 
 /**
  * Admin deletes a message
@@ -1428,24 +1470,22 @@ export const apiDismissMessage = apiDismissMessagePopup;
 export async function apiDeleteAdminMessage(
   messageId: string
 ): Promise<{ success: boolean; error?: string }> {
-  try {
-    const res = await apiFetch(`${API_BASE}/admin/messages/${messageId}`, {
+  const [apiSettled, fsSettled] = await Promise.allSettled([
+    apiFetch(`${API_BASE}/admin/messages/${messageId}`, {
       method: 'DELETE',
-    });
-    if (res.ok) return await res.json();
-  } catch {
-    // ignore
-  }
+    }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
+    (async () => {
+      const fs = await fetchFullFirestoreState();
+      const currentMsgs = fs?.messages || [];
+      const updated = currentMsgs.filter((m) => m.id !== messageId);
+      return await saveMessagesToFirestore(updated);
+    })(),
+  ]);
 
-  try {
-    const fs = await fetchFullFirestoreState();
-    const currentMsgs = fs?.messages || [];
-    const updated = currentMsgs.filter((m) => m.id !== messageId);
-    await saveMessagesToFirestore(updated);
-    return { success: true };
-  } catch {
-    return { success: false };
-  }
+  const apiRes = apiSettled.status === 'fulfilled' ? apiSettled.value : null;
+  if (apiRes && apiRes.success) return apiRes;
+  if (fsSettled.status === 'fulfilled' && fsSettled.value) return { success: true };
+  return { success: false };
 }
 
 /**

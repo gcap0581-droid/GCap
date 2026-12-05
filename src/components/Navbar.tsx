@@ -6,6 +6,7 @@ import {
   Award,
   Bell,
   Video,
+  Sparkles,
 } from 'lucide-react';
 import {
   Language,
@@ -49,7 +50,6 @@ interface NavbarProps {
   onSelectAdminSubTab?: (tab: 'OVERVIEW' | 'TRANSACTIONS' | 'USERS' | 'TREASURY' | 'INVESTMENTS' | 'PLANS') => void;
   onRefreshApp?: () => void;
   onGoHome?: () => void;
-  onOpenAssistant?: () => void;
   onOpenYouTubeStudio?: () => void;
 }
 
@@ -212,6 +212,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="whitespace-nowrap">{isHi ? 'यूट्यूब वीडियो' : 'YouTube Studio'}</span>
               </button>
             )}
+
+            {/* User Profile Detail Button with integrated Notifications Bell */}
 
             {/* User Profile Detail Button with integrated Notifications Bell */}
             {currentUser && (

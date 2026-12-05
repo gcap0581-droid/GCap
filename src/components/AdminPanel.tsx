@@ -40,6 +40,7 @@ import {
   MessageCircle,
   Smartphone,
   Video,
+  Calculator,
 } from 'lucide-react';
 import {
   AppRules,
@@ -95,8 +96,7 @@ import { AdminMessagesTab } from './admin/AdminMessagesTab';
 import { AdminWhatsAppHubTab } from './admin/AdminWhatsAppHubTab';
 import { AdminUserManualTab } from './admin/AdminUserManualTab';
 import { AdminDeductionsTab } from './admin/AdminDeductionsTab';
-import { AdminLedgerTab } from './admin/AdminLedgerTab';
-import { AdminCurrentActivityTab } from './admin/AdminCurrentActivityTab';
+import { TallyPrimeWorkspace } from './admin/TallyPrimeWorkspace';
 import { SmsSettingsTab } from './admin/SmsSettingsTab';
 import { CompanyBalanceCard } from './admin/CompanyBalanceCard';
 import { CompanyBalanceModal } from './admin/CompanyBalanceModal';
@@ -109,6 +109,7 @@ import { AdminApprovalPasswordModal } from './admin/AdminApprovalPasswordModal';
 import { AdminRejectReasonModal } from './admin/AdminRejectReasonModal';
 import { ChangeTxPasswordModal } from './admin/ChangeTxPasswordModal';
 import { UserAgreementModal } from './UserAgreementModal';
+import { RoiCalculator } from './RoiCalculator';
 import { audioAnnouncer } from '../utils/audioAnnouncer';
 import { ActiveInvestment } from '../types';
 import { fetchCentralState, apiAdminAdjustUserWallet, getWalletForUser } from '../utils/centralSync';
@@ -164,6 +165,7 @@ interface AdminPanelProps {
   onSaveCompanyProfile?: (profile: CompanyProfile) => void;
   onUpdateRules?: (rules: AppRules) => void;
   onOpenYouTubeStudio?: () => void;
+  onOpenUserPanel?: (user: UserProfile) => void;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -216,10 +218,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onSaveCompanyProfile,
   onUpdateRules,
   onOpenYouTubeStudio,
+  onOpenUserPanel,
 }) => {
   const isHi = language === 'hi';
   const [internalActiveSubTab, setInternalActiveSubTab] = useState<
-    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'WHATSAPP_HUB' | 'SMS_SETTINGS'
+    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'WHATSAPP_HUB' | 'SMS_SETTINGS' | 'ROI_CALCULATOR'
   >('OVERVIEW');
 
   const activeSubTab = externalActiveSubTab || internalActiveSubTab;
@@ -385,32 +388,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   }, [activeSubTab]);
 
-  // Live subscription and heartbeat polling so any new registration appears immediately
+  // Live subscription and continuous auto-refresh polling so panel never stops and loads automatically
   useEffect(() => {
     // 1. Initial sync on mount (silent, deferred to avoid render phase updates)
     const tInit = setTimeout(() => {
       refreshUsers(false);
     }, 0);
 
-    // 2. Central 100% Real-time Subscription (Firestore + SSE + Presence Enrichment)
+    // 2. Continuous auto-refresh polling every 10 seconds when panel is active/visible
+    const autoRefreshInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        refreshUsers(false);
+      }
+    }, 10000);
+
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        refreshUsers(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+
+    // 3. Central 100% Real-time Subscription (Firestore + SSE + Presence Enrichment)
     const unsubscribeStorage = subscribeToUsersUpdates((updated) => {
       if (Array.isArray(updated) && updated.length > 0) {
         updateUsersSafely(updated);
       }
     });
 
-    // 3. Direct Firestore listener for Wallets Sync
+    // 4. Direct Firestore listener for Wallets Sync
     const unsubscribeFirestore = subscribeToFirestoreState((fs) => {
       if (!fs) return;
       if (fs.wallets && typeof fs.wallets === 'object') {
         setWalletsMap((prev) => ({
+          ...prev,
           ...fs.wallets,
-          ...prev, // Keep prev so user-adjusted balances are not clobbered by stale snapshots
         }));
       }
     });
 
-    // 4. Central Real-Time SSE Event Subscription (Instant wallet, user, and transaction updates)
+    // 5. Central Real-Time SSE Event Subscription (Instant wallet, user, and transaction updates)
     const unsubscribeRealtime = subscribeToRealtimeEvents((event) => {
       if (event.type === 'WALLET_UPDATED' && event.wallet && event.userId) {
         const rawTarget = String(event.userId).trim();
@@ -427,14 +445,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
     });
 
-    // 5. Periodic presence re-evaluation interval (keeps badges 100% accurate in real-time)
+    // 6. Periodic presence re-evaluation interval (keeps badges 100% accurate in real-time)
     const presenceTimer = setInterval(() => {
       setUsersList((prev) => enrichUsersWithPresence(prev));
     }, 4000);
 
     return () => {
       clearTimeout(tInit);
+      clearInterval(autoRefreshInterval);
       clearInterval(presenceTimer);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
       unsubscribeStorage();
       unsubscribeFirestore();
       unsubscribeRealtime();
@@ -946,6 +967,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   { id: 'USERS', icon: Users, label: isHi ? 'यूज़र्स' : 'Users', desc: isHi ? `${onlineUsersCount} ऑनलाइन` : `${onlineUsersCount} Online`, badge: onlineUsersCount > 0 ? "LIVE" : "USERS" },
                   { id: 'TRANSACTIONS', icon: Clock, label: isHi ? 'लेन-देन' : 'Transactions', desc: isHi ? 'अप्रूवल व एडिट' : 'Approve & Audit', badge: transactions.filter(t => t.status === 'PENDING').length > 0 ? "REQ" : "LEDGER" },
                   { id: 'PLANS', icon: Layers, label: isHi ? 'प्लान्स' : 'Plans', desc: isHi ? 'CRUD मैनेजमेंट' : 'ROI Schemes', badge: 'SCHEMES' },
+                  { id: 'ROI_CALCULATOR', icon: Calculator, label: isHi ? 'ROI कैलकुलेटर' : 'ROI Calculator', desc: isHi ? 'सभी प्लान्स का रिटर्न कैलकुलेट करें' : 'Calculate All Plans ROI', badge: 'CALC' },
                   { id: 'MESSAGES', icon: Bell, label: isHi ? 'ब्रॉडकास्ट' : 'Messages', desc: isHi ? 'मैसेज भेजें' : 'Send Messages', badge: 'NOTIFY' },
                   { id: 'WHATSAPP_HUB', icon: MessageCircle, label: isHi ? 'WhatsApp हब' : 'WhatsApp Hub', desc: isHi ? 'अलर्ट व रिकॉर्ड' : 'Samples & Logs', badge: 'WHATSAPP' },
                   { id: 'SMS_SETTINGS', icon: Smartphone, label: isHi ? 'SMS सेटिंग्स' : 'SMS Settings', desc: isHi ? 'OTP व अलर्ट' : 'OTP & Alerts', badge: 'SMS' },
@@ -971,9 +993,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   },
                   { id: 'BACKUP', icon: Database, label: isHi ? 'बैकअप' : 'Backup', desc: isHi ? 'मैन्युअल स्नैपशॉट' : 'Snapshots', badge: 'CLONES' },
                   { id: 'DEDUCTIONS', icon: ShieldAlert, label: isHi ? 'कटौती व शुल्क' : 'Deductions', desc: isHi ? 'चार्ज, TDS व फीस' : 'Admin & TDS Fees', badge: 'AUDIT' },
-                  { id: 'LEDGER', icon: BookOpen, label: isHi ? 'कंपनी हिसाब' : 'Company Ledger', desc: isHi ? 'आय और ख़र्च' : 'Income & Expenses', badge: 'LEDGER' },
                   { id: 'USER_MANUAL', icon: BookOpen, label: isHi ? 'यूज़र गाइड' : 'Manual', desc: isHi ? 'प्रशिक्षण गाइड' : 'Admin Guide', badge: 'DOCS' },
-                  { id: 'CURRENT_ACTIVITY', icon: Activity, label: isHi ? 'मास्टर समरी' : 'Activity', desc: isHi ? 'सिस्टम स्टेटस' : 'Master Summary', badge: 'MASTER' },
+                  ...(adminUser?.role === 'ADMIN'
+                    ? [{ id: 'CURRENT_ACTIVITY', icon: FileSpreadsheet, label: isHi ? 'टैली प्राइम ERP' : 'TallyPrime ERP', desc: isHi ? 'लेजर, वाउचर व रिपोर्ट्स' : 'Ledgers, Vouchers & Reports', badge: 'TALLY' }]
+                    : []),
                   { id: 'COMPANY_PROFILE', icon: Building2, label: isHi ? 'कंपनी प्रोफाइल' : 'Company Profile', desc: isHi ? 'DIN, PAN, TAN' : 'Statutory Data', badge: 'MASTER' },
                   { id: 'COMPANY_SEAL', icon: Award, label: isHi ? 'मुहर एवं सील' : 'Stamps & Seals', desc: isHi ? 'डायरेक्टर मुहर' : 'Legal Stamps', badge: 'SEAL' },
                   { id: 'COMPANY_LOGO', icon: Sparkles, label: isHi ? 'कंपनी HD लोगो' : 'Company HD Logo', desc: isHi ? '4K PNG व JPG' : 'All Sizes Logo', badge: '4K LOGO' },
@@ -1714,12 +1737,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         />
       )}
 
+      {/* TAB 2B: ROI CALCULATOR */}
+      {activeSubTab === 'ROI_CALCULATOR' && (
+        <div className="space-y-4">
+          <RoiCalculator
+            language={language}
+            plans={plans}
+            onSelectPlanAndAmount={(plan, amount) => {}}
+          />
+        </div>
+      )}
+
       {/* TAB 3: USERS CRUD */}
       {activeSubTab === 'USERS' && (
         <AdminUsersTab
           users={usersList}
           wallets={walletsMap}
           investments={investments}
+          transactions={transactions}
           language={language}
           onAddUser={handleOpenAddUser}
           onEditUser={handleOpenEditUser}
@@ -1734,6 +1769,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           onRefresh={refreshUsers}
           isSyncing={isSyncingUsers}
           defaultFilterStatus={usersStatusFilter}
+          onOpenUserPanel={onOpenUserPanel}
         />
       )}
 
@@ -1863,22 +1899,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         />
       )}
 
-      {/* TAB 13: COMPANY INCOME & EXPENSE LEDGER */}
-      {activeSubTab === 'LEDGER' && (
-        <AdminLedgerTab
-          language={language}
-        />
-      )}
 
-      {/* TAB 14: ADMIN CURRENT ACTIVITY & MASTER SUMMARY */}
-      {activeSubTab === 'CURRENT_ACTIVITY' && (
-        <AdminCurrentActivityTab
+
+      {/* TAB 14: TALLYPRIME ERP WORKSPACE (ADMIN ONLY) */}
+      {activeSubTab === 'CURRENT_ACTIVITY' && adminUser?.role === 'ADMIN' && (
+        <TallyPrimeWorkspace
+          adminUser={adminUser}
           language={language}
           users={usersList}
           investments={investments}
           transactions={transactions}
           treasury={treasury}
           wallets={walletsMap}
+          companyProfile={companyProfile || undefined}
         />
       )}
 
@@ -1926,7 +1959,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         isOpen={userModalOpen}
         onClose={() => setUserModalOpen(false)}
         user={selectedUser}
-        wallet={selectedUser ? getWalletForUser(selectedUser.id, walletsMap, usersList) : undefined}
+        wallet={selectedUser ? getWalletForUser(selectedUser.id, walletsMap, usersList, investments, transactions) : undefined}
         bankDetails={selectedUser ? (selectedUser.bankDetails || getStoredBankDetails(selectedUser.id)) : undefined}
         initialTab={userModalInitialTab}
         onSave={handleSaveUser}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   X,
@@ -41,9 +41,14 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
     const set = new Set<string>();
     if (typeof window !== 'undefined') {
       try {
-        const raw = localStorage.getItem('gcap_read_notif_ids_v1');
-        if (raw) {
-          JSON.parse(raw).forEach((id: string) => set.add(id));
+        if (currentUserId) {
+          const scoped = localStorage.getItem(`gcap_read_notif_ids_v1_${currentUserId}`);
+          if (scoped) {
+            JSON.parse(scoped).forEach((id: string) => id && set.add(id));
+          } else {
+            const raw = localStorage.getItem('gcap_read_notif_ids_v1');
+            if (raw) JSON.parse(raw).forEach((id: string) => id && set.add(id));
+          }
         }
       } catch {}
     }
@@ -56,6 +61,35 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
     }
     return set;
   });
+
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedMessage(null);
+      return;
+    }
+    const next = new Set<string>();
+    if (typeof window !== 'undefined') {
+      try {
+        if (currentUserId) {
+          const scoped = localStorage.getItem(`gcap_read_notif_ids_v1_${currentUserId}`);
+          if (scoped) {
+            JSON.parse(scoped).forEach((id: string) => id && next.add(id));
+          } else {
+            const raw = localStorage.getItem('gcap_read_notif_ids_v1');
+            if (raw) JSON.parse(raw).forEach((id: string) => id && next.add(id));
+          }
+        }
+      } catch {}
+    }
+    if (currentUserId && Array.isArray(messages)) {
+      messages.forEach((m) => {
+        if (Array.isArray(m.readByUserIds) && m.readByUserIds.includes(currentUserId)) {
+          next.add(m.id);
+        }
+      });
+    }
+    setLocalReadIds(next);
+  }, [isOpen, currentUserId, messages]);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       return Notification.permission;
@@ -95,7 +129,9 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       const next = new Set(prev);
       next.add(msgId);
       try {
-        localStorage.setItem('gcap_read_notif_ids_v1', JSON.stringify(Array.from(next)));
+        if (currentUserId) {
+          localStorage.setItem(`gcap_read_notif_ids_v1_${currentUserId}`, JSON.stringify(Array.from(next)));
+        }
       } catch {}
       return next;
     });
@@ -105,9 +141,11 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const handleReadAll = () => {
     setLocalReadIds((prev) => {
       const next = new Set(prev);
-      messages.forEach((m) => next.add(m.id));
+      messages.forEach((m) => m?.id && next.add(m.id));
       try {
-        localStorage.setItem('gcap_read_notif_ids_v1', JSON.stringify(Array.from(next)));
+        if (currentUserId) {
+          localStorage.setItem(`gcap_read_notif_ids_v1_${currentUserId}`, JSON.stringify(Array.from(next)));
+        }
       } catch {}
       return next;
     });

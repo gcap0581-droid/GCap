@@ -50,6 +50,7 @@ interface VideoItem {
   thumbnail: string;
   category: string;
   isFeatured?: boolean;
+  localVideoUrl?: string;
 }
 
 interface CommentItem {
@@ -71,50 +72,55 @@ interface YouTubeChannelModalProps {
 
 const DEFAULT_VIDEOS: VideoItem[] = [
   {
-    id: 'L_LUpnjgPso',
-    title: 'कुंडली के 12 भावों में राहु का प्रभाव! जानिए अचूक उपाय | जीकैप ऑफिशियल गाइड',
-    duration: '9:11',
-    views: '8.5K',
-    date: '2 days ago',
-    thumbnail: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=800&q=80',
+    id: 'gcap_official_promo_hd',
+    title: 'जीकैप (OPC) प्राइवेट लिमिटेड — संपूर्ण कंपनी, MCA CIN, All 4 Plans & Payout Full HD Commercial',
+    duration: '3:52',
+    views: '48.6K',
+    date: 'Featured Official Film',
+    thumbnail: '/assets/commercial/scene1_director.jpg',
     isFeatured: true,
-    category: 'Tutorial',
+    category: 'Official Commercial',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0',
   },
   {
-    id: '5qap5aO4i9A',
-    title: 'GCap Registration & Account Activation Complete Step-by-Step Hindi Guide 2026',
-    duration: '14:20',
-    views: '18.2K',
-    date: '5 days ago',
-    thumbnail: 'https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=800&q=80',
-    category: 'Registration',
+    id: 'gcap_plan_641',
+    title: '641-Day शॉर्ट टर्म गोल्ड प्लान (₹160/दिन प्रति लाख, ₹2,02,560* रिटर्न) — पूरा विवरण',
+    duration: '0:34',
+    views: '29.4K',
+    date: 'Official Guide',
+    thumbnail: '/assets/commercial/scene2_advisor.jpg',
+    category: 'Gold Plan',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=34',
   },
   {
-    id: 'kJQP7kiw5Fk',
-    title: 'How to Withdraw Payouts to PhonePe, Paytm, GooglePay & Bank IMPS in 10 Seconds',
-    duration: '6:45',
+    id: 'gcap_all_schemes',
+    title: '365-Day रॉयल्टी (1461D), 6-Month दैनिक जमा (+4.90%) व 24-Month FD (Double 2x) गाइड',
+    duration: '0:40',
     views: '24.9K',
-    date: '1 week ago',
-    thumbnail: 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?auto=format&fit=crop&w=800&q=80',
-    category: 'Payouts',
+    date: 'Schemes Guide',
+    thumbnail: '/assets/commercial/scene3_investor.jpg',
+    category: 'All Schemes',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=69',
   },
   {
-    id: 'Y33L4J32K90',
-    title: 'GCap OPC Private Limited CIN Verification on Ministry of Corporate Affairs MCA Portal',
-    duration: '11:02',
+    id: 'gcap_upi_gpswap',
+    title: 'Axis Bank Ltd. (UTIB0001219) UPI जमा व GP Instant Swap (₹1 = 0.98 GP) ट्यूटोरियल',
+    duration: '0:34',
     views: '32.1K',
-    date: '2 weeks ago',
-    thumbnail: 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=800&q=80',
-    category: 'Compliance',
+    date: 'Deposit Guide',
+    thumbnail: '/assets/commercial/scene4_upi.jpg',
+    category: 'GP Swap',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=108',
   },
   {
-    id: 'M98P2293KS0',
-    title: 'Refer & Earn Unlimited Daily Passive Income - GCap Partner Program Explained',
-    duration: '8:15',
-    views: '15.4K',
-    date: '3 weeks ago',
-    thumbnail: 'https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?auto=format&fit=crop&w=800&q=80',
-    category: 'Referral',
+    id: 'gcap_withdrawal_guide',
+    title: '0% शुल्क सीधी बैंक व UPI निकासी (1–5 तारीख अर्निंग • 6–10 तारीख रॉयल्टी • FD पर कभी भी)',
+    duration: '0:30',
+    views: '19.8K',
+    date: 'Payout Rules',
+    thumbnail: '/assets/commercial/scene5_family.jpg',
+    category: 'Bank Withdrawal',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=173',
   },
 ];
 
@@ -179,10 +185,10 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
   const [pinInput, setPinInput] = useState<string>('');
   const [pinError, setPinError] = useState<string | null>(null);
 
-  // Persistent Video List Storage (Fixes data resetting issue)
+  // Persistent Video List Storage (v3 cleans legacy placeholders and showcases Full HD Commercial)
   const [videos, setVideos] = useState<VideoItem[]>(() => {
     try {
-      const saved = localStorage.getItem('gcap_yt_channel_videos_v2');
+      const saved = localStorage.getItem('gcap_yt_channel_videos_v3');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -227,7 +233,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
   const saveVideosToStorage = (updatedList: VideoItem[]) => {
     setVideos(updatedList);
     try {
-      localStorage.setItem('gcap_yt_channel_videos_v2', JSON.stringify(updatedList));
+      localStorage.setItem('gcap_yt_channel_videos_v3', JSON.stringify(updatedList));
       window.dispatchEvent(new CustomEvent('gcap_yt_videos_updated', { detail: updatedList }));
     } catch {}
   };
@@ -603,7 +609,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
 
           <div className="text-xs text-slate-300 leading-relaxed font-normal">
             <span>
-              GCap OPC Private Limited (CIN: U65999BR2026OPC078129). Official channel for scheme tutorials, 6-hour payouts, and investor support.
+              GCap OPC Private Limited (CIN: U66190BR2026OPC088307). Official channel for company film, scheme tutorials, 6-hour payouts, and investor support.
             </span>
             <button
               onClick={() => setShowBioModal(true)}
@@ -684,17 +690,34 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
               {/* Featured Trailer Card */}
               <div className="space-y-2">
                 <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 shadow-xl group">
-                  {activeVideoId === featuredVideo.id ? (
-                    <div className="w-full aspect-video bg-black">
-                      <iframe
-                        className="w-full h-full"
-                        src={`https://www.youtube.com/embed/${featuredVideo.id}?autoplay=1`}
-                        title={featuredVideo.title}
-                        frameBorder="0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      ></iframe>
-                    </div>
+                  {activeVideoId ? (
+                    (() => {
+                      const activeVid = videos.find((v) => v.id === activeVideoId) || featuredVideo;
+                      return (
+                        <div className="w-full aspect-video bg-black">
+                          {activeVid.localVideoUrl || activeVid.id.startsWith('gcap_') ? (
+                            <video
+                              key={activeVid.id}
+                              src={activeVid.localVideoUrl || '/assets/video/GCap_Official_Promo_HD.mp4'}
+                              poster={activeVid.thumbnail || '/assets/commercial/scene1_director.jpg'}
+                              controls
+                              playsInline
+                              preload="auto"
+                              className="w-full h-full object-contain bg-black"
+                            />
+                          ) : (
+                            <iframe
+                              className="w-full h-full"
+                              src={`https://www.youtube.com/embed/${activeVid.id}?autoplay=1`}
+                              title={activeVid.title}
+                              frameBorder="0"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            ></iframe>
+                          )}
+                        </div>
+                      );
+                    })()
                   ) : (
                     <div
                       onClick={() => {
@@ -1291,7 +1314,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
                     value={videoFormData.id}
                     onChange={(e) => setVideoFormData({ ...videoFormData, id: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-emerald-400"
-                    placeholder="L_LUpnjgPso"
+                    placeholder="gcap_promo_hd"
                     required
                   />
                 </div>
@@ -1379,7 +1402,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
 
             <div className="space-y-3 text-xs leading-relaxed text-slate-300">
               <p className="font-medium text-white">
-                GCap OPC Private Limited (Corporate Identification Number: U65999BR2026OPC078129).
+                GCap OPC Private Limited (Corporate Identification Number: U66190BR2026OPC088307).
               </p>
               <p>
                 जीकैप का यह आधिकारिक यूट्यूब चैनल सभी निवेशकों को सुरक्षित एवं 6-घंटे ऑटो-पेआउट प्लान्स, अकाउंट एक्टिवेशन और डायरेक्ट बैंक ट्रांसफर की पारदर्शी जानकारी प्रदान करता है।

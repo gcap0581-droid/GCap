@@ -135,7 +135,14 @@ export const PlansList: React.FC<PlansListProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         {filteredPlans.map((plan) => {
           const isFeatured = plan.id === 'long-term';
-          const totalRoi = plan.dailyRoiPercent * plan.durationDays;
+          const isDailyDeposit = plan.id === 'daily-deposit';
+          const isFixedDeposit = plan.id === 'fixed-deposit';
+          const has6hCycle = !isDailyDeposit && !isFixedDeposit;
+          const totalRoi = isFixedDeposit
+            ? 100
+            : isDailyDeposit
+            ? (plan.dailyRoiPercent * ((plan.durationDays + 1) / 2))
+            : plan.dailyRoiPercent * plan.durationDays;
           const cycleRoi = (plan.dailyRoiPercent / 4).toFixed(3);
 
           return (
@@ -156,7 +163,11 @@ export const PlansList: React.FC<PlansListProps> = ({
 
                 <span className="text-[10px] text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm">
                   <Zap className="w-3 h-3 text-amber-400" />
-                  {isHi ? 'हर 6h में रिटर्न' : '6h Auto Payout'}
+                  {has6hCycle
+                    ? (isHi ? 'हर 6h में रिटर्न' : '6h Auto Payout')
+                    : isDailyDeposit
+                    ? (isHi ? 'दैनिक जमा योजना' : 'Daily Deposit')
+                    : (isHi ? 'परिपक्वता पर 2x' : '2x at Maturity')}
                 </span>
               </div>
 
@@ -176,14 +187,18 @@ export const PlansList: React.FC<PlansListProps> = ({
                   <div className="flex items-baseline justify-between">
                     <div>
                       <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
-                        {isHi ? 'दैनिक ब्याज (ROI):' : 'Daily Earnings:'}
+                        {isFixedDeposit
+                          ? (isHi ? 'परिपक्वता लाभ (FD):' : 'Maturity Return:')
+                          : (isHi ? 'दैनिक ब्याज (ROI):' : 'Daily Earnings:')}
                       </div>
                       <div className="flex items-baseline gap-1 mt-0.5">
                         <span className="text-3xl sm:text-4xl font-black text-emerald-400 font-mono tracking-tight">
-                          {plan.dailyRoiPercent}%
+                          {isFixedDeposit ? '2x' : `${plan.dailyRoiPercent}%`}
                         </span>
                         <span className="text-xs text-slate-400 font-bold">
-                          {isHi ? '/ प्रतिदिन' : '/ Day'}
+                          {isFixedDeposit
+                            ? (isHi ? '(डबल)' : '(Double)')
+                            : (isHi ? '/ प्रतिदिन' : '/ Day')}
                         </span>
                       </div>
                     </div>
@@ -209,14 +224,34 @@ export const PlansList: React.FC<PlansListProps> = ({
                       </span>
                     </div>
 
-                    <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 shadow-sm">
-                      <span className="text-[10px] text-slate-400 block font-medium">
-                        {isHi ? '6 घंटे का चक्र:' : '6-Hour Return:'}
-                      </span>
-                      <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
-                        +{cycleRoi}% / 6h
-                      </span>
-                    </div>
+                    {has6hCycle ? (
+                      <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 shadow-sm">
+                        <span className="text-[10px] text-slate-400 block font-medium">
+                          {isHi ? '6 घंटे का चक्र:' : '6-Hour Return:'}
+                        </span>
+                        <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
+                          +{cycleRoi}% / 6h
+                        </span>
+                      </div>
+                    ) : isDailyDeposit ? (
+                      <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 shadow-sm">
+                        <span className="text-[10px] text-slate-400 block font-medium">
+                          {isHi ? 'ब्याज गणना:' : 'Interest Basis:'}
+                        </span>
+                        <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
+                          {isHi ? 'कुल जमा राशि पर' : 'On Total Balance'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 shadow-sm">
+                        <span className="text-[10px] text-slate-400 block font-medium">
+                          {isHi ? 'परिपक्वता रिटर्न:' : 'Maturity Payout:'}
+                        </span>
+                        <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
+                          2x ({isHi ? 'ठीक डबल' : 'Double'})
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

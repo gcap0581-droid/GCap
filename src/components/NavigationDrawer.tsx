@@ -35,6 +35,7 @@ import {
   Type,
   Video,
   Youtube,
+  Radio,
 } from 'lucide-react';
 import {
   Language,
@@ -75,8 +76,6 @@ interface NavigationDrawerProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   onOpenProfile?: () => void;
-  onOpenSplashIntro?: () => void;
-  onOpenAssistant?: () => void;
   onOpenYouTubeStudio?: () => void;
   onOpenSocialHub?: () => void;
   onOpenYouTubeChannel?: () => void;
@@ -110,8 +109,6 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   viewMode,
   onViewModeChange,
   onOpenProfile,
-  onOpenSplashIntro,
-  onOpenAssistant,
   onOpenYouTubeStudio,
   onOpenSocialHub,
   onOpenYouTubeChannel,
@@ -280,33 +277,6 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         {/* Accordion Menus & Submenus */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2 scrollbar-thin scrollbar-thumb-slate-800">
 
-          {/* GCap AI Assistant Trigger Card */}
-          {onOpenAssistant && (
-            <div className="p-3 bg-gradient-to-r from-emerald-950/80 via-slate-900 to-cyan-950/80 rounded-xl border border-emerald-500/40 shadow-lg shadow-emerald-950/40">
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenAssistant();
-                }}
-                className="w-full flex items-center justify-between text-left cursor-pointer group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 shrink-0">
-                    <Bot className="w-5 h-5 animate-pulse" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-white text-xs">{isHi ? 'GCap AI सहायक' : 'GCap AI Assistant'}</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">🎙️ LIVE</span>
-                    </div>
-                    <p className="text-[10px] text-slate-400">{isHi ? 'बोलकर या लिखकर सब पूछें' : 'Voice & Text Assistant'}</p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-emerald-400 group-hover:translate-x-1 transition-transform" />
-              </button>
-            </div>
-          )}
-
           {/* YouTube Video Studio Trigger Card */}
           {onOpenYouTubeStudio && (
             <div className="p-3 bg-gradient-to-r from-red-950/80 via-slate-900 to-amber-950/80 rounded-xl border border-red-500/40 shadow-lg shadow-red-950/40">
@@ -333,6 +303,8 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               </button>
             </div>
           )}
+
+          {/* YouTube Video Studio Trigger Card */}
           
           {/* MENU 1: निवेश योजनाएँ (Investments) */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 overflow-hidden">
@@ -909,20 +881,6 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 <span>{isHi ? '🌐 जीकैप ऑफिशियल वेबसाइट देखें' : '🌐 Visit Official Corporate Website'}</span>
               </div>
               <ChevronRight className="w-4 h-4 text-amber-400" />
-            </button>
-          )}
-
-          {/* GCap Intro Animation & Music Replay */}
-          {onOpenSplashIntro && (
-            <button
-              onClick={() => {
-                onClose();
-                onOpenSplashIntro();
-              }}
-              className="w-full py-2 px-3 rounded-lg bg-gradient-to-r from-emerald-500/15 via-amber-500/15 to-emerald-500/15 hover:from-emerald-500/25 hover:to-amber-500/25 border border-emerald-500/40 text-emerald-300 text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
-            >
-              <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
-              <span>{isHi ? '✨ GCap ओपनिंग एनीमेशन व म्यूजिक' : '✨ Replay Startup Music & Intro'}</span>
             </button>
           )}
 

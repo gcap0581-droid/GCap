@@ -42,7 +42,10 @@ import {
   Instagram,
   Twitter,
   Linkedin,
-  Share2
+  Share2,
+  Download,
+  Film,
+  Tv
 } from 'lucide-react';
 import { CompanyProfile, InvestmentPlan, Language, AppRules } from '../types';
 import { DEFAULT_COMPANY_PROFILE } from '../utils/companyStorage';
@@ -50,6 +53,7 @@ import { PRIMARY_COMPANY_LOGO, OFFICIAL_SEAL_LOGO } from '../utils/logoAssets';
 import { INVESTMENT_PLANS } from '../utils/plansStorage';
 import { formatINR } from '../utils/storage';
 import { getStoredRules } from '../utils/rulesStorage';
+import { downloadMp4WithProgress } from '../utils/downloadVideo';
 import { YouTubeNativeActionBar } from './YouTubeNativeActionBar';
 
 export type WebTabId = 'home' | 'about' | 'plans' | 'calculator' | 'legal' | 'contact';
@@ -63,6 +67,7 @@ interface CorporateWebsiteProps {
   onOpenRegister: () => void;
   onOpenYouTubeStudio?: () => void;
   onOpenSocialHub?: () => void;
+
 }
 
 export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
@@ -74,11 +79,30 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
   onOpenRegister,
   onOpenYouTubeStudio,
   onOpenSocialHub,
+
 }) => {
   const [lang, setLang] = useState<Language>(initialLang);
   const isHi = lang === 'hi';
   const [activeProfile, setActiveProfile] = useState<CompanyProfile>(() => companyProfile || DEFAULT_COMPANY_PROFILE);
   const [activeRules, setActiveRules] = useState<AppRules>(() => getStoredRules());
+  const [downloadingAd, setDownloadingAd] = useState<'ad1' | 'ad2' | null>(null);
+  const [downloadPct, setDownloadPct] = useState<number>(0);
+
+  const handleDirectMp4Download = async (adKey: 'ad1' | 'ad2', url: string, filename: string) => {
+    if (downloadingAd) return;
+    setDownloadingAd(adKey);
+    setDownloadPct(0);
+    try {
+      await downloadMp4WithProgress(url, filename, (pct) => setDownloadPct(pct));
+    } catch (err) {
+      console.log('MP4 download failed:', err);
+    } finally {
+      setTimeout(() => {
+        setDownloadingAd(null);
+        setDownloadPct(0);
+      }, 600);
+    }
+  };
 
   useEffect(() => {
     if (companyProfile) {
@@ -587,6 +611,107 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-400">₹1 = {activeRules.gpRatePerRupee ?? 0.98} GP</div>
                 <span className="text-[10px] text-emerald-400">{isHi ? '100% भारतीय रुपये में निकासी' : '100% INR Direct Bank'}</span>
               </div>
+            </div>
+
+            {/* Dual Official Company Commercials Showcase (Official Film & Prime TV Broadcast Ad) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              
+              {/* Ad 1: Official Corporate Film (Ladies Voice) */}
+              <div className="bg-gradient-to-br from-slate-900 via-slate-900/95 to-slate-950 border-2 border-amber-500/40 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-400">
+                    <Film className="w-3.5 h-3.5" />
+                    <span>{isHi ? 'OFFICIAL FILM • महिला आवाज़ (LADIES)' : 'OFFICIAL FILM • LADIES VOICE'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDirectMp4Download(
+                        'ad1',
+                        '/api/download-promo-mp4',
+                        'GCap_Official_Promo_HD.mp4'
+                      )
+                    }
+                    disabled={downloadingAd !== null}
+                    className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-70 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow transition-all shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      {downloadingAd === 'ad1'
+                        ? (isHi ? `सेव हो रहा है ${downloadPct}%` : `Saving ${downloadPct}%`)
+                        : (isHi ? 'डाउनलोड MP4' : 'Download MP4')}
+                    </span>
+                  </button>
+                </div>
+
+                <h2 className="text-base sm:text-lg font-extrabold text-white leading-snug">
+                  {isHi ? 'जीकैप (OPC) प्राइवेट लिमिटेड — महिला आवाज़ (संपूर्ण विवरण)' : 'GCap OPC Private Limited — Ladies Voice Corporate Film'}
+                </h2>
+
+                <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-amber-500/30 bg-black shadow-xl">
+                  <video
+                    src="/assets/video/GCap_Official_Promo_HD.mp4?v=3.0"
+                    poster="/assets/commercial/scene1_director.jpg"
+                    controls
+                    playsInline
+                    preload="auto"
+                    className="w-full h-full object-contain bg-black"
+                  />
+                </div>
+
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {isHi ? 'मधुर और आकर्षक महिला (Ladies) आवाज़ में MCA CIN, Startup India, ₹55 Crore पूंजी और सभी 4 निवेश योजनाओं का 3:52 मिनट का वीडियो।' : 'Captivating Ladies studio voiceover covering CIN, DPIIT Startup India, and all 4 investment schemes (3:52).'}
+                </p>
+              </div>
+
+              {/* Ad 2: Real TV Product Commercial (Gents Voice + Dynamic Motion) */}
+              <div className="bg-gradient-to-br from-slate-900 via-slate-900/95 to-slate-950 border-2 border-red-500/40 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-[11px] font-mono font-bold text-red-400">
+                    <Sparkles className="w-3.5 h-3.5 fill-red-400" />
+                    <span>{isHi ? 'TV COMMERCIAL • पुरुष आवाज़ (GENTS)' : 'TV COMMERCIAL • GENTS VOICE'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDirectMp4Download(
+                        'ad2',
+                        '/api/download-tv-commercial-mp4',
+                        'GCap_Real_TV_Commercial_HD.mp4'
+                      )
+                    }
+                    disabled={downloadingAd !== null}
+                    className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-70 text-white font-black text-xs flex items-center gap-1.5 shadow transition-all shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      {downloadingAd === 'ad2'
+                        ? (isHi ? `सेव हो रहा है ${downloadPct}%` : `Saving ${downloadPct}%`)
+                        : (isHi ? 'डाउनलोड MP4' : 'Download MP4')}
+                    </span>
+                  </button>
+                </div>
+
+                <h2 className="text-base sm:text-lg font-extrabold text-white leading-snug">
+                  {isHi ? '📺 रियल टीवी कमर्शियल — शानदार पुरुष आवाज़ (डाइनैमिक फिल्म)' : '📺 Real TV Product Commercial — Gents Voice Dynamic Film'}
+                </h2>
+
+                <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-red-500/30 bg-black shadow-xl">
+                  <video
+                    src="/assets/video/GCap_Real_TV_Commercial_HD.mp4?v=7.0"
+                    poster="/assets/commercial/scene3_investor.jpg"
+                    controls
+                    playsInline
+                    preload="auto"
+                    className="w-full h-full object-contain bg-black"
+                  />
+                </div>
+
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {isHi ? 'असली नेचुरल पुरुष (Gents) आवाज़, 16 डाइनैमिक कैमरा शॉट्स, लाइव टीवी टिकर और सभी योजनाओं के अलग संवादों के साथ 2:00 का टीवी विज्ञापन।' : 'Genuine natural Gents voiceover, 16 dynamic camera shots, distinct TV script & live broadcast ticker (2:00).'}
+                </p>
+              </div>
+
             </div>
 
 
@@ -1451,6 +1576,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
           </div>
         </div>
       </footer>
+
     </div>
   );
 };

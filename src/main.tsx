@@ -54,7 +54,7 @@ if (rootElement) {
   );
 }
 
-// 2. Safely initialize background tasks
+// 2. Safely initialize non-critical background tasks after first paint
 if (typeof window !== 'undefined') {
   setTimeout(() => {
     try {
@@ -68,5 +68,5 @@ if (typeof window !== 'undefined') {
     } catch (err) {
       console.log('[LiveSync Init Warning]:', err);
     }
-  }, 100);
+  }, 1500);
 }

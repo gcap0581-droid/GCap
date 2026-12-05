@@ -91,6 +91,11 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
       : (typeof inv.totalEarnedSoFar === 'number' && inv.totalEarnedSoFar > 0)
       ? inv.totalEarnedSoFar
       : 0;
+    const isDailyDepositInv = inv.planId === 'daily-deposit';
+    const isFixedDepositInv = inv.planId === 'fixed-deposit';
+    if (isDailyDepositInv || isFixedDepositInv) {
+      return sum + invEarned;
+    }
     const isShort = (inv.planId === 'short-term' || inv.planId === 'SHORT_TERM_641D') && inv.investedAmount >= 100000;
     const shortTermRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.040;
     const longTermRate = rules?.longTerm6hRate !== undefined ? rules.longTerm6hRate : 0.033;
@@ -109,19 +114,33 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
 
   // Calculate total withdrawals from transactions array or investment history
   const withdrawalTxnsSum = (transactions || [])
-    .filter((t) => t && t.type === 'WITHDRAWAL' && t.status !== 'REJECTED')
+    .filter((t) => t && t.type === 'WITHDRAWAL' && t.status !== 'REJECTED' && t.status !== 'FAILED' && t.withdrawalSource !== 'CASH')
     .reduce((sum, t) => sum + (t.grossAmount || t.amount || 0), 0);
 
   const invWithdrawnSum = investments.reduce((sum, inv) => sum + (inv.totalWithdrawn || 0), 0);
   const actualWithdrawn = Math.max(withdrawalTxnsSum, invWithdrawnSum);
 
-  const netAvailableEarning = walletEarnings !== null
-    ? walletEarnings
-    : Math.max(0, totalEarnedSoFar - actualWithdrawn);
+  // Allocate withdrawals across plans when individual inv.totalWithdrawn is missing
+  const allocatedWithdrawnByInvId = new Map<string, number>();
+  let remAlloc = actualWithdrawn;
+  investments.forEach((inv) => {
+    const preset = Number(inv.totalWithdrawn || 0);
+    if (preset > 0) {
+      allocatedWithdrawnByInvId.set(inv.id, preset);
+      remAlloc = Math.max(0, remAlloc - preset);
+    }
+  });
+  investments.forEach((inv) => {
+    if ((inv.totalWithdrawn || 0) > 0) return;
+    const gross = Number(inv.earnedSoFar || inv.totalEarnedSoFar || 0);
+    const alloc = Math.min(gross, remAlloc);
+    allocatedWithdrawnByInvId.set(inv.id, Math.round(alloc * 100) / 100);
+    remAlloc = Math.max(0, Math.round((remAlloc - alloc) * 100) / 100);
+  });
 
-  const totalWithdrawnSoFar = actualWithdrawn > 0
-    ? actualWithdrawn
-    : Math.max(0, totalEarnedSoFar - netAvailableEarning);
+  const netAvailableEarning = Math.max(0, Math.round((totalEarnedSoFar - actualWithdrawn) * 100) / 100);
+
+  const totalWithdrawnSoFar = actualWithdrawn;
 
   // Filter investments by Plan ID search query
   const filteredInvestments = investments.filter((inv) => {
@@ -258,7 +277,11 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredInvestments.map((inv) => {
-            const isLockPhase = !inv.isInitialLockCompleted && now < (inv.lockedUntilTimestamp || 0);
+            const isDailyDeposit = inv.planId === 'daily-deposit';
+            const isFixedDeposit = inv.planId === 'fixed-deposit';
+            const has6hCycle = !isDailyDeposit && !isFixedDeposit;
+
+            const isLockPhase = has6hCycle && !inv.isInitialLockCompleted && now < (inv.lockedUntilTimestamp || 0);
             const lockRemainingMs = Math.max(0, (inv.lockedUntilTimestamp || 0) - now);
             const lockClock = formatCountdown(lockRemainingMs);
 
@@ -266,20 +289,34 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
             const cycleClock = formatCountdown(cycleRemainingMs);
 
             const isShortTerm = (inv.planId === 'short-term' || inv.planId === 'SHORT_TERM_641D') && inv.investedAmount >= 100000;
-            const isLongTerm = !isShortTerm || !!inv.royaltyStage;
+            const isLongTerm = has6hCycle && (!isShortTerm || !!inv.royaltyStage);
             
             const shortTermRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.040;
             const longTermRate = rules?.longTerm6hRate !== undefined ? rules.longTerm6hRate : 0.033;
             const current6hRate = isLongTerm ? longTermRate : shortTermRate;
             
             const cyclePercentStr = `${current6hRate.toFixed(3)}%`;
-            const cycleReturn = Math.round(((inv.investedAmount * current6hRate) / 100) * 100) / 100;
-            const durationDays = isLongTerm ? 365 : 641;
-            let planUniqueCode = inv.planUniqueId || (isLongTerm ? `LTP-365D-${inv.id.slice(-5)}` : `STP-641D-${inv.id.slice(-5)}`);
-            if (isLongTerm && planUniqueCode.startsWith('STP-')) {
+            const cycleReturn = has6hCycle ? Math.round(((inv.investedAmount * current6hRate) / 100) * 100) / 100 : 0;
+            const durationDays = isDailyDeposit
+              ? (inv.durationDays || 180)
+              : isFixedDeposit
+              ? (inv.durationDays || 730)
+              : isLongTerm
+              ? 365
+              : 641;
+            let planUniqueCode = inv.planUniqueId || (
+              isDailyDeposit
+                ? `DDP-${durationDays}D-${inv.id.slice(-5)}`
+                : isFixedDeposit
+                ? `FD-${durationDays}D-${inv.id.slice(-5)}`
+                : isLongTerm
+                ? `LTP-365D-${inv.id.slice(-5)}`
+                : `STP-641D-${inv.id.slice(-5)}`
+            );
+            if (has6hCycle && isLongTerm && planUniqueCode.startsWith('STP-')) {
               planUniqueCode = planUniqueCode.replace(/^STP-\d+D-/, 'LTP-365D-').replace(/^STP-/, 'LTP-365D-');
             }
-            if (isLongTerm && planUniqueCode.startsWith('LTP-375D-')) {
+            if (has6hCycle && isLongTerm && planUniqueCode.startsWith('LTP-375D-')) {
               planUniqueCode = planUniqueCode.replace(/^LTP-375D-/, 'LTP-365D-');
             }
             const isMatured = (inv.royaltyStage === '1825D_ROYALTY' ? (inv.royaltyDaysCompleted || 0) >= 1825 : (inv.daysCompleted || 0) >= durationDays) || inv.isMatured;
@@ -296,12 +333,12 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
               ? inv.totalEarnedSoFar
               : 0;
 
-            const cyclePayout = inv.cycleReturnAmount || cycleReturn;
+            const cyclePayout = has6hCycle ? (inv.cycleReturnAmount || cycleReturn) : 0;
             const cyclesFromEarned = cyclePayout > 0 ? Math.floor(invEarned / cyclePayout) : 0;
-            const completedCycles = Math.max(rawCompleted, cyclesFromEarned);
-            const planEarned = Math.round(completedCycles * cyclePayout * 100) / 100;
-            const planWithdrawn = inv.totalWithdrawn || 0;
-            const planNetEarnings = Math.max(0, planEarned - planWithdrawn);
+            const completedCycles = has6hCycle ? Math.max(rawCompleted, cyclesFromEarned) : 0;
+            const planEarned = has6hCycle ? Math.round(completedCycles * cyclePayout * 100) / 100 : invEarned;
+            const planWithdrawn = allocatedWithdrawnByInvId.get(inv.id) ?? (inv.totalWithdrawn || 0);
+            const planNetEarnings = Math.max(0, Math.round((planEarned - planWithdrawn) * 100) / 100);
 
             const SIX_HOURS_MS = 6 * 3600 * 1000;
             const cycleProgressPct = Math.min(100, Math.max(0, Math.round(((SIX_HOURS_MS - cycleRemainingMs) / SIX_HOURS_MS) * 100)));
@@ -376,6 +413,15 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                           <Lock className="w-3 h-3" />
                           <span>{isHi ? '24h लॉक सक्रिय' : '24h Lock Active'}</span>
                         </span>
+                      ) : !has6hCycle ? (
+                        <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                          <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                          <span>
+                            {isDailyDeposit
+                              ? (isHi ? 'दैनिक जमा सक्रिय' : 'Daily Deposit Active')
+                              : (isHi ? 'FD लॉक सक्रिय (2x)' : 'FD Lock Active (2x)')}
+                          </span>
+                        </span>
                       ) : (
                         <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                           <Zap className="w-3 h-3 text-emerald-400 fill-emerald-400" />
@@ -383,9 +429,19 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                         </span>
                       )}
 
-                      <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
-                        +{cyclePercentStr} GP/6h (+{formatINR(cycleReturn)})
-                      </div>
+                      {has6hCycle ? (
+                        <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
+                          +{cyclePercentStr} GP/6h (+{formatINR(cycleReturn)})
+                        </div>
+                      ) : isDailyDeposit ? (
+                        <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
+                          +{inv.dailyRoiPercent || 4.9}% / दिन ({isHi ? 'कुल जमा पर' : 'on total'})
+                        </div>
+                      ) : (
+                        <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
+                          2x {isHi ? 'परिपक्वता' : 'Maturity'}: {formatINR(inv.investedAmount * 2)}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -399,6 +455,10 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                             ? (isHi ? '👑 1825-दिवसीय लाइफटाइम रॉयल्टी मास्टर पूर्ण!' : '👑 1825-Day Royalty Master Completed!')
                             : inv.royaltyStage === '1461D_LOCK'
                             ? (isHi ? '🎉 1461 दिन रॉयल्टी लॉक पूर्ण!' : '🎉 1461 Days Royalty Lock Matured!')
+                            : isDailyDeposit
+                            ? (isHi ? `🎉 ${durationDays} दिन दैनिक जमा योजना पूर्ण!` : `🎉 ${durationDays} Days Daily Deposit Matured!`)
+                            : isFixedDeposit
+                            ? (isHi ? `🎉 ${durationDays} दिन FD (2x डबल) पूर्ण!` : `🎉 ${durationDays} Days FD (2x) Matured!`)
                             : isLongTerm
                             ? (isHi ? '🎉 365 दिन पूर्ण! विकल्प चुनें' : '🎉 365 Days Matured! Select Option')
                             : (isHi ? '🎉 641 दिन पूर्ण! परिपक्वता विकल्प चुनें' : '🎉 641 Days Matured! Select Action')}
@@ -414,12 +474,16 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                           ? (isHi
                               ? `आपका 1461-दिवसीय कार्यकाल पूर्ण हो गया है! आप अपना पूरा मूलधन (${formatINR(inv.investedAmount)}) + अर्निंग निकालकर 1825-दिवसीय लाइफटाइम रॉयल्टी में प्रवेश कर सकते हैं।`
                               : `1461 days lock complete! Claim full principal (${formatINR(inv.investedAmount)}) + yield and enter 1825-Day Lifetime Royalty Reward phase.`)
+                          : !has6hCycle
+                          ? (isHi
+                              ? `आपकी ${durationDays} दिनों की अवधि पूर्ण हो चुकी है। अब आप अपनी परिपक्वता राशि निकालकर प्रमाणपत्र प्राप्त कर सकते हैं।`
+                              : `Your ${durationDays}-day term is complete. Claim your full maturity payout and certificate.`)
                           : isLongTerm
                           ? (isHi
                               ? `365 दिन की अवधि पूर्ण हो चुकी है। आप पूरा मूलधन + लाभ निकालकर क्लोज कर सकते हैं अथवा 1461-दिवसीय रॉयल्टी प्लान में स्थानांतरित हो सकते हैं।`
                               : `365 days term complete. Claim full principal & yield or transition into 1461-Day Royalty Plan.`)
                           : (isHi
-                              ? `आपका ${durationDays} दिनों का कार्यकाल पूर्ण हो गया है। आप उसी ID (${planUniqueCode}) से रिन्यू कर सकते हैं या पूरा मूलधन + शेष लाभ निकालकर क्लोज कर सकते हैं।`
+                              ? `आपका ${durationDays} दिनों का कार्यकाल पूर्ण हो गया है। आप उसी ID (${planUniqueCode}) से रिन्यू कर सकते हैं या पूरा मूलधन + शेष लाभ निकालकर क्लोज सकते हैं।`
                               : `Your ${durationDays}-day term is complete. You may renew under the same Plan ID (${planUniqueCode}) or claim full maturity and close.`)}
                       </p>
 
@@ -475,10 +539,10 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                           </>
                         )}
 
-                        {/* 641D Short Term Plan Options */}
+                        {/* 641D Short Term & Non-6h Plans Options */}
                         {!isLongTerm && (
                           <>
-                            {onRenewPlan && (
+                            {has6hCycle && onRenewPlan && (
                               <button
                                 id={`btn-renew-plan-${inv.id}`}
                                 onClick={() => onRenewPlan(inv.id)}
@@ -505,8 +569,35 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                     </div>
                   )}
 
-                  {/* COUNTDOWN CLOCK SECTION FOR ACTIVE PLANS */}
-                  {!isMatured && !isCompleted && (
+                  {/* COUNTDOWN CLOCK SECTION FOR ACTIVE 6H-CYCLE PLANS */}
+                  {!isMatured && !isCompleted && !has6hCycle && (
+                    <div className="my-3.5 p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/30 space-y-2 text-xs">
+                      <div className="flex items-center justify-between font-bold text-emerald-300">
+                        <span className="flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>
+                            {isDailyDeposit
+                              ? (isHi ? 'दैनिक जमा लॉक-इन स्थिति' : 'Daily Deposit Lock-In Status')
+                              : (isHi ? 'सावधि जमा (FD) 2x लॉक स्थिति' : 'Fixed Deposit (FD) 2x Lock Status')}
+                          </span>
+                        </span>
+                        <span className="font-mono text-amber-300 text-[11px]">
+                          {durationDays} {isHi ? 'दिन' : 'Days'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300">
+                        {isDailyDeposit
+                          ? (isHi
+                              ? `प्रतिदिन ${formatINR(inv.investedAmount)} जमा करने पर कुल जमा राशि पर ${inv.dailyRoiPercent || 4.9}% दैनिक ब्याज जुड़ता है। परिपक्वता के बाद निकासी सक्रिय होगी।`
+                              : `Depositing ${formatINR(inv.investedAmount)} daily earns ${inv.dailyRoiPercent || 4.9}% daily interest on cumulative deposited balance until maturity.`)
+                          : (isHi
+                              ? `आपका ${formatINR(inv.investedAmount)} का FD निवेश सुरक्षित है। ${durationDays} दिनों के बाद ठीक डबल ${formatINR(inv.investedAmount * 2)} मिलेगा।`
+                              : `Your ${formatINR(inv.investedAmount)} FD is locked safely and matures at exact 2x (${formatINR(inv.investedAmount * 2)}) after ${durationDays} days.`)}
+                      </p>
+                    </div>
+                  )}
+
+                  {!isMatured && !isCompleted && has6hCycle && (
                     <>
                       {isLockPhase ? (
                         /* PHASE 1: 24-HOUR ACTIVATION LOCK COUNTDOWN CLOCK */
@@ -771,14 +862,41 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
 
                   {/* USER FUTURE RETURN SCENARIO CALCULATOR (Req #8) */}
                   {(() => {
-                    const dailyRet = isLongTerm
+                    const ratePct = inv.dailyRoiPercent || (isLongTerm ? 0.132 : 0.160);
+                    const calcDailyDepositProfit = (days: number) =>
+                      Math.round((((inv.investedAmount * ratePct) / 100) * ((days * (days + 1)) / 2)) * 100) / 100;
+                    const calcDailyDepositTotal = (days: number) =>
+                      Math.round(((inv.investedAmount * days) + calcDailyDepositProfit(days)) * 100) / 100;
+
+                    const dailyRet = isDailyDeposit || isFixedDeposit
+                      ? 0
+                      : isLongTerm
                       ? (inv.investedAmount * 0.132 / 100)
                       : (inv.dailyReturnAmount || (inv.investedAmount * 0.160 / 100));
-                    const proj30d = dailyRet * 30;
-                    const proj90d = dailyRet * 90;
-                    const proj180d = dailyRet * 180;
-                    const projMaturity = dailyRet * durationDays;
-                    const projTotalMaturityAmount = inv.investedAmount + projMaturity;
+
+                    const proj30d = isDailyDeposit
+                      ? calcDailyDepositProfit(30)
+                      : isFixedDeposit
+                      ? Math.round((inv.investedAmount * (30 / durationDays)) * 100) / 100
+                      : dailyRet * 30;
+                    const proj90d = isDailyDeposit
+                      ? calcDailyDepositProfit(90)
+                      : isFixedDeposit
+                      ? Math.round((inv.investedAmount * (90 / durationDays)) * 100) / 100
+                      : dailyRet * 90;
+                    const proj180d = isDailyDeposit
+                      ? calcDailyDepositProfit(180)
+                      : isFixedDeposit
+                      ? Math.round((inv.investedAmount * (180 / durationDays)) * 100) / 100
+                      : dailyRet * 180;
+                    const projMaturity = isDailyDeposit
+                      ? calcDailyDepositProfit(durationDays)
+                      : isFixedDeposit
+                      ? inv.investedAmount
+                      : dailyRet * durationDays;
+                    const projTotalMaturityAmount = isDailyDeposit
+                      ? calcDailyDepositTotal(durationDays)
+                      : inv.investedAmount + projMaturity;
                     const isScenarioOpen = !!scenarioOpenMap[inv.id];
 
                     return (
@@ -830,13 +948,21 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
 
                             {/* Recharts Projected ROI Growth Line Chart */}
                             {(() => {
-                              const chartData = [
-                                { period: isHi ? 'प्रारंभ' : 'Start', returnVal: 0, totalVal: inv.investedAmount },
-                                { period: '30D', returnVal: Math.round(proj30d), totalVal: Math.round(inv.investedAmount + proj30d) },
-                                { period: '90D', returnVal: Math.round(proj90d), totalVal: Math.round(inv.investedAmount + proj90d) },
-                                { period: '180D', returnVal: Math.round(proj180d), totalVal: Math.round(inv.investedAmount + proj180d) },
-                                { period: `${durationDays}D`, returnVal: Math.round(projMaturity), totalVal: Math.round(projTotalMaturityAmount) },
-                              ];
+                              const chartData = isDailyDeposit
+                                ? [
+                                    { period: isHi ? 'प्रारंभ' : 'Start', returnVal: 0, totalVal: inv.investedAmount },
+                                    { period: '30D', returnVal: Math.round(proj30d), totalVal: Math.round(inv.investedAmount * 30 + proj30d) },
+                                    { period: '90D', returnVal: Math.round(proj90d), totalVal: Math.round(inv.investedAmount * 90 + proj90d) },
+                                    { period: '180D', returnVal: Math.round(proj180d), totalVal: Math.round(inv.investedAmount * 180 + proj180d) },
+                                    { period: `${durationDays}D`, returnVal: Math.round(projMaturity), totalVal: Math.round(projTotalMaturityAmount) },
+                                  ]
+                                : [
+                                    { period: isHi ? 'प्रारंभ' : 'Start', returnVal: 0, totalVal: inv.investedAmount },
+                                    { period: '30D', returnVal: Math.round(proj30d), totalVal: Math.round(inv.investedAmount + proj30d) },
+                                    { period: '90D', returnVal: Math.round(proj90d), totalVal: Math.round(inv.investedAmount + proj90d) },
+                                    { period: '180D', returnVal: Math.round(proj180d), totalVal: Math.round(inv.investedAmount + proj180d) },
+                                    { period: `${durationDays}D`, returnVal: Math.round(projMaturity), totalVal: Math.round(projTotalMaturityAmount) },
+                                  ];
 
                               return (
                                 <div className="mt-3 bg-slate-900/80 p-3 rounded-xl border border-emerald-500/30 space-y-2">
@@ -890,7 +1016,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                 <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
                   <span className="flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>641D Lock Security</span>
+                    <span>{durationDays}D Lock Security</span>
                   </span>
 
                   {onViewCertificate && (

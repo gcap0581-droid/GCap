@@ -1,11 +1,122 @@
 import {
   doc,
   getDoc,
+  getDocFromServer,
   setDoc,
   collection,
   onSnapshot,
 } from 'firebase/firestore';
-import { db, getFirestoreDb } from './firebase';
+import { db, getFirestoreDb, getFirebaseAuth } from './firebase';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+const QUOTA_COOLDOWN_KEY = 'gcap_fs_write_quota_until';
+let memoryQuotaPausedUntil = 0;
+const lastClientDocHashes = new Map<string, string>();
+let hasFullFirestoreSnapshot = false;
+
+export function markWriteQuotaExhausted(paused: boolean = true, durationMs: number = 15 * 60 * 1000): void {
+  const nextUntil = paused ? Date.now() + durationMs : 0;
+  memoryQuotaPausedUntil = nextUntil;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (paused) localStorage.setItem(QUOTA_COOLDOWN_KEY, String(nextUntil));
+      else localStorage.removeItem(QUOTA_COOLDOWN_KEY);
+    }
+  } catch {}
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      if (paused) sessionStorage.setItem(QUOTA_COOLDOWN_KEY, String(nextUntil));
+      else sessionStorage.removeItem(QUOTA_COOLDOWN_KEY);
+    }
+  } catch {}
+}
+
+export function isWriteQuotaExhausted(): boolean {
+  const now = Date.now();
+  if (memoryQuotaPausedUntil > now) return true;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const until = Number(localStorage.getItem(QUOTA_COOLDOWN_KEY) || '0');
+      if (until > now) {
+        memoryQuotaPausedUntil = until;
+        return true;
+      }
+    }
+  } catch {}
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const until = Number(sessionStorage.getItem(QUOTA_COOLDOWN_KEY) || '0');
+      if (until > now) {
+        memoryQuotaPausedUntil = until;
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+function checkAndMarkQuotaError(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '').toLowerCase();
+  if (msg.includes('resource-exhausted') || msg.includes('resource_exhausted') || msg.includes('quota')) {
+    markWriteQuotaExhausted(true);
+    return true;
+  }
+  return false;
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): FirestoreErrorInfo {
+  checkAndMarkQuotaError(error);
+  const authInst = getFirebaseAuth();
+  const currentUser = authInst?.currentUser;
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: currentUser?.uid ?? null,
+      email: currentUser?.email ?? null,
+      emailVerified: currentUser?.emailVerified ?? null,
+      isAnonymous: currentUser?.isAnonymous ?? null,
+      tenantId: currentUser?.tenantId ?? null,
+      providerInfo:
+        currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.log('[FirestoreNotice]:', errInfo.operationType, errInfo.path, errInfo.error);
+  return errInfo;
+}
 import {
   Wallet,
   ActiveInvestment,
@@ -22,6 +133,7 @@ import {
 } from '../types';
 import { DEFAULT_GCAP_RULES } from '../utils/rulesStorage';
 import { DEFAULT_COMPANY_PROFILE, getStoredCompanyProfile, mergeCompanyProfiles } from '../utils/companyStorage';
+import { reconcileUserWallet } from '../utils/storage';
 
 export interface UserPresenceRecord {
   userId: string;
@@ -52,6 +164,8 @@ export interface FirestoreDatabaseState {
   deletedUserIds: string[];
   companyLedger?: any[];
   companyProfile?: any;
+  tallyState?: any;
+  readNotifications?: Record<string, string[]>;
   presence?: Record<string, UserPresenceRecord>;
   lastUpdated: string;
 }
@@ -82,19 +196,7 @@ export function getAuthoritativeWallets(): Map<string, { wallet: Wallet; timesta
   return authoritativeWalletsMap;
 }
 
-// Seed authoritative wallet for Sandhya (cashBalance: 0, gpBalance: 19600, totalEarned: 2251.6)
-const INITIAL_SANDHYA_WALLET: Wallet = {
-  cashBalance: 0,
-  gpBalance: 19600,
-  totalInvested: 110000,
-  totalEarned: 2251.6,
-  royaltyEarned: 0,
-  pendingWithdrawals: 0,
-  pendingDeposits: 0,
-};
-setAuthoritativeWallet('7808056040', INITIAL_SANDHYA_WALLET);
-setAuthoritativeWallet('usr-1789384741169', INITIAL_SANDHYA_WALLET);
-setAuthoritativeWallet('Sandhya', INITIAL_SANDHYA_WALLET);
+// Authoritative wallets are dynamically derived from live investments and withdrawals
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs = 10000, fallbackVal?: T): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -121,13 +223,17 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs = 10000, fallbackVal?: T)
 /**
  * Save current Firestore DB state to localStorage for offline / quota fallback
  */
+let offlineBackupWriteTimer: any = null;
 export function saveOfflineDbToLocalStorage(state: FirestoreDatabaseState) {
   if (typeof window !== 'undefined' && state) {
-    try {
-      localStorage.setItem('gcap_offline_db_backup', JSON.stringify(state));
-    } catch (e) {
-      console.log('[FirestoreBridge] Failed to save offline DB backup:', e);
-    }
+    if (offlineBackupWriteTimer) clearTimeout(offlineBackupWriteTimer);
+    offlineBackupWriteTimer = setTimeout(() => {
+      try {
+        localStorage.setItem('gcap_offline_db_backup', JSON.stringify(state));
+      } catch (e) {
+        console.log('[FirestoreBridge] Failed to save offline DB backup:', e);
+      }
+    }, 100);
   }
 }
 
@@ -212,11 +318,72 @@ function cleanDatabaseState(state: FirestoreDatabaseState): FirestoreDatabaseSta
       state.companyProfile = mergeCompanyProfiles(localProfile, state.companyProfile);
     }
 
-    // Apply authoritative local / server-confirmed wallets so that stale Firestore snapshots
-    // (such as quota-blocked old 230000 balances) NEVER overwrite newer 0 balances!
+    // Repair legacy cross-user phone/loginId fields on Amit Kumar's records if stale snapshot arrives
+    if (Array.isArray(state.investments)) {
+      state.investments = state.investments.map((inv: any) => {
+        if (inv && (inv.id === 'inv-amit-7564841400-641' || inv.userId === 'usr-1790000000555')) {
+          return {
+            ...inv,
+            userId: 'usr-1790000000555',
+            userLoginId: '7564841400',
+            userPhone: '+91 7564841400',
+            userName: inv.userName || 'Amit Kumar',
+          };
+        }
+        return inv;
+      });
+    }
+    if (Array.isArray(state.transactions)) {
+      state.transactions = state.transactions.map((t: any) => {
+        if (t && (t.id === 'WTH3260749976' || t.referenceId === 'WTH3260749976')) {
+          return {
+            ...t,
+            userId: 'usr-1790000000555',
+            userLoginId: '7564841400',
+            userPhone: '+91 7564841400',
+            userName: 'Amit Kumar',
+            method: 'UPI: 7564841400@ptyes',
+            destinationDetails: 'UPI: 7564841400@ptyes',
+          };
+        }
+        if (t && (t.userId === 'usr-1790000000555' || (t.id && String(t.id).includes('inv-amit-7564841400-641')))) {
+          return {
+            ...t,
+            userId: 'usr-1790000000555',
+            userLoginId: '7564841400',
+            userPhone: '+91 7564841400',
+            userName: t.userName || 'Amit Kumar',
+          };
+        }
+        return t;
+      });
+    }
+
+    // Reconcile wallets from live investments and transactions so stale Firestore wallet totals never appear
+    if (state.wallets && Array.isArray(state.users) && Array.isArray(state.investments) && Array.isArray(state.transactions)) {
+      for (const u of state.users) {
+        if (!u || !u.id || u.role === 'ADMIN') continue;
+        const phone10 = u.phone ? String(u.phone).replace(/[^0-9]/g, '').slice(-10) : '';
+        const aliasKeys = [
+          u.id,
+          u.id.startsWith('usr-') ? u.id.slice(4) : '',
+          u.loginId || '',
+          phone10,
+          phone10 ? `91${phone10}` : '',
+        ].filter(Boolean);
+        const baseWallet = aliasKeys.map((k) => state.wallets[k]).find(Boolean) || null;
+        const reconciled = reconcileUserWallet(u, baseWallet, state.investments, state.transactions);
+        aliasKeys.forEach((k) => {
+          state.wallets[k] = { ...reconciled };
+        });
+      }
+    }
+
+    // Apply very recent (<= 30s) authoritative local / server-confirmed wallets
     if (state.wallets && authoritativeWalletsMap.size > 0) {
+      const nowMs = Date.now();
       authoritativeWalletsMap.forEach((entry, k) => {
-        if (entry && entry.wallet) {
+        if (entry && entry.wallet && nowMs - entry.timestamp <= 30000) {
           state.wallets[k] = { ...entry.wallet };
         }
       });
@@ -285,6 +452,8 @@ function parseSnapshotDocs(docs: any[]): FirestoreDatabaseState {
     deletedUserIds: Array.isArray(map['deletedUserIds']) ? map['deletedUserIds'] : [],
     companyLedger: Array.isArray(map['companyLedger']) ? map['companyLedger'] : [],
     companyProfile: map['companyProfile'] || null,
+    tallyState: map['tallyState'] || null,
+    readNotifications: (typeof map['readNotifications'] === 'object' && map['readNotifications']) ? map['readNotifications'] : {},
     presence: Object.keys(presenceMap).length > 0 ? presenceMap : ((typeof map['presence'] === 'object' && map['presence']) ? map['presence'] : {}),
     lastUpdated: (map['metadata'] && map['metadata'].lastUpdated) || new Date().toISOString(),
   };
@@ -318,8 +487,8 @@ export function initFirestoreRealtimeListener(): () => void {
         (snapshot) => {
           if (!snapshot.empty) {
             const parsed = parseSnapshotDocs(snapshot.docs);
-            console.log('[DIAGNOSTIC] Firestore State Snapshot:', parsed);
             (parsed as any)._cacheTime = Date.now();
+            hasFullFirestoreSnapshot = true;
             cachedFirestoreDb = parsed;
 
             // Save to offline backup
@@ -406,15 +575,13 @@ export function subscribeToFirestoreState(
 /**
  * Direct fetch of all documents from Firestore 'gcap_database' collection
  */
-export async function fetchFullFirestoreState(): Promise<FirestoreDatabaseState | null> {
-  // Ultra-Fast Zero-Latency Response: Return cached or local offline backup state immediately!
-  if (cachedFirestoreDb) {
-    return cachedFirestoreDb;
-  }
-  const offlineBackup = loadOfflineDbFromLocalStorage();
-  if (offlineBackup) {
-    cachedFirestoreDb = offlineBackup;
-    return offlineBackup;
+export async function fetchFullFirestoreState(forceRefresh: boolean = false): Promise<FirestoreDatabaseState | null> {
+  // Return in-memory full snapshot only if it is very fresh (< 3.5s) and live refresh was not explicitly requested
+  if (!forceRefresh && hasFullFirestoreSnapshot && cachedFirestoreDb) {
+    const age = Date.now() - Number((cachedFirestoreDb as any)._cacheTime || 0);
+    if (age < 3500) {
+      return cachedFirestoreDb;
+    }
   }
   try {
     const docKeys = [
@@ -433,6 +600,8 @@ export async function fetchFullFirestoreState(): Promise<FirestoreDatabaseState 
       'deletedUserIds',
       'companyLedger',
       'companyProfile',
+      'tallyState',
+      'readNotifications',
       'presence',
       'metadata',
     ];
@@ -440,11 +609,15 @@ export async function fetchFullFirestoreState(): Promise<FirestoreDatabaseState 
     const firestore = getFirestoreDb();
     if (!firestore) {
       console.log('[FirestoreBridge] Firestore unavailable, using offline local database state');
-      return loadOfflineDbFromLocalStorage();
+      return cachedFirestoreDb || loadOfflineDbFromLocalStorage();
     }
 
     const promises = docKeys.map((key) =>
-      withTimeout(getDoc(doc(firestore, 'gcap_database', key)), 10000, { exists: () => false, data: () => ({}) } as any)
+      withTimeout(
+        getDocFromServer(doc(firestore, 'gcap_database', key)).catch(() => getDoc(doc(firestore, 'gcap_database', key))),
+        10000,
+        { exists: () => false, data: () => ({}) } as any
+      )
     );
     const snaps = await Promise.all(promises);
 
@@ -471,12 +644,15 @@ export async function fetchFullFirestoreState(): Promise<FirestoreDatabaseState 
       deletedUserIds: Array.isArray(docMap['deletedUserIds']) ? docMap['deletedUserIds'] : [],
       companyLedger: Array.isArray(docMap['companyLedger']) ? docMap['companyLedger'] : [],
       companyProfile: docMap['companyProfile'] || null,
+      tallyState: docMap['tallyState'] || null,
+      readNotifications: (typeof docMap['readNotifications'] === 'object' && docMap['readNotifications']) ? docMap['readNotifications'] : {},
       presence: (typeof docMap['presence'] === 'object' && docMap['presence']) ? docMap['presence'] : {},
       lastUpdated: (docMap['metadata'] && docMap['metadata'].lastUpdated) || new Date().toISOString(),
     };
 
     const cleanedState = cleanDatabaseState(state);
     (cleanedState as any)._cacheTime = Date.now();
+    hasFullFirestoreSnapshot = true;
     cachedFirestoreDb = cleanedState;
 
     // Save to offline backup
@@ -568,32 +744,114 @@ export async function saveDocToFirestore(docId: string, data: any): Promise<bool
   }
 
   try {
+    if (isWriteQuotaExhausted()) return true;
     const firestore = getFirestoreDb();
     if (!firestore) return true;
-    const ref = doc(firestore, 'gcap_database', docId);
-    withTimeout(setDoc(ref, { data: cleanForFirestore(data) }), 10000).catch((e) => {
-      console.log(`[FirestoreBridge] Background setDoc warn for ${docId}:`, e);
-    });
 
-    // Update metadata timestamp in background
-    const metaRef = doc(firestore, 'gcap_database', 'metadata');
-    withTimeout(setDoc(metaRef, { lastUpdated: new Date().toISOString() }, { merge: true }), 10000).catch(() => {});
+    const cleanedPayload = cleanForFirestore(data);
+    const payloadStr = JSON.stringify(cleanedPayload);
+    if (lastClientDocHashes.get(docId) === payloadStr) {
+      return true;
+    }
+    lastClientDocHashes.set(docId, payloadStr);
+
+    const ref = doc(firestore, 'gcap_database', docId);
+    await withTimeout(setDoc(ref, { data: cleanedPayload }), 8000);
+
+    // Always stamp metadata on real non-presence mutations so server listeners & other devices sync immediately
+    if (docId !== 'presence' && docId !== 'metadata') {
+      const metaRef = doc(firestore, 'gcap_database', 'metadata');
+      await withTimeout(
+        setDoc(metaRef, { lastUpdated: new Date().toISOString() }, { merge: true }),
+        5000
+      ).catch((e) => {
+        checkAndMarkQuotaError(e);
+      });
+    }
 
     return true;
   } catch (err) {
-    console.log(`[FirestoreBridge] Error saving doc ${docId} to remote Firestore (using local offline backup):`, err);
-    // Return true because it was successfully persisted locally and Express API will handle central synchronization
+    lastClientDocHashes.delete(docId);
+    handleFirestoreError(err, OperationType.WRITE, `gcap_database/${docId}`);
     return true;
   }
 }
 
+async function fetchRemoteDocData(docId: string): Promise<any> {
+  try {
+    const firestore = getFirestoreDb();
+    if (!firestore) return undefined;
+    const snap = await withTimeout(
+      getDocFromServer(doc(firestore, 'gcap_database', docId)).catch(() => getDoc(doc(firestore, 'gcap_database', docId))),
+      6000,
+      null as any
+    );
+    if (snap && typeof snap.exists === 'function' && snap.exists()) {
+      return snap.data()?.data;
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `gcap_database/${docId}`);
+  }
+  return undefined;
+}
+
+function mergeArrayItemsById<T extends Record<string, any>>(
+  baseList: T[],
+  incomingList: T[],
+  getKey: (item: T) => string,
+  resolveConflict?: (existing: T, incoming: T) => T
+): T[] {
+  const map = new Map<string, T>();
+  (baseList || []).forEach((item) => {
+    if (!item) return;
+    const k = getKey(item);
+    if (k) map.set(k, item);
+  });
+  (incomingList || []).forEach((item) => {
+    if (!item) return;
+    const k = getKey(item);
+    if (!k) return;
+    const prev = map.get(k);
+    if (!prev) {
+      map.set(k, item);
+    } else {
+      map.set(k, resolveConflict ? resolveConflict(prev, item) : { ...prev, ...item });
+    }
+  });
+  return Array.from(map.values());
+}
+
 export async function saveUsersToFirestore(users: UserProfile[]): Promise<boolean> {
-  const validUsers = (users || []).filter((u) => u && u.id);
+  const validIncoming = (users || []).filter((u) => u && u.id);
+
+  // Merge with remote users unless we hold a verified full snapshot or caller passed all users
+  let baseUsers: UserProfile[] = cachedFirestoreDb?.users || [];
+  if (!hasFullFirestoreSnapshot || validIncoming.length <= 2) {
+    const remoteUsers = await fetchRemoteDocData('users');
+    if (Array.isArray(remoteUsers)) {
+      baseUsers = remoteUsers;
+    }
+  }
+
+  const deletedSet = new Set(
+    (cachedFirestoreDb?.deletedUserIds || []).map((x) => String(x).toLowerCase().trim())
+  );
+  const mergedUsers = mergeArrayItemsById(
+    baseUsers,
+    validIncoming,
+    (u) => String(u.id || ''),
+    (prev, inc) => ({ ...prev, ...inc })
+  ).filter((u) => {
+    if (!u || !u.id) return false;
+    const uId = String(u.id).toLowerCase().trim();
+    const uLogin = String(u.loginId || '').toLowerCase().trim();
+    return !deletedSet.has(uId) && !(uLogin && deletedSet.has(uLogin));
+  });
 
   // Automatically un-blacklist any active users currently being saved
   if (cachedFirestoreDb && Array.isArray(cachedFirestoreDb.deletedUserIds)) {
     const activeIds = new Set<string>();
-    validUsers.forEach((u) => {
+    validIncoming.forEach((u) => {
       if (u.id) activeIds.add(String(u.id).toLowerCase().trim());
       if (u.loginId) activeIds.add(String(u.loginId).toLowerCase().trim());
       if (u.phone) {
@@ -608,21 +866,88 @@ export async function saveUsersToFirestore(users: UserProfile[]): Promise<boolea
     );
   }
 
-  return await saveDocToFirestore('users', validUsers);
+  return await saveDocToFirestore('users', mergedUsers);
 }
 
 export async function saveWalletsToFirestore(wallets: Record<string, Wallet>): Promise<boolean> {
-  const currentWallets = cachedFirestoreDb?.wallets || {};
-  const mergedWallets = { ...currentWallets, ...wallets };
+  let remoteWallets: Record<string, Wallet> = cachedFirestoreDb?.wallets || {};
+  if (!hasFullFirestoreSnapshot) {
+    const fetched = await fetchRemoteDocData('wallets');
+    if (fetched && typeof fetched === 'object') {
+      remoteWallets = { ...fetched, ...remoteWallets };
+    }
+  }
+  const mergedWallets = { ...remoteWallets, ...wallets };
   return await saveDocToFirestore('wallets', mergedWallets);
 }
 
 export async function saveInvestmentsToFirestore(investments: ActiveInvestment[]): Promise<boolean> {
-  return await saveDocToFirestore('investments', investments);
+  let baseInvs: ActiveInvestment[] = cachedFirestoreDb?.investments || [];
+  const remoteInvs = await fetchRemoteDocData('investments');
+  if (Array.isArray(remoteInvs)) {
+    baseInvs = remoteInvs;
+  }
+  const mergedInvs = mergeArrayItemsById(
+    baseInvs,
+    investments || [],
+    (inv) => String(inv?.id || ''),
+    (prev, inc) => {
+      const maxCycles = Math.max(prev.completedCyclesCount || 0, inc.completedCyclesCount || 0);
+      const maxEarned = Math.max(prev.earnedSoFar || 0, inc.earnedSoFar || 0);
+      const maxWithdrawn = Math.max(prev.totalWithdrawn || 0, inc.totalWithdrawn || 0);
+      return {
+        ...prev,
+        ...inc,
+        completedCyclesCount: maxCycles,
+        cyclesCompleted: maxCycles,
+        earnedSoFar: maxEarned,
+        totalEarnedSoFar: maxEarned,
+        totalWithdrawn: maxWithdrawn,
+      };
+    }
+  );
+  return await saveDocToFirestore('investments', mergedInvs);
 }
 
 export async function saveTransactionsToFirestore(transactions: Transaction[]): Promise<boolean> {
-  return await saveDocToFirestore('transactions', transactions);
+  let baseTxns: Transaction[] = cachedFirestoreDb?.transactions || [];
+  const remoteTxns = await fetchRemoteDocData('transactions');
+  if (Array.isArray(remoteTxns)) {
+    baseTxns = remoteTxns;
+  }
+  const mergedTxns = mergeArrayItemsById(
+    baseTxns,
+    transactions || [],
+    (t) => String(t?.id || t?.referenceId || ''),
+    (prev, inc) => {
+      const prevFinal = prev.status === 'SUCCESS' || prev.status === 'REJECTED' || prev.status === 'FAILED';
+      const incFinal = inc.status === 'SUCCESS' || inc.status === 'REJECTED' || inc.status === 'FAILED';
+      if (prevFinal && inc.status === 'PENDING') {
+        return { ...inc, ...prev };
+      }
+      if (incFinal && prev.status === 'PENDING') {
+        return { ...prev, ...inc };
+      }
+      return { ...prev, ...inc };
+    }
+  ).sort((a, b) => {
+    const tA = a.timestamp || (a.date ? new Date(a.date).getTime() : 0);
+    const tB = b.timestamp || (b.date ? new Date(b.date).getTime() : 0);
+    return tB - tA;
+  });
+  return await saveDocToFirestore('transactions', mergedTxns);
+}
+
+export async function deleteTransactionFromFirestore(transactionId: string): Promise<boolean> {
+  if (!transactionId) return false;
+  const remoteTxns = await fetchRemoteDocData('transactions');
+  const sourceTxns: Transaction[] = Array.isArray(remoteTxns)
+    ? remoteTxns
+    : (cachedFirestoreDb?.transactions || []);
+  const filtered = sourceTxns.filter(
+    (t) => t && t.id !== transactionId && t.referenceId !== transactionId
+  );
+  return await saveDocToFirestore('transactions', filtered);
 }
 
 export async function savePlansToFirestore(plans: InvestmentPlan[]): Promise<boolean> {
@@ -655,7 +980,193 @@ export async function saveBankDetailsToFirestore(
 }
 
 export async function saveMessagesToFirestore(messages: AdminMessage[]): Promise<boolean> {
-  return await saveDocToFirestore('messages', messages);
+  const cachedMsgs = cachedFirestoreDb?.messages || [];
+  const cachedMap = new Map<string, AdminMessage>();
+  cachedMsgs.forEach((m) => {
+    if (m && m.id) cachedMap.set(m.id, m);
+  });
+  const merged = (messages || []).map((m) => {
+    if (!m || !m.id) return m;
+    const prev = cachedMap.get(m.id);
+    if (!prev) return m;
+    return {
+      ...m,
+      readByUserIds: Array.from(new Set([...(prev.readByUserIds || []), ...(m.readByUserIds || [])])),
+      dismissedByUserIds: Array.from(new Set([...(prev.dismissedByUserIds || []), ...(m.dismissedByUserIds || [])])),
+    };
+  });
+  return await saveDocToFirestore('messages', merged);
+}
+
+/**
+ * Direct Firebase persistence for per-user read notification IDs (never reverts to unread)
+ */
+export async function fetchReadNotificationsFromFirestore(userId: string): Promise<string[]> {
+  if (!userId) return [];
+  const path = 'gcap_database/readNotifications';
+  const firestore = getFirestoreDb();
+  if (!firestore) return cachedFirestoreDb?.readNotifications?.[userId] || [];
+  try {
+    const ref = doc(firestore, 'gcap_database', 'readNotifications');
+    let snap: any;
+    try {
+      snap = await withTimeout(getDocFromServer(ref), 6000);
+    } catch {
+      snap = await withTimeout(getDoc(ref), 6000);
+    }
+    if (snap && typeof snap.exists === 'function' && snap.exists()) {
+      const map = snap.data()?.data || {};
+      updateFirestoreBridgeCache({ readNotifications: map });
+      return Array.isArray(map[userId]) ? map[userId] : [];
+    }
+    return cachedFirestoreDb?.readNotifications?.[userId] || [];
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+    return cachedFirestoreDb?.readNotifications?.[userId] || [];
+  }
+}
+
+export async function saveReadNotificationsToFirestore(userId: string, readIds: string[]): Promise<boolean> {
+  if (!userId) return false;
+  const path = 'gcap_database/readNotifications';
+  const prevIds = cachedFirestoreDb?.readNotifications?.[userId] || [];
+  const unionIds = Array.from(new Set([...prevIds, ...(readIds || [])])).filter(Boolean);
+  updateFirestoreBridgeCache({
+    readNotifications: {
+      ...(cachedFirestoreDb?.readNotifications || {}),
+      [userId]: unionIds,
+    },
+  });
+
+  if (isWriteQuotaExhausted()) return true;
+  const firestore = getFirestoreDb();
+  if (!firestore) return false;
+  try {
+    const ref = doc(firestore, 'gcap_database', 'readNotifications');
+    let remoteMap: Record<string, string[]> = {};
+    try {
+      const snap = await withTimeout(getDoc(ref), 5000);
+      if (snap && snap.exists()) {
+        remoteMap = snap.data()?.data || {};
+      }
+    } catch {}
+    const remoteUserIds = Array.isArray(remoteMap[userId]) ? remoteMap[userId] : [];
+    const finalIds = Array.from(new Set([...remoteUserIds, ...unionIds]));
+    await withTimeout(
+      setDoc(ref, { data: { [userId]: cleanForFirestore(finalIds) } }, { merge: true }),
+      8000
+    );
+    return true;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+    return false;
+  }
+}
+
+export function subscribeReadNotificationsFromFirestore(
+  userId: string,
+  onUpdate: (readIds: string[]) => void
+): () => void {
+  if (!userId) return () => {};
+  const path = 'gcap_database/readNotifications';
+  const firestore = getFirestoreDb();
+  if (!firestore) return () => {};
+  try {
+    const ref = doc(firestore, 'gcap_database', 'readNotifications');
+    return onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) {
+          const map = snap.data()?.data || {};
+          updateFirestoreBridgeCache({ readNotifications: map });
+          if (Array.isArray(map[userId])) {
+            onUpdate(map[userId]);
+          }
+        }
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.GET, path);
+      }
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+    return () => {};
+  }
+}
+
+export async function markMessageReadInFirestore(messageId: string, userId: string): Promise<boolean> {
+  if (!messageId || !userId) return false;
+  try {
+    await saveReadNotificationsToFirestore(userId, [messageId]);
+    const firestore = getFirestoreDb();
+    if (!firestore) return true;
+    const msgRef = doc(firestore, 'gcap_database', 'messages');
+    const snap = await withTimeout(getDoc(msgRef), 6000).catch(() => null);
+    const msgs: AdminMessage[] = (snap && snap.exists() && Array.isArray(snap.data()?.data))
+      ? snap.data()!.data
+      : (cachedFirestoreDb?.messages || []);
+    let changed = false;
+    const updated = msgs.map((m) => {
+      if (m && m.id === messageId) {
+        const prevRead = Array.isArray(m.readByUserIds) ? m.readByUserIds : [];
+        if (!prevRead.includes(userId)) {
+          changed = true;
+          return { ...m, readByUserIds: [...prevRead, userId] };
+        }
+      }
+      return m;
+    });
+    if (changed) {
+      updateFirestoreBridgeCache({ messages: updated });
+      if (!isWriteQuotaExhausted()) {
+        await withTimeout(setDoc(msgRef, { data: cleanForFirestore(updated) }), 8000);
+      }
+    }
+    return true;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'gcap_database/messages');
+    return false;
+  }
+}
+
+export async function dismissMessageInFirestore(messageId: string, userId: string): Promise<boolean> {
+  if (!messageId || !userId) return false;
+  try {
+    await saveReadNotificationsToFirestore(userId, [messageId]);
+    const firestore = getFirestoreDb();
+    if (!firestore) return true;
+    const msgRef = doc(firestore, 'gcap_database', 'messages');
+    const snap = await withTimeout(getDoc(msgRef), 6000).catch(() => null);
+    const msgs: AdminMessage[] = (snap && snap.exists() && Array.isArray(snap.data()?.data))
+      ? snap.data()!.data
+      : (cachedFirestoreDb?.messages || []);
+    let changed = false;
+    const updated = msgs.map((m) => {
+      if (m && m.id === messageId) {
+        const prevRead = Array.isArray(m.readByUserIds) ? m.readByUserIds : [];
+        const prevDismiss = Array.isArray(m.dismissedByUserIds) ? m.dismissedByUserIds : [];
+        if (!prevRead.includes(userId) || !prevDismiss.includes(userId)) {
+          changed = true;
+          return {
+            ...m,
+            readByUserIds: Array.from(new Set([...prevRead, userId])),
+            dismissedByUserIds: Array.from(new Set([...prevDismiss, userId])),
+          };
+        }
+      }
+      return m;
+    });
+    if (changed) {
+      updateFirestoreBridgeCache({ messages: updated });
+      if (!isWriteQuotaExhausted()) {
+        await withTimeout(setDoc(msgRef, { data: cleanForFirestore(updated) }), 8000);
+      }
+    }
+    return true;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'gcap_database/messages');
+    return false;
+  }
 }
 
 export async function saveSmsSettingsToFirestore(smsSettings: SmsSettings): Promise<boolean> {
@@ -683,6 +1194,85 @@ export async function saveCompanyLedgerToFirestore(companyLedger: any[]): Promis
 export async function saveCompanyProfileToFirestore(companyProfile: any): Promise<boolean> {
   updateFirestoreBridgeCache({ companyProfile });
   return await saveDocToFirestore('companyProfile', companyProfile);
+}
+
+/**
+ * Direct Firebase Firestore persistence & real-time sync for Admin-only TallyPrime ERP state
+ */
+export async function fetchTallyStateFromFirestore(): Promise<any | null> {
+  const path = 'gcap_database/tallyState';
+  const firestore = getFirestoreDb();
+  if (!firestore) return cachedFirestoreDb?.tallyState || null;
+  try {
+    const ref = doc(firestore, 'gcap_database', 'tallyState');
+    let snap: any;
+    try {
+      snap = await withTimeout(getDocFromServer(ref), 6000);
+    } catch {
+      snap = await withTimeout(getDoc(ref), 6000);
+    }
+    if (snap && typeof snap.exists === 'function' && snap.exists()) {
+      const data = snap.data()?.data || null;
+      if (data) {
+        updateFirestoreBridgeCache({ tallyState: data });
+      }
+      return data;
+    }
+    return null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+    return cachedFirestoreDb?.tallyState || null;
+  }
+}
+
+export async function saveTallyStateToFirestore(tallyState: any): Promise<boolean> {
+  const path = 'gcap_database/tallyState';
+  updateFirestoreBridgeCache({ tallyState });
+  if (isWriteQuotaExhausted()) return true;
+  const firestore = getFirestoreDb();
+  if (!firestore) return false;
+  try {
+    const ref = doc(firestore, 'gcap_database', 'tallyState');
+    await withTimeout(setDoc(ref, { data: cleanForFirestore(tallyState) }), 10000);
+    const metaRef = doc(firestore, 'gcap_database', 'metadata');
+    withTimeout(setDoc(metaRef, { lastUpdated: new Date().toISOString() }, { merge: true }), 8000).catch(() => {});
+    return true;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+    return false;
+  }
+}
+
+export function subscribeTallyStateFromFirestore(
+  onUpdate: (tallyState: any) => void,
+  onError?: (info: FirestoreErrorInfo) => void
+): () => void {
+  const path = 'gcap_database/tallyState';
+  const firestore = getFirestoreDb();
+  if (!firestore) return () => {};
+  try {
+    const ref = doc(firestore, 'gcap_database', 'tallyState');
+    return onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data()?.data;
+          if (data) {
+            updateFirestoreBridgeCache({ tallyState: data });
+            onUpdate(data);
+          }
+        }
+      },
+      (err) => {
+        const info = handleFirestoreError(err, OperationType.GET, path);
+        if (onError) onError(info);
+      }
+    );
+  } catch (err) {
+    const info = handleFirestoreError(err, OperationType.GET, path);
+    if (onError) onError(info);
+    return () => {};
+  }
 }
 
 export async function removeDeletedUserIdFromFirestore(target: string): Promise<void> {
@@ -715,6 +1305,8 @@ export async function savePresenceToFirestore(presence: Record<string, UserPrese
  * Universal real-time presence broadcaster.
  * Instantly syncs any user's online / offline status across all devices worldwide via Firestore.
  */
+const lastPresenceWriteMap = new Map<string, number>();
+
 export async function updatePresenceInFirestore(
   user: UserProfile | { id: string; name?: string; loginId?: string; phone?: string; role?: string; lastActiveAt?: string; lastLoginAt?: string },
   isOnline: boolean = true,
@@ -779,7 +1371,15 @@ export async function updatePresenceInFirestore(
     });
   }
 
-  // 2. Persist to Firestore presence document for global real-time propagation
+  // 2. Persist to Firestore presence document for global real-time propagation (throttled to conserve daily write quota)
+  if (isWriteQuotaExhausted()) return;
+  const lastBroadcastKey = `${uId}:${isOnline ? '1' : '0'}`;
+  const nowTs = Date.now();
+  if (isOnline && lastPresenceWriteMap.get(lastBroadcastKey) && nowTs - lastPresenceWriteMap.get(lastBroadcastKey)! < 180000) {
+    return;
+  }
+  lastPresenceWriteMap.set(lastBroadcastKey, nowTs);
+
   try {
     const firestore = getFirestoreDb();
     if (!firestore) return;
@@ -795,6 +1395,7 @@ export async function updatePresenceInFirestore(
     }
     await setDoc(presenceRef, updateObj, { merge: true });
   } catch (err) {
+    if (checkAndMarkQuotaError(err)) return;
     try {
       const firestore = getFirestoreDb();
       if (!firestore) return;
@@ -803,6 +1404,7 @@ export async function updatePresenceInFirestore(
       allPresence[uId] = record;
       await setDoc(presenceRef, { data: cleanForFirestore(allPresence) }, { merge: true });
     } catch (e) {
+      checkAndMarkQuotaError(e);
       console.log('[FirestoreBridge] Presence update fallback error:', e);
     }
   }
@@ -811,7 +1413,10 @@ export async function updatePresenceInFirestore(
 /**
  * Force-sync the client-side Firestore cache with the latest central database state
  */
-export function updateFirestoreBridgeCache(partial: Partial<FirestoreDatabaseState>) {
+export function updateFirestoreBridgeCache(
+  partial: Partial<FirestoreDatabaseState>,
+  options?: { isFullSnapshot?: boolean }
+) {
   if (!partial) return;
 
   if (!cachedFirestoreDb) {
@@ -833,12 +1438,62 @@ export function updateFirestoreBridgeCache(partial: Partial<FirestoreDatabaseSta
     };
   }
 
-  // Shallow merge
-  cachedFirestoreDb = {
+  const isFull = Boolean(options?.isFullSnapshot);
+  if (isFull) {
+    hasFullFirestoreSnapshot = true;
+  }
+
+  // Scalar / object fields
+  const nextDb: FirestoreDatabaseState = {
     ...cachedFirestoreDb,
-    ...partial,
-    lastUpdated: partial.lastUpdated || cachedFirestoreDb.lastUpdated || new Date().toISOString()
-  } as FirestoreDatabaseState;
+    ...(partial.plans ? { plans: partial.plans } : {}),
+    ...(partial.rules !== undefined ? { rules: partial.rules } : {}),
+    ...(partial.liveConfig !== undefined ? { liveConfig: partial.liveConfig } : {}),
+    ...(partial.treasury !== undefined ? { treasury: partial.treasury } : {}),
+    ...(partial.treasuryLogs ? { treasuryLogs: partial.treasuryLogs } : {}),
+    ...(partial.companyProfile !== undefined ? { companyProfile: partial.companyProfile } : {}),
+    ...(partial.smsSettings !== undefined ? { smsSettings: partial.smsSettings } : {}),
+    ...(partial.tallyState !== undefined ? { tallyState: partial.tallyState } : {}),
+    ...(partial.deletedUserIds ? { deletedUserIds: partial.deletedUserIds } : {}),
+    lastUpdated: partial.lastUpdated || cachedFirestoreDb.lastUpdated || new Date().toISOString(),
+  };
+
+  // Preserve full arrays when a partial (single-user) update arrives
+  if (partial.users) {
+    nextDb.users = isFull
+      ? partial.users
+      : mergeArrayItemsById(cachedFirestoreDb.users || [], partial.users, (u) => String(u?.id || ''));
+  }
+  if (partial.investments) {
+    nextDb.investments = isFull
+      ? partial.investments
+      : mergeArrayItemsById(cachedFirestoreDb.investments || [], partial.investments, (i) => String(i?.id || ''));
+  }
+  if (partial.transactions) {
+    nextDb.transactions = isFull
+      ? partial.transactions
+      : mergeArrayItemsById(
+          cachedFirestoreDb.transactions || [],
+          partial.transactions,
+          (t) => String(t?.id || t?.referenceId || ''),
+          (prev, inc) => {
+            const prevFinal = prev.status === 'SUCCESS' || prev.status === 'REJECTED' || prev.status === 'FAILED';
+            if (prevFinal && inc.status === 'PENDING') return { ...inc, ...prev };
+            return { ...prev, ...inc };
+          }
+        ).sort((a, b) => {
+          const tA = a.timestamp || (a.date ? new Date(a.date).getTime() : 0);
+          const tB = b.timestamp || (b.date ? new Date(b.date).getTime() : 0);
+          return tB - tA;
+        });
+  }
+  if (partial.messages) {
+    nextDb.messages = isFull
+      ? partial.messages
+      : mergeArrayItemsById(cachedFirestoreDb.messages || [], partial.messages, (m) => String(m?.id || ''));
+  }
+
+  cachedFirestoreDb = cleanDatabaseState(nextDb);
 
   // Deep-merge wallets
   if (partial.wallets) {

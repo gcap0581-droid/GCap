@@ -211,9 +211,9 @@ export const PlanEditModal: React.FC<PlanEditModalProps> = ({
               </label>
               <input
                 type="number"
-                step="0.1"
-                min="0.1"
-                max="100"
+                step="any"
+                min="0"
+                max="1000"
                 value={dailyRoiPercent}
                 onChange={(e) => setDailyRoiPercent(parseFloat(e.target.value) || 0)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono font-bold text-emerald-400 focus:border-amber-400 focus:outline-none"
@@ -230,8 +230,9 @@ export const PlanEditModal: React.FC<PlanEditModalProps> = ({
               </label>
               <input
                 type="number"
+                step="any"
                 min="1"
-                max="365"
+                max="3650"
                 value={durationDays}
                 onChange={(e) => setDurationDays(parseInt(e.target.value) || 1)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono font-bold text-white focus:border-amber-400 focus:outline-none"
@@ -262,10 +263,10 @@ export const PlanEditModal: React.FC<PlanEditModalProps> = ({
               </label>
               <input
                 type="number"
-                step="100"
-                min="100"
+                step="any"
+                min="0"
                 value={minAmount}
-                onChange={(e) => setMinAmount(parseInt(e.target.value) || 0)}
+                onChange={(e) => setMinAmount(parseFloat(e.target.value) || 0)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-emerald-400 focus:border-amber-400 focus:outline-none"
                 required
               />
@@ -277,10 +278,10 @@ export const PlanEditModal: React.FC<PlanEditModalProps> = ({
               </label>
               <input
                 type="number"
-                step="500"
-                min="500"
+                step="any"
+                min="0"
                 value={maxAmount}
-                onChange={(e) => setMaxAmount(parseInt(e.target.value) || 0)}
+                onChange={(e) => setMaxAmount(parseFloat(e.target.value) || 0)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
                 required
               />

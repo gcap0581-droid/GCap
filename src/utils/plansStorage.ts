@@ -1,7 +1,6 @@
 import { InvestmentPlan } from '../types';
 import { broadcastOtaUpdate } from './liveConfigStorage';
 import { getStoredRules } from './rulesStorage';
-import { savePlansToFirestore } from '../lib/firestoreBridge';
 
 export const INVESTMENT_PLANS: InvestmentPlan[] = [
   {
@@ -61,6 +60,60 @@ export const INVESTMENT_PLANS: InvestmentPlan[] = [
       'हर 6 घंटे में 0.033% GP लाभ',
       'महीने की 1 से 5 तारीख तक निकासी',
     ],
+  },
+  {
+    id: 'daily-deposit',
+    name: 'Daily Deposit Plan (6-Month Plan)',
+    nameHi: 'दैनिक जमा योजना (6-Month Daily Deposit)',
+    dailyRoiPercent: 4.90,
+    durationDays: 180,
+    minAmount: 100,
+    maxAmount: 1000,
+    payoutFrequency: 'Daily',
+    payoutFrequencyHi: '30 दिन के अंतराल पर 4.90% रिटर्न',
+    risk: 'Low',
+    tag: '6 Months • Daily Deposit • 4.90% Return after 30 Days Lag • Strict Maturity Lock',
+    tagHi: '6 महीने • दैनिक जमा • 30 दिन बाद 4.90% रिटर्न • पूर्ण लॉक-इन',
+    badge: '📅 Daily Deposit Plan (6 Months)',
+    description: 'Special 6-month Daily Deposit plan. Make daily deposits. Each deposit yields +4.90% profit exactly 30 days after that deposit. Strict lock-in until maturity (6 months + 30 days lag), after which withdrawal activates.',
+    descriptionHi: 'विशेष 6 महीने की दैनिक जमा योजना। प्रतिदिन राशि जमा करें। प्रत्येक जमा राशि पर 30 दिन बाद 4.90% मुनाफा जुड़ता है। परिपक्वता तक कोई समयपूर्व निकासी नहीं।',
+    features: [
+      '6 महीने तक दैनिक जमा की सुविधा',
+      'प्रत्येक जमा पर 30 दिन बाद 4.90% लाभ',
+      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+    ],
+    featuresHi: [
+      '6 महीने तक दैनिक जमा की सुविधा',
+      'प्रत्येक जमा पर 30 दिन बाद 4.90% लाभ',
+      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+    ],
+  },
+  {
+    id: 'fixed-deposit',
+    name: 'Fixed Deposit Plan (24-Month Double Return)',
+    nameHi: 'सावधि जमा योजना - FD (24-Month Double Return)',
+    dailyRoiPercent: 100,
+    durationDays: 730,
+    minAmount: 5000,
+    maxAmount: 50000000,
+    payoutFrequency: 'At Maturity',
+    payoutFrequencyHi: '24 महीने बाद ठीक डबल (2x)',
+    risk: 'Low',
+    tag: '24 Months • Fixed Deposit • Exact Double (2x) on Maturity • Strict Lock',
+    tagHi: '24 महीने • सावधि जमा (FD) • परिपक्वता पर ठीक डबल (2x) • सख्त लॉक',
+    badge: '🔒 Fixed Deposit - FD (24 Months 2x Return)',
+    description: 'Premier 24-month Fixed Deposit (FD) plan. Deposit your lump sum amount, and after 24 months, receive exactly double (2x) of your invested amount. Strict lock-in with zero premature withdrawals.',
+    descriptionHi: 'प्रीमियम 24-महीने की सावधि जमा (FD) योजना। राशि जमा करें और 24 महीने बाद ठीक डबल (2x) रिटर्न प्राप्त करें। बिना परिपक्वता के निकासी संभव नहीं।',
+    features: [
+      '24 महीने की अवधि',
+      'परिपक्वता पर 100% प्रॉफिट (ठीक डबल 2x)',
+      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+    ],
+    featuresHi: [
+      '24 महीने की अवधि',
+      'परिपक्वता पर 100% प्रॉफिट (ठीक डबल 2x)',
+      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+    ],
   }
 ];
 
@@ -105,6 +158,9 @@ export function sanitizePlans(plans: InvestmentPlan[]): { sanitized: InvestmentP
 
   const hasShort = sanitized.some((p) => p.id === 'short-term');
   const hasLong = sanitized.some((p) => p.id === 'long-term');
+  const hasDaily = sanitized.some((p) => p.id === 'daily-deposit');
+  const hasFd = sanitized.some((p) => p.id === 'fixed-deposit');
+
   if (!hasShort) {
     const defaultShort = DEFAULT_PLANS.find((p) => p.id === 'short-term');
     if (defaultShort) {
@@ -116,6 +172,20 @@ export function sanitizePlans(plans: InvestmentPlan[]): { sanitized: InvestmentP
     const defaultLong = DEFAULT_PLANS.find((p) => p.id === 'long-term');
     if (defaultLong) {
       sanitized.push({ ...defaultLong });
+      changed = true;
+    }
+  }
+  if (!hasDaily) {
+    const defaultDaily = DEFAULT_PLANS.find((p) => p.id === 'daily-deposit');
+    if (defaultDaily) {
+      sanitized.push({ ...defaultDaily });
+      changed = true;
+    }
+  }
+  if (!hasFd) {
+    const defaultFd = DEFAULT_PLANS.find((p) => p.id === 'fixed-deposit');
+    if (defaultFd) {
+      sanitized.push({ ...defaultFd });
       changed = true;
     }
   }
@@ -194,7 +264,9 @@ export function saveStoredPlans(plans: InvestmentPlan[], broadcast = false, sync
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('gcap_api_save_plans', { detail: finalPlans }));
       }
-      savePlansToFirestore(finalPlans).catch((err) => console.log('Background savePlansToFirestore error:', err));
+      import('../lib/firestoreBridge')
+        .then((m) => m.savePlansToFirestore(finalPlans))
+        .catch((err) => console.log('Background savePlansToFirestore error:', err));
     }
     if (broadcast || changed) {
       broadcastOtaUpdate(

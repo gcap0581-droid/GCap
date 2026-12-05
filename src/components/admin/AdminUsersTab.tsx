@@ -28,9 +28,11 @@ import {
   CheckCircle2,
   Hourglass,
   Zap,
+  ExternalLink,
 } from 'lucide-react';
-import { Language, UserProfile, Wallet, ActiveInvestment } from '../../types';
+import { Language, UserProfile, Wallet, ActiveInvestment, Transaction } from '../../types';
 import { getWalletForUser, getUserInvestments } from '../../utils/centralSync';
+import { doesRecordBelongToUser } from '../../utils/storage';
 import { enrichUsersWithPresence } from '../../utils/authStorage';
 import { AdminSuspendModal } from './AdminSuspendModal';
 
@@ -38,6 +40,7 @@ interface AdminUsersTabProps {
   users: UserProfile[];
   wallets?: Record<string, Wallet>;
   investments?: ActiveInvestment[];
+  transactions?: Transaction[];
   language: Language;
   onAddUser: () => void;
   onEditUser: (user: UserProfile) => void;
@@ -46,6 +49,7 @@ interface AdminUsersTabProps {
   onSuspendUser?: (userId: string, status: 'SUSPENDED' | 'ACTIVE', reason?: string) => Promise<void> | void;
   onDeleteUser: (userId: string) => void;
   onViewAgreement?: (user: UserProfile) => void;
+  onOpenUserPanel?: (user: UserProfile) => void;
   onRefresh?: () => void;
   isSyncing?: boolean;
   defaultFilterStatus?: 'ALL' | 'ONLINE' | 'OFFLINE' | 'USER' | 'ADMIN' | 'SUSPENDED';
@@ -55,6 +59,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   users,
   wallets = {},
   investments = [],
+  transactions = [],
   language,
   onAddUser,
   onEditUser,
@@ -63,6 +68,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   onSuspendUser,
   onDeleteUser,
   onViewAgreement,
+  onOpenUserPanel,
   onRefresh,
   isSyncing = false,
   defaultFilterStatus,
@@ -441,9 +447,23 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             const isSuspended = u.status === 'SUSPENDED';
             const uPhone10 = (u.phone || "").replace(/[^0-9]/g, "").slice(-10);
             const uPhoneClean = (u.phone || "").replace(/[^0-9]/g, "");
-            const rawUserWallet = getWalletForUser(u.id, wallets, users);
+            const rawUserWallet = getWalletForUser(u.id, wallets, users, investments, transactions);
             const userInvestments = getUserInvestments(u, investments, users);
             const userWallet = rawUserWallet;
+            const userWithdrawnTotal = Number(userWallet.totalWithdrawn || 0);
+            const userEarningWithdrawn = (transactions || [])
+              .filter(
+                (t) =>
+                  t &&
+                  t.type === 'WITHDRAWAL' &&
+                  t.status !== 'REJECTED' &&
+                  t.status !== 'FAILED' &&
+                  t.withdrawalSource !== 'ROYALTY' &&
+                  t.withdrawalSource !== 'CASH' &&
+                  doesRecordBelongToUser(u, t)
+              )
+              .reduce((sum, t) => sum + (Number(t.grossAmount || t.amount) || 0), 0);
+            const effectiveUserEarningWithdrawn = Math.max(userEarningWithdrawn, userWithdrawnTotal);
 
             const todayStr = new Date().toISOString().split('T')[0];
             const isNew =
@@ -564,7 +584,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   <div className="space-y-0.5">
                     <span className="text-slate-400 flex items-center gap-1 text-[10px]">
                       <LogOut className="w-3 h-3 text-amber-400 shrink-0" />
-                      {isHi ? 'लॉगआउट समय:' : 'Logout Time:'}
+                      {isHi ? 'अंतिम बार देखा गया:' : 'Last seen:'}
                     </span>
                     <span className="font-semibold block font-mono text-[10px]">
                       {u.isOnline ? (
@@ -594,10 +614,15 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     </span>
                   </div>
                   <div className="p-2 rounded-lg bg-amber-950/30 border border-amber-500/20">
-                    <span className="text-[10px] text-slate-400 block">{isHi ? 'कुल कमाई' : 'Total Earned'}</span>
+                    <span className="text-[10px] text-slate-400 block">{isHi ? 'कुल कमाई (शेष)' : 'Net Earned'}</span>
                     <span className="text-xs font-bold text-amber-400 font-mono">
                       ₹{userWallet.totalEarned.toLocaleString('en-IN')}
                     </span>
+                    {userWithdrawnTotal > 0 && (
+                      <span className="text-[9px] text-rose-400 font-mono block mt-0.5">
+                        {isHi ? `निकाला: -₹${userWithdrawnTotal.toLocaleString('en-IN')}` : `Withdrawn: -₹${userWithdrawnTotal.toLocaleString('en-IN')}`}
+                      </span>
+                    )}
                   </div>
                   <div className="p-2 rounded-lg bg-purple-950/30 border border-purple-500/20">
                     <span className="text-[10px] text-slate-400 block">{isHi ? 'रॉयल्टी' : 'Royalty'}</span>
@@ -682,11 +707,23 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                               const storedEarned = inv.earnedSoFar || inv.totalEarnedSoFar || 0;
                               const cyclesFromEarned = cycleReturn > 0 ? Math.floor(storedEarned / cycleReturn) : 0;
                               const completedCycles = Math.max(rawCompleted, cyclesFromEarned);
-                              const displayEarned = Math.round(completedCycles * cycleReturn * 100) / 100;
+                              const displayEarned = Math.round(Math.max(storedEarned, completedCycles * cycleReturn) * 100) / 100;
+                              const invWithdrawn = Number(inv.totalWithdrawn || 0) > 0
+                                ? Number(inv.totalWithdrawn || 0)
+                                : (userInvestments.length === 1 ? Math.min(displayEarned, effectiveUserEarningWithdrawn) : 0);
+                              const invNetRemaining = Math.max(0, Math.round((displayEarned - invWithdrawn) * 100) / 100);
                               return (
-                                <div className="flex items-center justify-between text-[10px] bg-slate-950/60 px-2 py-1 rounded border border-slate-800/60 font-mono">
-                                  <span className="text-slate-400">{isHi ? 'पूर्ण चक्र:' : 'Cycles:'} <strong className="text-slate-200">{completedCycles}</strong></span>
-                                  <span className="text-emerald-400 font-bold">{isHi ? 'कमाई:' : 'Earned:'} +₹{displayEarned.toLocaleString('en-IN')}</span>
+                                <div className="space-y-1 bg-slate-950/60 px-2 py-1.5 rounded border border-slate-800/60 font-mono text-[10px]">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-slate-400">{isHi ? 'पूर्ण चक्र:' : 'Cycles:'} <strong className="text-slate-200">{completedCycles}</strong></span>
+                                    <span className="text-emerald-400 font-bold">{isHi ? 'कमाई:' : 'Earned:'} +₹{displayEarned.toLocaleString('en-IN')}</span>
+                                  </div>
+                                  {invWithdrawn > 0 && (
+                                    <div className="flex items-center justify-between pt-0.5 border-t border-slate-800/70">
+                                      <span className="text-rose-400 font-semibold">{isHi ? 'निकाला:' : 'Withdrawn:'} -₹{invWithdrawn.toLocaleString('en-IN')}</span>
+                                      <span className="text-amber-300 font-bold">{isHi ? 'शेष:' : 'Bal:'} ₹{invNetRemaining.toLocaleString('en-IN')}</span>
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })()}
@@ -698,8 +735,16 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 </div>
 
                 {/* Card Action Toolbar */}
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/60">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => onOpenUserPanel?.(u)}
+                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-cyan-600/20 cursor-pointer"
+                      title={isHi ? 'बिना पासवर्ड के इस यूज़र का पैनल खोलें' : 'Open User Dashboard directly'}
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{isHi ? '🚀 पैनल खोलें' : '🚀 Open Panel'}</span>
+                    </button>
                     <button
                       onClick={() => (onEditUserWallet ? onEditUserWallet(u) : onEditUser(u))}
                       className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 cursor-pointer"
@@ -806,7 +851,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   const isSuspended = u.status === 'SUSPENDED';
                   const uPhone10 = (u.phone || "").replace(/[^0-9]/g, "").slice(-10);
                   const uPhoneClean = (u.phone || "").replace(/[^0-9]/g, "");
-                  const rawUserWallet = getWalletForUser(u.id, wallets, users);
+                  const rawUserWallet = getWalletForUser(u.id, wallets, users, investments, transactions);
                   const userInvestments = getUserInvestments(u, investments, users);
 
                   const userWallet = rawUserWallet;
@@ -894,8 +939,13 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                               🪙 {userWallet.gpBalance.toLocaleString('en-IN')} GP
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                            <span>Earned: <strong className="text-amber-300 font-mono">₹{userWallet.totalEarned.toLocaleString('en-IN')}</strong></span>
+                          <div className="flex items-center gap-2 flex-wrap text-[10px] text-slate-400">
+                            <span>{isHi ? 'शेष:' : 'Net Bal:'} <strong className="text-amber-300 font-mono">₹{userWallet.totalEarned.toLocaleString('en-IN')}</strong></span>
+                            {(userWallet.totalWithdrawn || 0) > 0 && (
+                              <span className="text-rose-400 font-mono">
+                                ({isHi ? 'निकाला:' : 'Withdrawn:'} -₹{(userWallet.totalWithdrawn || 0).toLocaleString('en-IN')})
+                              </span>
+                            )}
                             {userWallet.royaltyEarned > 0 && (
                               <span>Royalty: <strong className="text-purple-300 font-mono">₹{userWallet.royaltyEarned.toLocaleString('en-IN')}</strong></span>
                             )}
@@ -1026,6 +1076,16 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       {/* Action Buttons */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                      {/* Quick Direct User Panel Login */}
+                          <button
+                            onClick={() => onOpenUserPanel?.(u)}
+                            className="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm shadow-cyan-500/10"
+                            title={isHi ? 'बिना पासवर्ड के इस यूज़र का डैशबोर्ड खोलें' : 'Open user dashboard directly without password'}
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 text-cyan-300" />
+                            <span>{isHi ? '🚀 पैनल खोलें' : '🚀 Open'}</span>
+                          </button>
+
                           {/* Quick Wallet Edit Button */}
                           <button
                             onClick={() => (onEditUserWallet ? onEditUserWallet(u) : onEditUser(u))}

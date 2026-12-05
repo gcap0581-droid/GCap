@@ -57,7 +57,6 @@ interface AndroidFrameProps {
   onOpenProfile?: () => void;
   onLanguageChange?: (lang: Language) => void;
   onGoHome?: () => void;
-  onOpenAssistant?: () => void;
 }
 
 export const AndroidFrame: React.FC<AndroidFrameProps> = ({
@@ -84,7 +83,6 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
   onOpenProfile,
   onLanguageChange,
   onGoHome,
-  onOpenAssistant,
 }) => {
   const isHi = language === 'hi';
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF';
@@ -363,31 +361,6 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                 <span>{isHi ? '🔄 डेटा सिंक व ऐप रिफ्रेश करें' : '🔄 Sync & Refresh App'}</span>
               </button>
 
-              {/* GCap AI Voice & Text Assistant Card in Menu */}
-              {onOpenAssistant && (
-                <button
-                  id="btn-drawer-assistant"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    onOpenAssistant();
-                  }}
-                  className="w-full text-left p-2.5 rounded-xl bg-gradient-to-r from-emerald-950/90 via-slate-900 to-cyan-950/90 border border-emerald-500/50 text-emerald-300 flex items-center justify-between shadow-lg shadow-emerald-950/40 active:scale-95 transition-all cursor-pointer hover:border-emerald-400"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-slate-950 flex items-center justify-center font-black shadow-md shrink-0">
-                      <Bot className="w-4 h-4 text-slate-950 animate-pulse" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                        <span>{isHi ? '🤖 GCap AI सहायक' : '🤖 GCap AI Assistant'}</span>
-                        <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold border border-emerald-500/40">24/7 LIVE</span>
-                      </div>
-                      <span className="text-[10px] text-slate-400 block">{isHi ? 'बोलकर या लिखकर सवाल पूछें' : 'Voice & Text Assistant'}</span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-emerald-400" />
-                </button>
-              )}
             </div>
 
             {/* Menu List */}

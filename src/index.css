@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 /* ==========================================================================
@@ -224,4 +223,114 @@ h1, h2, h3, h4, .font-display {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+}
+
+/* ==========================================================================
+   ANCHOR WALK-FORWARD & SPEAKING ACTING ANIMATIONS
+   ========================================================================== */
+@keyframes walkForward {
+  0% {
+    transform: scale(0.90) translateY(25px);
+    opacity: 0.7;
+  }
+  60% {
+    transform: scale(1.04) translateY(-8px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes speakingMotion {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  25% {
+    transform: translateY(-3px) scale(1.015);
+  }
+  50% {
+    transform: translateY(2px) scale(1);
+  }
+  75% {
+    transform: translateY(-2px) scale(1.015);
+  }
+}
+
+@keyframes subtleFloat {
+  0%, 100% {
+    transform: scale(1.05) translateY(0) rotate(0deg);
+  }
+  33% {
+    transform: scale(1.06) translateY(-5px) rotate(0.3deg);
+  }
+  66% {
+    transform: scale(1.055) translateY(3px) rotate(-0.2deg);
+  }
+}
+
+.animate-subtle-float {
+  animation: subtleFloat 8s ease-in-out infinite;
+}
+
+/* TV Broadcast Effects */
+.tv-scanlines {
+  position: relative;
+  overflow: hidden;
+}
+
+.tv-scanlines::before {
+  content: " ";
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+  z-index: 30;
+  background-size: 100% 3px, 3px 100%;
+  pointer-events: none;
+}
+
+.tv-grain {
+  position: relative;
+}
+
+.tv-grain::after {
+  content: "";
+  position: absolute;
+  top: -100%;
+  left: -100%;
+  width: 300%;
+  height: 300%;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0);
+  background-size: 4px 4px;
+  opacity: 0.04;
+  pointer-events: none;
+  z-index: 35;
+  animation: noise 0.2s infinite;
+}
+
+@keyframes noise {
+  0% { transform: translate(0,0) }
+  10% { transform: translate(-5%,-5%) }
+  20% { transform: translate(-10%,5%) }
+  30% { transform: translate(5%,-10%) }
+  40% { transform: translate(-5%,15%) }
+  50% { transform: translate(-10%,5%) }
+  60% { transform: translate(15%,0) }
+  70% { transform: translate(0,10%) }
+  80% { transform: translate(-15%,0) }
+  90% { transform: translate(10%,5%) }
+  100% { transform: translate(5%,0) }
+}
+
+.animate-walk-forward {
+  animation: walkForward 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-speaking-motion {
+  animation: speakingMotion 0.8s ease-in-out infinite;
 }

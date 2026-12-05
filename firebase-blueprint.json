@@ -28,6 +28,30 @@
         "createdAt": { "type": "string" }
       },
       "required": ["id", "type", "amount", "category", "date"]
+    },
+    "TallyState": {
+      "title": "TallyPrime ERP State",
+      "description": "Admin-only TallyPrime ERP accounting masters, vouchers, and F11 features",
+      "type": "object",
+      "properties": {
+        "groups": { "type": "array" },
+        "customLedgers": { "type": "array" },
+        "units": { "type": "array" },
+        "godowns": { "type": "array" },
+        "costCentres": { "type": "array" },
+        "stockItems": { "type": "array" },
+        "vouchers": { "type": "array" },
+        "features": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "ReadNotifications": {
+      "title": "User Read Notification IDs",
+      "description": "Map of userId to permanently read notification and message IDs stored in Firestore",
+      "type": "object",
+      "properties": {
+        "data": { "type": "object" }
+      }
     }
   },
   "firestore": {
@@ -38,6 +62,14 @@
     "/gcap_database/companyLedger": {
       "schema": "LedgerEntry",
       "description": "Real-time persistent company income/expense ledger for cloud sync"
+    },
+    "/gcap_database/tallyState": {
+      "schema": "TallyState",
+      "description": "Real-time persistent Admin-only TallyPrime ERP masters, vouchers, and settings"
+    },
+    "/gcap_database/readNotifications": {
+      "schema": "ReadNotifications",
+      "description": "Persistent per-user read notification IDs across all devices and URLs"
     }
   }
 }

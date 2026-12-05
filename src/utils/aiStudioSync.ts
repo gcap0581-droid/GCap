@@ -66,13 +66,12 @@ export function isIframeContext(): boolean {
  * preserving all user localStorage (wallet, session, tokens, settings).
  */
 export async function applyAiStudioUpdateNow(targetBuildId?: string): Promise<void> {
-  if (isUpdatingNow || isIframeContext()) return;
+  if (isUpdatingNow) return;
 
-  // Strict loop protection: never reload more than once every 10 minutes automatically
+  // Loop guard: prevent multiple reloads within 5 seconds
   const lastReloadTime = Number(sessionStorage.getItem('gcap_last_reload_timestamp') || '0');
   const now = Date.now();
-  if (now - lastReloadTime < 600000) {
-    console.log('[AutoSync] Reload suppressed by loop guard cooldown.');
+  if (now - lastReloadTime < 5000) {
     return;
   }
 
@@ -87,7 +86,7 @@ export async function applyAiStudioUpdateNow(targetBuildId?: string): Promise<vo
     sessionStorage.setItem('gcap_last_auto_reload_build', buildIdToRecord);
     sessionStorage.setItem('gcap_session_build_id', buildIdToRecord);
 
-    // 1. Clear caches if Service Worker Cache Storage exists
+    // 1. Clear all CacheStorage to evict stale Vite bundles
     if ('caches' in window) {
       try {
         const cacheKeys = await caches.keys();
@@ -97,10 +96,19 @@ export async function applyAiStudioUpdateNow(targetBuildId?: string): Promise<vo
       }
     }
 
-    // Smooth reload once
+    // 2. Unregister / update service workers so new script hashes take effect
+    if ('serviceWorker' in navigator) {
+      try {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const reg of registrations) {
+          await reg.update();
+        }
+      } catch (_) {}
+    }
+
+    // 3. Smooth reload once
     window.location.reload();
   } catch {
-    // If error, do not loop
     isUpdatingNow = false;
   }
 }
@@ -109,7 +117,7 @@ export async function applyAiStudioUpdateNow(targetBuildId?: string): Promise<vo
  * Checks the server /version.json to see if a new build from GitHub or AI Studio exists.
  * If autoApply=true and a new build is detected, it auto-applies immediately.
  */
-export async function checkForAiStudioUpdate(autoApplyOnDetect: boolean = false): Promise<{
+export async function checkForAiStudioUpdate(autoApplyOnDetect: boolean = true): Promise<{
   hasUpdate: boolean;
   remoteInfo?: BuildVersionInfo;
   error?: string;
@@ -137,14 +145,6 @@ export async function checkForAiStudioUpdate(autoApplyOnDetect: boolean = false)
     const activeSessionBuild = sessionStorage.getItem('gcap_session_build_id');
     if (!activeSessionBuild) {
       sessionStorage.setItem('gcap_session_build_id', remoteInfo.buildId || 'v1');
-      return { hasUpdate: false, remoteInfo };
-    }
-
-    // Check if this build was dismissed or already installed
-    const dismissedId = localStorage.getItem('gcap_dismissed_update_build_id');
-    const installedId = localStorage.getItem('gcap_installed_build_id');
-    if (remoteInfo.buildId && (remoteInfo.buildId === dismissedId || remoteInfo.buildId === installedId)) {
-      updateAvailable = null;
       return { hasUpdate: false, remoteInfo };
     }
 
@@ -176,7 +176,7 @@ export async function checkForAiStudioUpdate(autoApplyOnDetect: boolean = false)
 export async function checkAndAutoApplyOnLaunch(): Promise<void> {
   try {
     if (typeof window === 'undefined') return;
-    await checkForAiStudioUpdate(false);
+    await checkForAiStudioUpdate(true);
   } catch (e) {
     console.log('[AutoSync] Launch check error:', e);
   }
@@ -189,10 +189,12 @@ export function initAiStudioLiveSync(): () => void {
   // 1. Check immediately on app boot
   checkAndAutoApplyOnLaunch();
 
-  // 2. Heartbeat check every 45 seconds for efficient mobile sync without battery/network drain
+  // 2. Background version check every 30 seconds (SSE pushes instant updates immediately)
   const interval = setInterval(() => {
-    checkForAiStudioUpdate(true);
-  }, 45000);
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+      checkForAiStudioUpdate(true);
+    }
+  }, 30000);
 
   // 3. Whenever user opens/resumes the app on their mobile (visibilitychange)
   const onVisibilityChange = () => {

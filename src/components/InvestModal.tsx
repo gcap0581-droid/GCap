@@ -65,9 +65,19 @@ export const InvestModal: React.FC<InvestModalProps> = ({
 
   if (!isOpen || !plan) return null;
 
-  const dailyReturn = (amount * plan.dailyRoiPercent) / 100;
-  const totalProfit = dailyReturn * plan.durationDays;
-  const totalPayout = amount + totalProfit;
+  const isDailyDeposit = plan.id === 'daily-deposit';
+  const isFixedDeposit = plan.id === 'fixed-deposit';
+  const has6hCycle = !isDailyDeposit && !isFixedDeposit;
+
+  const totalDeposited = isDailyDeposit ? amount * plan.durationDays : amount;
+  const dailyReturn = isFixedDeposit ? 0 : (amount * plan.dailyRoiPercent) / 100;
+  const finalDayReturn = isDailyDeposit ? (totalDeposited * plan.dailyRoiPercent) / 100 : dailyReturn;
+  const totalProfit = isFixedDeposit
+    ? amount
+    : isDailyDeposit
+    ? Math.round((dailyReturn * ((plan.durationDays * (plan.durationDays + 1)) / 2)) * 100) / 100
+    : dailyReturn * plan.durationDays;
+  const totalPayout = Math.round((totalDeposited + totalProfit) * 100) / 100;
 
   const userGp = wallet.gpBalance || 0;
   const userCash = wallet.cashBalance || 0;
@@ -177,10 +187,22 @@ export const InvestModal: React.FC<InvestModalProps> = ({
           <div className="bg-gradient-to-r from-emerald-950/40 via-slate-950 to-slate-950 p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between">
             <div>
               <span className="text-[11px] text-emerald-400 font-semibold block uppercase tracking-wider">
-                {isHi ? 'दैनिक रिटर्न दर' : 'Daily ROI Rate'}
+                {isFixedDeposit
+                  ? (isHi ? 'परिपक्वता रिटर्न (FD)' : 'Maturity Return (FD)')
+                  : isDailyDeposit
+                  ? (isHi ? 'दैनिक ब्याज (कुल जमा पर)' : 'Daily Interest (On Balance)')
+                  : (isHi ? 'दैनिक रिटर्न दर' : 'Daily ROI Rate')}
               </span>
               <span className="text-2xl font-extrabold text-white font-mono">
-                {plan.dailyRoiPercent}% <span className="text-xs text-slate-400 font-normal">/दिन</span>
+                {isFixedDeposit ? (
+                  <>
+                    2x <span className="text-xs text-slate-400 font-normal">({isHi ? '100% लाभ' : '100% Profit'})</span>
+                  </>
+                ) : (
+                  <>
+                    {plan.dailyRoiPercent}% <span className="text-xs text-slate-400 font-normal">/दिन</span>
+                  </>
+                )}
               </span>
             </div>
             <div className="text-right">
@@ -197,59 +219,84 @@ export const InvestModal: React.FC<InvestModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                {isHi ? 'निवेश राशि चुनें:' : 'Select Investment Capital:'}
+                {isDailyDeposit
+                  ? (isHi ? 'दैनिक जमा राशि चुनें:' : 'Select Daily Deposit Amount:')
+                  : (isHi ? 'निवेश राशि चुनें:' : 'Select Investment Capital:')}
               </label>
               <div className="text-xs text-slate-400 font-mono">
                 {isHi ? 'सीमा:' : 'Limits:'} {formatINR(plan.minAmount)} - {formatINR(plan.maxAmount)}
               </div>
             </div>
 
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg font-bold text-emerald-400">
-                ₹
-              </span>
-              <input
-                id="input-invest-modal-amount"
-                type="number"
-                min={plan.minAmount}
-                max={plan.maxAmount}
-                step={500}
-                value={amount}
-                onChange={(e) => setAmount(Number(e.target.value))}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-9 pr-4 text-white font-mono text-xl font-bold focus:outline-none focus:border-emerald-500 transition-colors"
-              />
-            </div>
+              <>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg font-bold text-emerald-400">
+                    ₹
+                  </span>
+                  <input
+                    id="input-invest-modal-amount"
+                    type="number"
+                    min={plan.minAmount}
+                    max={plan.maxAmount}
+                    step={100}
+                    value={amount}
+                    onChange={(e) => setAmount(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-9 pr-4 text-white font-mono text-xl font-bold focus:outline-none focus:border-emerald-500 transition-colors"
+                  />
+                </div>
 
-            {/* Quick Presets */}
-            <div className="flex flex-wrap gap-2 mt-3">
-              {Array.from(new Set([plan.minAmount, 10000, 25000, 50000, 75000, 100000, 200000, 500000, 1000000])).map((preset) => {
-                if (preset < plan.minAmount || preset > plan.maxAmount) return null;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setAmount(preset)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all cursor-pointer ${
-                      amount === preset
-                        ? 'bg-emerald-600 text-white font-bold'
-                        : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
-                    }`}
-                  >
-                    {formatINR(preset)}
-                  </button>
-                );
-              })}
-            </div>
+                {/* Quick Presets */}
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {Array.from(new Set([plan.minAmount, 100, 500, 1000, 2000, 5000, 10000, 25000, 50000])).map((preset) => {
+                    if (preset < plan.minAmount || preset > plan.maxAmount) return null;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAmount(preset)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all cursor-pointer ${
+                          amount === preset
+                            ? 'bg-emerald-600 text-white font-bold'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+                        }`}
+                      >
+                        {formatINR(preset)}
+                      </button>
+                    );
+                  })}
+                </div>
+                {plan.id === 'daily-deposit' && (
+                  <p className="text-[11px] text-emerald-400/90 bg-emerald-950/40 p-2.5 rounded-lg border border-emerald-500/30 mt-2">
+                    {isHi ? '💡 अपनी पसंद की राशि दर्ज करें जो आप 6 महीने तक प्रतिदिन जमा करना चाहते हैं।' : '💡 Enter your preferred custom amount to deposit daily for 6 months.'}
+                  </p>
+                )}
+              </>
           </div>
 
           {/* Return Breakdown Calculations */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5 text-xs">
-            <div className="flex justify-between text-slate-400">
-              <span>{isHi ? 'दैनिक रिटर्न (हर 24 घंटे):' : 'Daily Return Credited:'}</span>
-              <span className="font-mono font-bold text-emerald-400">
-                +{formatINR(dailyReturn)} / दिन
-              </span>
-            </div>
+            {isDailyDeposit && (
+              <div className="flex justify-between text-slate-400">
+                <span>{isHi ? `कुल जमा मूलधन (${plan.durationDays} दिन × ${formatINR(amount)}):` : `Total Principal (${plan.durationDays}d × ${formatINR(amount)}):`}</span>
+                <span className="font-mono font-bold text-white">
+                  {formatINR(totalDeposited)}
+                </span>
+              </div>
+            )}
+            {!isFixedDeposit && (
+              <div className="flex justify-between text-slate-400">
+                <span>
+                  {isDailyDeposit
+                    ? (isHi ? `दैनिक ब्याज (${plan.dailyRoiPercent}% जमा राशि पर):` : `Daily Interest (${plan.dailyRoiPercent}% on balance):`)
+                    : (isHi ? 'दैनिक रिटर्न (हर 24 घंटे):' : 'Daily Return Credited:')}
+                </span>
+                <span className="font-mono font-bold text-emerald-400 text-right">
+                  {isDailyDeposit
+                    ? `+${formatINR(dailyReturn)} → +${formatINR(finalDayReturn)} / दिन`
+                    : `+${formatINR(dailyReturn)} / दिन`}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between text-slate-400">
               <span>{isHi ? 'कुल शुद्ध मुनाफ़ा:' : 'Total Net Profit:'}</span>
               <span className="font-mono font-bold text-amber-400">
@@ -353,7 +400,11 @@ export const InvestModal: React.FC<InvestModalProps> = ({
             <div className="text-right">
               <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
                 <Zap className="w-3 h-3" />
-                {isHi ? 'स्वचालित 6h रिटर्न' : 'Auto 6h Returns'}
+                {has6hCycle
+                  ? (isHi ? 'स्वचालित 6h रिटर्न' : 'Auto 6h Returns')
+                  : isDailyDeposit
+                  ? (isHi ? `दैनिक जमा (${plan.durationDays} दिन)` : `Daily Deposit (${plan.durationDays}D)`)
+                  : (isHi ? '2x परिपक्वता लॉक' : '2x Maturity Lock')}
               </span>
               <span className="block text-[10px] text-slate-400 mt-0.5">
                 {isHi ? 'आधिकारिक अनुबंध' : 'Official Smart Contract'}
@@ -371,9 +422,17 @@ export const InvestModal: React.FC<InvestModalProps> = ({
           <div className="flex items-center gap-2 text-[11px] text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              {isHi
-                ? 'नियम 3 व 4: प्लान केवल GP से एक्टिव होते हैं। दैनिक रिटर्न हर 24 घंटे में क्रेडिट होता है।'
-                : 'Rules 3 & 4: Plans activate via GP. Daily returns credit every 24 hours automatically.'}
+              {has6hCycle
+                ? (isHi
+                    ? 'नियम 3 व 4: प्लान केवल GP से एक्टिव होते हैं। दैनिक रिटर्न हर 6 घंटे में क्रेडिट होता है।'
+                    : 'Rules 3 & 4: Plans activate via GP. Returns credit every 6 hours automatically.')
+                : isDailyDeposit
+                ? (isHi
+                    ? `नियम: प्लान GP से एक्टिव होता है। प्रतिदिन चुनी गई राशि जमा करने पर कुल जमा राशि पर ${plan.dailyRoiPercent}% दैनिक ब्याज जुड़ता है।`
+                    : `Rule: Activates via GP. Daily deposits earn ${plan.dailyRoiPercent}% daily interest on cumulative deposited balance.`)
+                : (isHi
+                    ? `नियम: प्लान GP से एक्टिव होता है। ${plan.durationDays} दिनों के बाद आपको ठीक डबल (2x) राशि मिलती है।`
+                    : `Rule: Activates via GP. Full 2x double payout unlocks after ${plan.durationDays} days maturity.`)}
             </span>
           </div>
 
@@ -383,7 +442,9 @@ export const InvestModal: React.FC<InvestModalProps> = ({
         <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3">
           <div>
             <span className="text-[10px] text-slate-400 uppercase tracking-wider block">
-              {isHi ? 'प्लान मूल्य (GP):' : 'Plan Cost (GP):'}
+              {isDailyDeposit
+                ? (isHi ? 'दैनिक जमा (GP):' : 'Daily Cost (GP):')
+                : (isHi ? 'प्लान मूल्य (GP):' : 'Plan Cost (GP):')}
             </span>
             <span className="text-lg font-mono font-bold text-amber-400 flex items-center gap-1">
               <span>{amount.toLocaleString('en-IN')}</span>

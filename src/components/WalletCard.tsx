@@ -266,6 +266,11 @@ export const WalletCard: React.FC<WalletCardProps> = ({
                       {formatINR(Math.max(0, wallet.totalEarned || 0))}
                     </span>
                   </div>
+                  {(wallet.totalWithdrawn || 0) > 0 && (
+                    <span className="text-[10px] text-rose-400 font-mono block mt-0.5">
+                      {isHi ? `निकाला गया: -${formatINR(wallet.totalWithdrawn || 0)}` : `Withdrawn: -${formatINR(wallet.totalWithdrawn || 0)}`}
+                    </span>
+                  )}
                 </div>
                 <span className="text-[10px] px-2 py-1 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/30 font-bold">
                   1-5th

@@ -1,27 +1,56 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  getFirestore,
+  doc,
+  getDocFromServer,
+  setLogLevel,
+  type Firestore,
+} from 'firebase/firestore';
 import { getAuth, type Auth } from 'firebase/auth';
+import firebaseAppletConfig from '../../firebase-applet-config.json';
+
+try {
+  setLogLevel('silent');
+} catch {}
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCPC8BiUQGE-rMYSe6icy8F9UBt7mp_uaQ",
-  authDomain: "gen-lang-client-0701775599.firebaseapp.com",
-  projectId: "gen-lang-client-0701775599",
-  storageBucket: "gen-lang-client-0701775599.firebasestorage.app",
-  messagingSenderId: "860344681027",
-  appId: "1:860344681027:web:0ed1d7850cc0bdf53f4af6"
+  apiKey: firebaseAppletConfig.apiKey,
+  authDomain: firebaseAppletConfig.authDomain,
+  projectId: firebaseAppletConfig.projectId,
+  storageBucket: firebaseAppletConfig.storageBucket,
+  messagingSenderId: firebaseAppletConfig.messagingSenderId,
+  appId: firebaseAppletConfig.appId,
 };
 
-const DB_ID = "ai-studio-gcap-978eb8da-bbb3-4e61-9f93-28b174b28c91";
+export const FIRESTORE_DATABASE_ID =
+  firebaseAppletConfig.firestoreDatabaseId ||
+  'ai-studio-gcap-978eb8da-bbb3-4e61-9f93-28b174b28c91';
 
 let cachedApp: FirebaseApp | null = null;
 let cachedDb: Firestore | null = null;
 let cachedAuth: Auth | null = null;
+let connectionTested = false;
+
+export async function testFirestoreConnection(instance?: Firestore | null): Promise<boolean> {
+  const targetDb = instance || getFirestoreDb();
+  if (!targetDb) return false;
+  try {
+    await getDocFromServer(doc(targetDb, 'gcap_database', 'metadata'));
+    connectionTested = true;
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.log('[Firebase] Client offline mode active.');
+    }
+    return false;
+  }
+}
 
 export function getFirebaseApp(): FirebaseApp | null {
   try {
     if (!cachedApp) {
       cachedApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-      console.log('[Firebase] App initialized successfully');
     }
     return cachedApp;
   } catch (err) {
@@ -35,9 +64,25 @@ export function getFirestoreDb(): Firestore | null {
   try {
     const app = getFirebaseApp();
     if (!app) return null;
-    
-    cachedDb = getFirestore(app, DB_ID);
-    console.log('[Firebase] Firestore initialized with DB:', DB_ID);
+
+    try {
+      setLogLevel('silent');
+    } catch {}
+
+    try {
+      cachedDb = initializeFirestore(
+        app,
+        { experimentalAutoDetectLongPolling: true },
+        FIRESTORE_DATABASE_ID
+      );
+    } catch {
+      cachedDb = getFirestore(app, FIRESTORE_DATABASE_ID);
+    }
+
+    if (typeof window !== 'undefined' && !connectionTested) {
+      connectionTested = true;
+      testFirestoreConnection(cachedDb).catch(() => {});
+    }
     return cachedDb;
   } catch (err) {
     console.log('[Firebase] Firestore initialization error:', err);
@@ -58,27 +103,20 @@ export function getFirebaseAuth(): Auth | null {
   }
 }
 
-// Backwards compatibility getter - evaluates lazily on property access, NEVER crashes on import
 export const db = new Proxy({} as Firestore, {
   get(_target, prop) {
     const instance = getFirestoreDb();
-    if (!instance) {
-      console.log('[Firebase] Accessing DB instance that failed to initialize');
-      return undefined;
-    }
+    if (!instance) return undefined;
     const val = (instance as any)[prop];
     return typeof val === 'function' ? val.bind(instance) : val;
-  }
+  },
 });
 
 export const auth = new Proxy({} as Auth, {
   get(_target, prop) {
     const instance = getFirebaseAuth();
-    if (!instance) {
-      console.log('[Firebase] Accessing Auth instance that failed to initialize');
-      return undefined;
-    }
+    if (!instance) return undefined;
     const val = (instance as any)[prop];
     return typeof val === 'function' ? val.bind(instance) : val;
-  }
+  },
 });

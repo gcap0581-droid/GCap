@@ -2,17 +2,20 @@ import { UserProfile, Wallet } from '../types';
 import { subscribeToRealtimeEvents } from './realtimeSync';
 import { apiFetch } from './apiConfig';
 import { setStoredBankDetails } from './storage';
-import {
-  fetchFullFirestoreState,
-  saveUsersToFirestore,
-  saveWalletsToFirestore,
-  saveBankDetailsToFirestore,
-  saveDeletedUserIdsToFirestore,
-  removeDeletedUserIdFromFirestore,
-  subscribeToFirestoreState,
-  getCachedFirestoreState,
-  updatePresenceInFirestore,
-} from '../lib/firestoreBridge';
+type FirestoreBridgeModule = typeof import('../lib/firestoreBridge');
+let firestoreBridgeCache: FirestoreBridgeModule | null = null;
+let firestoreBridgePromise: Promise<FirestoreBridgeModule> | null = null;
+
+function loadFirestoreBridge(): Promise<FirestoreBridgeModule> {
+  if (firestoreBridgeCache) return Promise.resolve(firestoreBridgeCache);
+  if (!firestoreBridgePromise) {
+    firestoreBridgePromise = import('../lib/firestoreBridge').then((mod) => {
+      firestoreBridgeCache = mod;
+      return mod;
+    });
+  }
+  return firestoreBridgePromise;
+}
 
 export const AUTH_USER_KEY = 'gcap_active_session_v1';
 
@@ -176,10 +179,14 @@ export function unrecordDeletedUserId(id: string) {
     deletedUserIdsSet.delete(`+91${digits.slice(-10)}`.toLowerCase());
   }
   saveDeletedUserIdsToLocal();
-  removeDeletedUserIdFromFirestore(clean).catch(() => {});
-  if (digits.length >= 10) {
-    removeDeletedUserIdFromFirestore(digits.slice(-10)).catch(() => {});
-  }
+  loadFirestoreBridge()
+    .then((b) => {
+      b.removeDeletedUserIdFromFirestore(clean).catch(() => {});
+      if (digits.length >= 10) {
+        b.removeDeletedUserIdFromFirestore(digits.slice(-10)).catch(() => {});
+      }
+    })
+    .catch(() => {});
 }
 
 export function isUserDeleted(u: UserProfile | string): boolean {
@@ -311,10 +318,10 @@ export function recordLivePresence(
 
 export function enrichUsersWithPresence(users: UserProfile[]): UserProfile[] {
   if (!Array.isArray(users)) return [];
-  const presenceMap = getCachedFirestoreState()?.presence || {};
+  const presenceMap = firestoreBridgeCache?.getCachedFirestoreState()?.presence || {};
   const now = Date.now();
-  // Real-time live window: User must have sent an active ping within the last 25 seconds
-  const ONLINE_THRESHOLD_MS = 25 * 1000;
+  // Real-time live window: User must have sent an active ping within the last 35 seconds (WhatsApp style)
+  const ONLINE_THRESHOLD_MS = 35 * 1000;
 
   const currentUser = getCurrentUser();
 
@@ -412,20 +419,31 @@ export function enrichUsersWithPresence(users: UserProfile[]): UserProfile[] {
   });
 }
 
-// Connect authStorage directly to Firestore real-time updates
+// Connect authStorage to Firestore real-time updates only if a user session is active
 if (typeof window !== 'undefined') {
-  subscribeToFirestoreState((state) => {
-    if (state.users && Array.isArray(state.users)) {
-      const delSet = new Set((state.deletedUserIds || []).map(x => String(x).toLowerCase().trim()));
-      const raw = state.users.filter(u => {
-        if (!u || !u.id) return false;
-        if (delSet.has(String(u.id).toLowerCase())) return false;
-        return true;
-      });
-      cachedUsers = enrichUsersWithPresence(mergeUsers(cachedUsers, raw));
-      window.dispatchEvent(new CustomEvent('app_users_updated', { detail: cachedUsers }));
+  setTimeout(() => {
+    try {
+      if (!localStorage.getItem(AUTH_USER_KEY)) return;
+    } catch {
+      return;
     }
-  });
+    loadFirestoreBridge()
+      .then((b) => {
+        b.subscribeToFirestoreState((state) => {
+          if (state.users && Array.isArray(state.users)) {
+            const delSet = new Set((state.deletedUserIds || []).map(x => String(x).toLowerCase().trim()));
+            const raw = state.users.filter(u => {
+              if (!u || !u.id) return false;
+              if (delSet.has(String(u.id).toLowerCase())) return false;
+              return true;
+            });
+            cachedUsers = enrichUsersWithPresence(mergeUsers(cachedUsers, raw));
+            window.dispatchEvent(new CustomEvent('app_users_updated', { detail: cachedUsers }));
+          }
+        });
+      })
+      .catch(() => {});
+  }, 600);
 }
 
 export function subscribeToUsersUpdates(callback: (users: UserProfile[]) => void): () => void {
@@ -461,23 +479,31 @@ export function subscribeToUsersUpdates(callback: (users: UserProfile[]) => void
     }
   });
 
-  // Also subscribe to Firestore direct real-time updates
-  const unsubscribeFirestore = subscribeToFirestoreState((state) => {
-    if (state.users && Array.isArray(state.users)) {
-      const delSet = new Set((state.deletedUserIds || []).map(x => String(x).toLowerCase().trim()));
-      const raw = state.users.filter(u => {
-        if (!u || !u.id) return false;
-        if (delSet.has(String(u.id).toLowerCase())) return false;
-        return true;
+  // Also subscribe to Firestore direct real-time updates (lazy-loaded)
+  let unsubFirestore: (() => void) | null = null;
+  let unsubscribed = false;
+  loadFirestoreBridge()
+    .then((b) => {
+      if (unsubscribed) return;
+      unsubFirestore = b.subscribeToFirestoreState((state) => {
+        if (state.users && Array.isArray(state.users)) {
+          const delSet = new Set((state.deletedUserIds || []).map(x => String(x).toLowerCase().trim()));
+          const raw = state.users.filter(u => {
+            if (!u || !u.id) return false;
+            if (delSet.has(String(u.id).toLowerCase())) return false;
+            return true;
+          });
+          cachedUsers = enrichUsersWithPresence(mergeUsers(cachedUsers, raw));
+          callback(cachedUsers);
+        }
       });
-      cachedUsers = enrichUsersWithPresence(mergeUsers(cachedUsers, raw));
-      callback(cachedUsers);
-    }
-  });
+    })
+    .catch(() => {});
 
   return () => {
+    unsubscribed = true;
     unsubscribeRealtime();
-    unsubscribeFirestore();
+    if (unsubFirestore) unsubFirestore();
   };
 }
 
@@ -510,9 +536,7 @@ export async function loginUserAsync(
     };
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(adminUser));
     cachedUsers = mergeUsers(cachedUsers, [adminUser]);
-    try {
-      updatePresenceInFirestore(adminUser, true).catch(() => {});
-    } catch {}
+    loadFirestoreBridge().then(b => b.updatePresenceInFirestore(adminUser, true)).catch(() => {});
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('app_users_updated', { detail: cachedUsers }));
     }
@@ -543,9 +567,7 @@ export async function loginUserAsync(
       if (!user.passwordHash) user.passwordHash = trimmedPass;
       if (!user.password) user.password = trimmedPass;
       localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-      try {
-        updatePresenceInFirestore(user, true).catch(() => {});
-      } catch {}
+      loadFirestoreBridge().then(b => b.updatePresenceInFirestore(user, true)).catch(() => {});
       cachedUsers = mergeUsers(cachedUsers, [user]);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('app_users_updated', { detail: cachedUsers }));
@@ -563,7 +585,8 @@ export async function loginUserAsync(
 
   // 2. Direct Firestore fallback (for Vercel or when server is unavailable)
   try {
-    const firestoreState = await fetchFullFirestoreState();
+    const bridge = await loadFirestoreBridge();
+    const firestoreState = await bridge.fetchFullFirestoreState();
     const allUsers = (firestoreState && firestoreState.users && firestoreState.users.length > 0)
       ? mergeUsers(cachedUsers, firestoreState.users)
       : cachedUsers;
@@ -590,10 +613,8 @@ export async function loginUserAsync(
         matched.lastLoginAt = nowIso;
         matched.lastActiveAt = nowIso;
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(matched));
-        try {
-          updatePresenceInFirestore(matched, true).catch(() => {});
-        } catch {}
-        saveUsersToFirestore(cachedUsers).catch(() => {});
+        bridge.updatePresenceInFirestore(matched, true).catch(() => {});
+        bridge.saveUsersToFirestore(cachedUsers).catch(() => {});
         return { success: true, user: matched };
       } else {
         return { success: false, error: 'गलत पासवर्ड।' };
@@ -686,11 +707,12 @@ export async function registerUserAsync(data: {
       cachedUsers = mergeUsers(cachedUsers, [createdUser]);
 
       // Sync to Firestore for multi-device & offline consistency (merge with remote state)
-      fetchFullFirestoreState().then(fsState => {
+      loadFirestoreBridge().then(async (bridge) => {
+        const fsState = await bridge.fetchFullFirestoreState();
         const remoteUsers = (fsState && Array.isArray(fsState.users)) ? fsState.users : [];
         const fullMerged = mergeUsers(remoteUsers, cachedUsers);
         cachedUsers = fullMerged;
-        return saveUsersToFirestore(fullMerged);
+        return bridge.saveUsersToFirestore(fullMerged);
       }).catch(e => console.log('[registerUserAsync] Firestore save error:', e));
 
       if (typeof window !== 'undefined') {
@@ -707,7 +729,8 @@ export async function registerUserAsync(data: {
 
   // Direct Firestore fallback for Vercel / Offline
   try {
-    const firestoreState = await fetchFullFirestoreState();
+    const bridge = await loadFirestoreBridge();
+    const firestoreState = await bridge.fetchFullFirestoreState();
     const currentUsers = (firestoreState?.users && firestoreState.users.length > 0)
       ? firestoreState.users
       : cachedUsers;
@@ -739,7 +762,7 @@ export async function registerUserAsync(data: {
     cachedUsers = mergeUsers(cachedUsers, [newUser]);
 
     // Save directly to Firestore
-    await saveUsersToFirestore(cachedUsers);
+    await bridge.saveUsersToFirestore(cachedUsers);
 
     // Initialize wallet in Firestore
     const currentWallets = firestoreState?.wallets || {};
@@ -772,7 +795,7 @@ export async function registerUserAsync(data: {
         currentWallets[alias] = initialWallet;
       });
       
-      await saveWalletsToFirestore(currentWallets);
+      await bridge.saveWalletsToFirestore(currentWallets);
     }
 
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(newUser));
@@ -829,9 +852,6 @@ export function logoutUser(userId?: string): void {
   if (targetUser) {
     targetUser.isOnline = false;
     targetUser.lastLogoutAt = nowIso;
-    try {
-      updatePresenceInFirestore(targetUser, false).catch(() => {});
-    } catch {}
   }
 
   const targetId = userId || current?.id;
@@ -864,17 +884,17 @@ export function sendUserHeartbeat(userId?: string): void {
   const targetUser = current || (userId ? { id: userId } as UserProfile : null);
   if (!targetUser || !targetUser.id) return;
 
-  // 1. Direct real-time presence update in Firestore (works across all devices and domains worldwide)
-  try {
-    updatePresenceInFirestore(targetUser, true).catch(() => {});
-  } catch {}
-
-  // 2. Express server API heartbeat (for Central Server sync when available)
+  // Express server API heartbeat handles central online presence & SSE broadcast without burning Firestore quota
   try {
     apiFetch('/api/auth/heartbeat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: targetUser.id }),
+      body: JSON.stringify({
+        userId: targetUser.id,
+        loginId: targetUser.loginId,
+        phone: targetUser.phone,
+        name: targetUser.name,
+      }),
     }).catch(() => {});
   } catch {}
 }
@@ -893,7 +913,8 @@ function filterBlacklisted(users: UserProfile[]): UserProfile[] {
 export async function getAllUsersAsync(): Promise<UserProfile[]> {
   // 1. Prioritize Direct Firebase Firestore (Single Source of Truth across Vercel & AI Studio)
   try {
-    const firestoreState = await fetchFullFirestoreState();
+    const bridge = await loadFirestoreBridge();
+    const firestoreState = await bridge.fetchFullFirestoreState();
     if (firestoreState && Array.isArray(firestoreState.users)) {
       if (Array.isArray(firestoreState.deletedUserIds)) {
         firestoreState.deletedUserIds.forEach((id: string) => recordDeletedUserId(id));
@@ -990,11 +1011,12 @@ export async function adminAddUserAsync(data: any): Promise<{ success: boolean; 
       cachedUsers = mergeUsers(cachedUsers, [created]);
 
       // Sync user to Firestore merging with remote state
-      fetchFullFirestoreState().then(fsState => {
+      loadFirestoreBridge().then(async (bridge) => {
+        const fsState = await bridge.fetchFullFirestoreState();
         const remoteUsers = (fsState && Array.isArray(fsState.users)) ? fsState.users : [];
         const fullMerged = mergeUsers(remoteUsers, cachedUsers);
         cachedUsers = fullMerged;
-        return saveUsersToFirestore(fullMerged);
+        return bridge.saveUsersToFirestore(fullMerged);
       }).catch(e => console.log('[adminAddUserAsync] Firestore save error:', e));
 
       if (typeof window !== 'undefined') {
@@ -1011,7 +1033,8 @@ export async function adminAddUserAsync(data: any): Promise<{ success: boolean; 
 
   // Direct Firestore fallback for Vercel / offline mode
   try {
-    const firestoreState = await fetchFullFirestoreState();
+    const bridge = await loadFirestoreBridge();
+    const firestoreState = await bridge.fetchFullFirestoreState();
     const currentUsers = firestoreState?.users || cachedUsers;
 
     const tempId = `usr-${Date.now()}`;
@@ -1038,7 +1061,7 @@ export async function adminAddUserAsync(data: any): Promise<{ success: boolean; 
 
     cachedUsers = mergeUsers(cachedUsers, [newUser]);
 
-    saveUsersToFirestore(cachedUsers).catch(() => {});
+    bridge.saveUsersToFirestore(cachedUsers).catch(() => {});
 
     // Initialize wallet under all alias keys
     const currentWallets = firestoreState?.wallets || {};
@@ -1071,7 +1094,7 @@ export async function adminAddUserAsync(data: any): Promise<{ success: boolean; 
         currentWallets[alias] = initialWallet;
       });
       
-      saveWalletsToFirestore(currentWallets).catch(() => {});
+      bridge.saveWalletsToFirestore(currentWallets).catch(() => {});
     }
 
     if (typeof window !== 'undefined') {
@@ -1145,7 +1168,8 @@ export async function adminDeleteUserAsync(userId: string): Promise<{ success: b
 
   // Update Firestore directly
   try {
-    const firestoreState = await fetchFullFirestoreState();
+    const bridge = await loadFirestoreBridge();
+    const firestoreState = await bridge.fetchFullFirestoreState();
     const currentUsers = firestoreState?.users || cachedUsers;
     const cleanDigits = String(userId || '').replace(/[^0-9]/g, '');
     const cleanPhone10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : '';
@@ -1163,12 +1187,12 @@ export async function adminDeleteUserAsync(userId: string): Promise<{ success: b
     });
 
     cachedUsers = filterBlacklisted(updatedUsers);
-    await saveUsersToFirestore(cachedUsers);
+    await bridge.saveUsersToFirestore(cachedUsers);
 
     const deletedIds = Array.from(new Set([...(firestoreState?.deletedUserIds || []), userId]));
     if (targetUser?.phone) deletedIds.push(targetUser.phone);
     if (targetUser?.loginId) deletedIds.push(targetUser.loginId);
-    await saveDeletedUserIdsToFirestore(deletedIds);
+    await bridge.saveDeletedUserIdsToFirestore(deletedIds);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('app_users_updated', { detail: cachedUsers }));
@@ -1215,12 +1239,13 @@ export async function adminUpdateUserAsync(userId: string, updates: any): Promis
       setStoredBankDetails(aliasKey, cleanUpdates.bankDetails);
     });
 
-    fetchFullFirestoreState().then((fsState) => {
+    loadFirestoreBridge().then(async (bridge) => {
+      const fsState = await bridge.fetchFullFirestoreState();
       const currentBankMap = fsState?.bankDetails || {};
       aliases.forEach((aliasKey) => {
         currentBankMap[aliasKey] = cleanUpdates.bankDetails;
       });
-      saveBankDetailsToFirestore(currentBankMap).catch(() => {});
+      bridge.saveBankDetailsToFirestore(currentBankMap).catch(() => {});
     }).catch(() => {});
   }
 
@@ -1260,7 +1285,8 @@ export async function adminUpdateUserAsync(userId: string, updates: any): Promis
 
   // Direct Firestore fallback for Vercel
   try {
-    const firestoreState = await fetchFullFirestoreState();
+    const bridge = await loadFirestoreBridge();
+    const firestoreState = await bridge.fetchFullFirestoreState();
     const currentUsers = firestoreState?.users || cachedUsers;
 
     let targetUpdated: UserProfile | null = null;
@@ -1273,7 +1299,7 @@ export async function adminUpdateUserAsync(userId: string, updates: any): Promis
     });
 
     cachedUsers = filterBlacklisted(updatedUsers);
-    await saveUsersToFirestore(cachedUsers);
+    await bridge.saveUsersToFirestore(cachedUsers);
 
     const current = getCurrentUser();
     if (current && (current.id === userId || current.loginId === userId || current.phone === userId)) {
@@ -1413,9 +1439,6 @@ if (typeof window !== 'undefined') {
     if (user && user.id) {
       // Mark local cache as offline first
       user.isOnline = false;
-      try {
-        updatePresenceInFirestore(user, false).catch(() => {});
-      } catch {}
       
       // Use sendBeacon for reliable delivery on page close
       if (typeof navigator !== 'undefined' && navigator.sendBeacon) {

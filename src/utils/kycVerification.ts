@@ -1,6 +1,4 @@
-import { RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult } from 'firebase/auth';
-import { getFirebaseAuth } from '../lib/firebase';
-import { getCachedFirestoreState } from '../lib/firestoreBridge';
+import type { RecaptchaVerifier, ConfirmationResult } from 'firebase/auth';
 
 // Memory cache for active Firebase Phone Auth ConfirmationResult
 let activePhoneConfirmationResult: ConfirmationResult | null = null;
@@ -58,8 +56,12 @@ export function validatePanStructure(pan: string): boolean {
 /**
  * Initializes or retrieves an active RecaptchaVerifier for Firebase Phone Auth
  */
-export function initPhoneRecaptcha(containerId: string = 'recaptcha-phone-container'): RecaptchaVerifier | null {
+export async function initPhoneRecaptcha(containerId: string = 'recaptcha-phone-container'): Promise<RecaptchaVerifier | null> {
   if (typeof window === 'undefined') return null;
+  const [{ RecaptchaVerifier }, { getFirebaseAuth }] = await Promise.all([
+    import('firebase/auth'),
+    import('../lib/firebase'),
+  ]);
   const auth = getFirebaseAuth();
   if (!auth) return null;
 
@@ -124,6 +126,11 @@ export async function sendFirebasePhoneOtp(
   phone10Digits: string,
   containerId: string = 'recaptcha-phone-container'
 ): Promise<{ success: boolean; testOtp?: string; isRealFirebase?: boolean; error?: string }> {
+  const [{ signInWithPhoneNumber }, { getFirebaseAuth }, { getCachedFirestoreState }] = await Promise.all([
+    import('firebase/auth'),
+    import('../lib/firebase'),
+    import('../lib/firestoreBridge'),
+  ]);
   const state = getCachedFirestoreState();
   if (state?.smsSettings && !state.smsSettings.isSmsEnabled) {
     return { success: false, error: 'SMS service is currently disabled by Admin.' };
@@ -147,7 +154,7 @@ export async function sendFirebasePhoneOtp(
   try {
     let verifier = activeRecaptchaVerifier;
     if (!verifier) {
-      verifier = initPhoneRecaptcha(containerId);
+      verifier = await initPhoneRecaptcha(containerId);
     }
 
     if (!verifier) {

@@ -437,8 +437,8 @@ export const SocialMediaHubModal: React.FC<SocialMediaHubModalProps> = ({
           {/* Featured YouTube Channel Hero Section with Pixel-Accurate Action Bar */}
           <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-red-950 via-slate-950 to-amber-950 border border-red-500/40 p-3 sm:p-5 shadow-2xl space-y-3">
             
-            {/* Embedded YouTube Video Player */}
-            {prof.featuredVideoUrl && (
+            {/* Embedded Video Player (Official Full HD Company Film or Custom YouTube Embed) */}
+            {prof.featuredVideoUrl ? (
               <div className="w-full aspect-video rounded-xl overflow-hidden border border-red-500/40 shadow-2xl relative bg-slate-950">
                 <iframe
                   className="w-full h-full"
@@ -448,6 +448,17 @@ export const SocialMediaHubModal: React.FC<SocialMediaHubModalProps> = ({
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                 ></iframe>
+              </div>
+            ) : (
+              <div className="w-full aspect-video rounded-xl overflow-hidden border border-amber-500/40 shadow-2xl relative bg-black">
+                <video
+                  src="/assets/video/GCap_Official_Promo_HD.mp4"
+                  poster="/assets/commercial/scene1_director.jpg"
+                  controls
+                  playsInline
+                  preload="auto"
+                  className="w-full h-full object-contain bg-black"
+                />
               </div>
             )}
 

@@ -84,7 +84,7 @@ export interface ActiveInvestment {
   royaltyStage?: '365D_INITIAL' | '1461D_LOCK' | '1825D_ROYALTY' | 'COMPLETED';
   royaltyDaysCompleted?: number;
   principalWithdrawnAt1461D?: boolean;
-  certificateType?: 'STP_641D' | 'LTP_365D' | 'LTP_ROYALTY_MASTER';
+  certificateType?: 'STP_641D' | 'LTP_365D' | 'LTP_ROYALTY_MASTER' | 'DDP_180D' | 'FD_730D';
 }
 
 export type TransactionType =

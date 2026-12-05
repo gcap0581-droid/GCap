@@ -13,6 +13,7 @@
   "dependencies": {
     "@google/genai": "^2.31.0",
     "@tailwindcss/vite": "^4.0.0",
+    "@types/ws": "^8.18.2",
     "canvas-confetti": "^1.9.4",
     "compression": "^1.8.2",
     "cors": "^2.8.5",
@@ -29,9 +30,11 @@
     "react-dom": "^19.0.0",
     "recharts": "^3.10.1",
     "tailwindcss": "^4.0.0",
+    "three": "^0.170.0",
     "tsx": "^4.19.3",
     "vite": "^6.1.0",
     "vite-plugin-pwa": "^0.21.1",
+    "ws": "^8.23.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -42,6 +45,7 @@
     "@types/node": "^22.13.4",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
+    "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "~5.7.2"
   }

@@ -58,7 +58,6 @@ class RealtimeSyncManager {
   private constructor() {
     if (typeof window !== 'undefined') {
       this.initBroadcastChannel();
-      this.connectSSE();
 
       // Ensure AudioContext is primed on first interaction
       const primeAudio = () => {
@@ -204,6 +203,13 @@ class RealtimeSyncManager {
 
   public subscribe(listener: RealtimeListener): () => void {
     this.listeners.add(listener);
+    if (!this.eventSource && !this.reconnectTimer) {
+      setTimeout(() => {
+        if (!this.eventSource && this.listeners.size > 0) {
+          this.connectSSE();
+        }
+      }, 250);
+    }
     return () => {
       this.listeners.delete(listener);
     };
