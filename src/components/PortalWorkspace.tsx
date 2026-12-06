@@ -44,6 +44,7 @@ import {
   countElapsedFixedSlots,
   reconcileAllInvestmentsWithTime,
   computeDailyDepositStatus,
+  clampPostResetInvestment,
   EARNING_RESET_CUTOFF_MS,
 } from '../utils/cycleTiming';
 import { getStoredRules, saveStoredRules, resetRulesToDefault } from '../utils/rulesStorage';
@@ -362,21 +363,24 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         if (inv && inv.id) prevMap.set(inv.id, inv);
       });
 
-      const merged = incoming.map((item) => {
-        if (!item || !item.id) return item;
-        const existing = prevMap.get(item.id);
-        if (!existing) return item;
+      const activeRules = getStoredRules();
+      const merged = incoming.map((rawItem) => {
+        if (!rawItem || !rawItem.id) return rawItem;
+        const item = clampPostResetInvestment(rawItem, activeRules);
+        const rawExisting = prevMap.get(item.id);
+        if (!rawExisting) return item;
+        const existing = clampPostResetInvestment(rawExisting, activeRules);
 
         const prevReset = Number(existing.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
         const incReset = Number(item.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
         if (incReset && !prevReset) {
-          return { ...existing, ...item };
+          return clampPostResetInvestment({ ...existing, ...item }, activeRules);
         }
         if (prevReset && !incReset) {
-          return { ...item, ...existing };
+          return clampPostResetInvestment({ ...item, ...existing }, activeRules);
         }
 
-        // Monotonic guarantee: never roll back cycles completed or earned return to an older server snapshot
+        // Monotonic guarantee: never roll back post-reset cycles completed or earned return
         const completedCyclesCount = Math.max(
           existing.completedCyclesCount || existing.cyclesCompleted || 0,
           item.completedCyclesCount || item.cyclesCompleted || 0
@@ -385,15 +389,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           existing.earnedSoFar || existing.totalEarnedSoFar || 0,
           item.earnedSoFar || item.totalEarnedSoFar || 0
         );
-        return {
-          ...item,
-          ...existing,
-          completedCyclesCount,
-          cyclesCompleted: completedCyclesCount,
-          earnedSoFar,
-          totalEarnedSoFar: earnedSoFar,
-          unclaimedEarnings: Math.max(existing.unclaimedEarnings || 0, item.unclaimedEarnings || 0),
-        };
+        return clampPostResetInvestment(
+          {
+            ...item,
+            ...existing,
+            completedCyclesCount,
+            cyclesCompleted: completedCyclesCount,
+            earnedSoFar,
+            totalEarnedSoFar: earnedSoFar,
+            unclaimedEarnings: Math.max(existing.unclaimedEarnings || 0, item.unclaimedEarnings || 0),
+          },
+          activeRules
+        );
       });
 
       return normalizeInvestmentsList(merged);
@@ -755,17 +762,20 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           });
         }
         if (fs.investments && Array.isArray(fs.investments)) {
+          const activeRules = fs.rules || getStoredRules();
           setInvestments((prev) => {
             if (!Array.isArray(prev) || prev.length === 0) {
-              setStoredInvestments(fs.investments);
-              return fs.investments;
+              const clamped = fs.investments.map((x: ActiveInvestment) => clampPostResetInvestment(x, activeRules));
+              setStoredInvestments(clamped);
+              return clamped;
             }
             const map = new Map<string, ActiveInvestment>();
             (prev || []).forEach((i) => {
-              if (i?.id) map.set(i.id, i);
+              if (i?.id) map.set(i.id, clampPostResetInvestment(i, activeRules));
             });
-            fs.investments.forEach((i: ActiveInvestment) => {
-              if (i?.id) {
+            fs.investments.forEach((rawInc: ActiveInvestment) => {
+              if (rawInc?.id) {
+                const i = clampPostResetInvestment(rawInc, activeRules);
                 if (!map.has(i.id)) {
                   map.set(i.id, i);
                 } else {
@@ -773,13 +783,19 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   const prevReset = Number(existing.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
                   const incReset = Number(i.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
                   if (incReset && !prevReset) {
-                    map.set(i.id, { ...existing, ...i });
+                    map.set(i.id, clampPostResetInvestment({ ...existing, ...i }, activeRules));
                   } else if (prevReset && !incReset) {
-                    map.set(i.id, { ...i, ...existing });
+                    map.set(i.id, clampPostResetInvestment({ ...i, ...existing }, activeRules));
                   } else {
                     const higherEarned = Math.max(existing.earnedSoFar || 0, i.earnedSoFar || 0);
                     const higherWithdrawn = Math.max(existing.totalWithdrawn || 0, i.totalWithdrawn || 0);
-                    map.set(i.id, { ...existing, ...i, earnedSoFar: higherEarned, totalWithdrawn: higherWithdrawn });
+                    map.set(
+                      i.id,
+                      clampPostResetInvestment(
+                        { ...existing, ...i, earnedSoFar: higherEarned, totalEarnedSoFar: higherEarned, totalWithdrawn: higherWithdrawn },
+                        activeRules
+                      )
+                    );
                   }
                 }
               }

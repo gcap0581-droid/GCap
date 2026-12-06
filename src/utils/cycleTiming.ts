@@ -254,6 +254,68 @@ export function computeDailyDepositStatus(inv: any, now: number = Date.now()): D
 }
 
 /**
+ * Clamps any active short-term or long-term investment whose initial 24h lock ended before
+ * the 6 Dec 2026 earning reset so stale pre-reset totals (e.g. 271 cycles / ₹11,111) can never
+ * survive or win a merge even if earningResetAt was previously stamped.
+ */
+export function clampPostResetInvestment<T extends Record<string, any>>(
+  inv: T,
+  rules?: any | null,
+  now: number = Date.now()
+): T {
+  if (!inv || inv.status !== 'ACTIVE') return inv;
+  if (inv.planId === 'daily-deposit' || inv.planId === 'fixed-deposit') return inv;
+
+  const lockEnd =
+    inv.lockedUntilTimestamp ||
+    ((inv.activationTimestamp || new Date(inv.startDate || 0).getTime()) + 24 * 3600 * 1000);
+  if (!lockEnd || lockEnd >= EARNING_RESET_CUTOFF_MS) return inv;
+
+  const rate =
+    inv.planId === 'long-term'
+      ? (rules?.longTerm6hRate !== undefined ? Number(rules.longTerm6hRate) : 0.033)
+      : (rules?.shortTerm6hRate !== undefined ? Number(rules.shortTerm6hRate) : 0.041);
+  const invAmt = Number(inv.investedAmount || 0);
+  const cyclePayout = Math.round(((invAmt * rate) / 100) * 100) / 100;
+
+  const firstSlabStart = getNextFixedCycleTimestamp(CYCLE_EPOCH_BASE_AFTER_RESET_MS);
+  const maxPlanCycles = inv.planId === 'short-term' ? 2564 : 1460;
+  const postResetCycles = Math.min(maxPlanCycles, countElapsedFixedSlots(firstSlabStart, now));
+  const maxPostResetEarned = Math.round(postResetCycles * cyclePayout * 100) / 100;
+
+  const currentCycles = Math.max(Number(inv.completedCyclesCount || 0), Number(inv.cyclesCompleted || 0));
+  const currentEarned = Math.max(Number(inv.earnedSoFar || 0), Number(inv.totalEarnedSoFar || 0));
+  const isPreResetFlag = !inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS;
+  const exceedsCap = currentCycles > postResetCycles || currentEarned > maxPostResetEarned + 0.01;
+
+  if (!isPreResetFlag && !exceedsCap) {
+    return inv;
+  }
+
+  const nextEnd = getNextFixedCycleTimestamp(Math.max(now, firstSlabStart));
+  const nextStart = nextEnd - 6 * 3600 * 1000;
+
+  return {
+    ...inv,
+    earningResetAt: Math.max(Number(inv.earningResetAt || 0), EARNING_RESET_CUTOFF_MS),
+    isInitialLockCompleted: true,
+    lockCongratulationsShown: true,
+    completedCyclesCount: postResetCycles,
+    cyclesCompleted: postResetCycles,
+    cycleReturnAmount: cyclePayout,
+    dailyRoiPercent: Math.round(rate * 4 * 1000) / 1000,
+    dailyReturnAmount: Math.round(cyclePayout * 4 * 100) / 100,
+    earnedSoFar: maxPostResetEarned,
+    totalEarnedSoFar: maxPostResetEarned,
+    unclaimedEarnings: maxPostResetEarned,
+    claimedSoFar: 0,
+    totalWithdrawn: 0,
+    currentCycleStartTimestamp: nextStart,
+    currentCycleEndTimestamp: nextEnd,
+  };
+}
+
+/**
  * Universal mathematical self-healing cycle reconciler.
  * Guarantees that whether an app is offline, installed as PWA on mobile, closed for days,
  * or running on Vercel without a backend proxy, the exact number of 6-hour cycle returns
@@ -362,10 +424,10 @@ export function reconcileAllInvestmentsWithTime(
     const isRoyaltyPlan = inv.royaltyStage === '1825D_ROYALTY';
 
     const lockEnd = inv.lockedUntilTimestamp || ((inv.activationTimestamp || new Date(inv.startDate).getTime()) + 24 * 3600 * 1000);
-    const needsResetBaseline = (!inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS) && lockEnd < EARNING_RESET_CUTOFF_MS;
+    const isPreResetInv = lockEnd < EARNING_RESET_CUTOFF_MS;
 
     if (now >= lockEnd) {
-      const effectiveStart = lockEnd < EARNING_RESET_CUTOFF_MS
+      const effectiveStart = isPreResetInv
         ? Math.max(lockEnd, CYCLE_EPOCH_BASE_AFTER_RESET_MS)
         : lockEnd;
       const firstSlabStart = getNextFixedCycleTimestamp(effectiveStart);
@@ -373,11 +435,23 @@ export function reconcileAllInvestmentsWithTime(
       // Max cycles cap for safety (365 days = 1460 cycles, 641 days = 2564 cycles)
       const maxPlanCycles = inv.planId === 'short-term' ? 2564 : 1460;
       const rawEligibleCycles = Math.min(maxPlanCycles, countElapsedFixedSlots(firstSlabStart, now));
+      const maxPostResetEarned = Math.round(rawEligibleCycles * cyclePayout * 100) / 100;
+
+      const exceedsPostResetCap =
+        isPreResetInv &&
+        (Math.max(inv.completedCyclesCount || 0, inv.cyclesCompleted || 0) > rawEligibleCycles ||
+          Number(inv.earnedSoFar || inv.totalEarnedSoFar || 0) > maxPostResetEarned + 0.01);
+
+      const needsResetBaseline =
+        isPreResetInv &&
+        (!inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS || exceedsPostResetCap);
 
       const currentCompleted = needsResetBaseline
         ? 0
         : Math.min(maxPlanCycles, inv.completedCyclesCount || inv.cyclesCompleted || 0);
-      const totalEligibleCycles = Math.min(maxPlanCycles, Math.max(currentCompleted, rawEligibleCycles));
+      const totalEligibleCycles = isPreResetInv
+        ? rawEligibleCycles
+        : Math.min(maxPlanCycles, Math.max(currentCompleted, rawEligibleCycles));
       const expectedEarned = Math.round(totalEligibleCycles * cyclePayout * 100) / 100;
 
       const rawEarned = needsResetBaseline ? 0 : (inv.earnedSoFar || inv.totalEarnedSoFar || 0);

@@ -22,7 +22,7 @@ import {
   reconcileUserWallet,
 } from './storage';
 import { apiFetch, isDirectServerHost } from './apiConfig';
-import { EARNING_RESET_CUTOFF_MS } from './cycleTiming';
+import { EARNING_RESET_CUTOFF_MS, clampPostResetInvestment } from './cycleTiming';
 import { recordDeletedUserId, isUserDeleted } from './authStorage';
 import {
   fetchFullFirestoreState,
@@ -219,12 +219,16 @@ export function formatDatabaseToCentralResponse(
 ): CentralStateResponse | null {
   if (!fs) return null;
 
+  const clampedInvestments = (fs.investments || []).map((i: any) =>
+    clampPostResetInvestment(i, fs.rules || null)
+  );
+
   if (role === 'ADMIN') {
     return {
       success: true,
       users: (fs.users || []).filter((u: any) => u && u.id),
       transactions: fs.transactions || [],
-      investments: fs.investments || [],
+      investments: clampedInvestments,
       wallets: fs.wallets || {},
       plans: fs.plans || [],
       rules: fs.rules || undefined,
@@ -248,10 +252,10 @@ export function formatDatabaseToCentralResponse(
       return doesRecordBelongToUser(targetIdentity, t);
     });
     const userInvestments = normalizeInvestmentsList(
-      (fs.investments || []).filter((i: any) => i && targetIdentity && doesRecordBelongToUser(targetIdentity, i))
+      clampedInvestments.filter((i: any) => i && targetIdentity && doesRecordBelongToUser(targetIdentity, i))
     );
     const userWallet = userId
-      ? getWalletForUser(userId, fs.wallets || {}, fs.users || [], fs.investments || [], fs.transactions || [])
+      ? getWalletForUser(userId, fs.wallets || {}, fs.users || [], clampedInvestments, fs.transactions || [])
       : {
           cashBalance: 0,
           gpBalance: 0,
@@ -387,10 +391,12 @@ export async function fetchCentralState(
       (a, b) => (b.timestamp || new Date(b.date || 0).getTime()) - (a.timestamp || new Date(a.date || 0).getTime())
     );
 
-    // Union investments by id, respecting 6 Dec 2026 earning reset epoch
+    // Union investments by id, clamping any stale pre-reset inflation (e.g. 271 cycles / ₹11,111)
+    const activeRulesForClamp = (preferFs && fsFormatted.rules) ? fsFormatted.rules : (data.rules || fsFormatted.rules || null);
     const invMap = new Map<string, ActiveInvestment>();
-    const addInv = (inv: ActiveInvestment) => {
-      if (!inv?.id) return;
+    const addInv = (rawInv: ActiveInvestment) => {
+      if (!rawInv?.id) return;
+      const inv = clampPostResetInvestment(rawInv, activeRulesForClamp);
       const prev = invMap.get(inv.id);
       if (!prev) {
         invMap.set(inv.id, inv);
@@ -398,25 +404,31 @@ export async function fetchCentralState(
         const prevReset = Number(prev.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
         const incReset = Number(inv.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
         if (incReset && !prevReset) {
-          invMap.set(inv.id, { ...prev, ...inv });
+          invMap.set(inv.id, clampPostResetInvestment({ ...prev, ...inv }, activeRulesForClamp));
           return;
         }
         if (prevReset && !incReset) {
-          invMap.set(inv.id, { ...inv, ...prev });
+          invMap.set(inv.id, clampPostResetInvestment({ ...inv, ...prev }, activeRulesForClamp));
           return;
         }
         const maxCycles = Math.max(prev.completedCyclesCount || 0, inv.completedCyclesCount || 0);
         const maxEarned = Math.max(prev.earnedSoFar || 0, inv.earnedSoFar || 0);
         const maxWithdrawn = Math.max(prev.totalWithdrawn || 0, inv.totalWithdrawn || 0);
-        invMap.set(inv.id, {
-          ...prev,
-          ...inv,
-          completedCyclesCount: maxCycles,
-          cyclesCompleted: maxCycles,
-          earnedSoFar: maxEarned,
-          totalEarnedSoFar: maxEarned,
-          totalWithdrawn: maxWithdrawn,
-        });
+        invMap.set(
+          inv.id,
+          clampPostResetInvestment(
+            {
+              ...prev,
+              ...inv,
+              completedCyclesCount: maxCycles,
+              cyclesCompleted: maxCycles,
+              earnedSoFar: maxEarned,
+              totalEarnedSoFar: maxEarned,
+              totalWithdrawn: maxWithdrawn,
+            },
+            activeRulesForClamp
+          )
+        );
       }
     };
     (preferFs ? (data.investments || []) : (fsFormatted.investments || [])).forEach(addInv);

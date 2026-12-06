@@ -475,25 +475,33 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
 
     const activeDailyRoi = Math.round((isShortTerm ? shortRate * 4 : longRate * 4) * 1000) / 1000;
 
-    const needsResetBaseline =
-      (!item.earningResetAt || Number(item.earningResetAt) < EARNING_RESET_CUTOFF_MS) &&
+    const isPreResetInv =
       lockedUntil < EARNING_RESET_CUTOFF_MS &&
       item.status === 'ACTIVE' &&
       item.planId !== 'daily-deposit' &&
       item.planId !== 'fixed-deposit';
 
-    let completedCycles = needsResetBaseline
-      ? 0
-      : Math.max(item.completedCyclesCount || 0, item.cyclesCompleted || 0);
+    const postResetCycles = isPreResetInv && Date.now() >= lockedUntil
+      ? countElapsedFixedSlots(getNextFixedCycleTimestamp(CYCLE_EPOCH_BASE_AFTER_RESET_MS), Date.now())
+      : 0;
+    const maxPostResetEarned = Math.round(postResetCycles * cycleReturn * 100) / 100;
+    const rawCompletedBeforeCheck = Math.max(item.completedCyclesCount || 0, item.cyclesCompleted || 0);
+    const rawEarnedBeforeCheck = Number(item.earnedSoFar ?? item.totalEarnedSoFar ?? 0);
+    const exceedsPostResetCap =
+      isPreResetInv &&
+      (rawCompletedBeforeCheck > postResetCycles || rawEarnedBeforeCheck > maxPostResetEarned + 0.01);
 
-    if (needsResetBaseline && Date.now() >= lockedUntil) {
-      const firstSlab = getNextFixedCycleTimestamp(CYCLE_EPOCH_BASE_AFTER_RESET_MS);
-      completedCycles = countElapsedFixedSlots(firstSlab, Date.now());
-    }
+    const needsResetBaseline =
+      isPreResetInv &&
+      (!item.earningResetAt || Number(item.earningResetAt) < EARNING_RESET_CUTOFF_MS || exceedsPostResetCap);
+
+    let completedCycles = needsResetBaseline
+      ? postResetCycles
+      : rawCompletedBeforeCheck;
 
     const maxAllowedReturn = cycleReturn * 4 * (duration || 365);
     let dbEarned = needsResetBaseline
-      ? Math.round(completedCycles * cycleReturn * 100) / 100
+      ? maxPostResetEarned
       : (typeof item.earnedSoFar === 'number' && item.earnedSoFar >= 0 && item.earningResetAt && Number(item.earningResetAt) >= EARNING_RESET_CUTOFF_MS)
       ? item.earnedSoFar
       : (typeof item.earnedSoFar === 'number' && item.earnedSoFar > 0)

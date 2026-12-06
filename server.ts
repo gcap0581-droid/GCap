@@ -723,7 +723,11 @@ let lastSyncedTimestamp: string = "";
 let writeDebounceTimer: NodeJS.Timeout | null = null;
 
 try {
-  const configPath = path.join(process.cwd(), "firebase-applet-config.json");
+  const candidateConfigPaths = [
+    path.join(process.cwd(), "firebase-applet-config.json"),
+    path.resolve(path.dirname(new URL(import.meta.url).pathname), "firebase-applet-config.json"),
+  ];
+  const configPath = candidateConfigPaths.find((p) => fs.existsSync(p)) || candidateConfigPaths[0];
   if (fs.existsSync(configPath)) {
     const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
     if (config.projectId) {
@@ -940,6 +944,7 @@ try {
                     let fixedInv = (incInv.id === "inv-amit-7564841400-641" || incInv.userId === "usr-1790000000555")
                       ? { ...incInv, userId: "usr-1790000000555", userLoginId: "7564841400", userPhone: "+91 7564841400", userName: incInv.userName || "Amit Kumar" }
                       : incInv;
+                    fixedInv = clampPostResetInvestmentServer(fixedInv, db.rules);
                     if (fixedInv.planId === "short-term" && (fixedInv.dailyRoiPercent === 0.16 || fixedInv.dailyRoiPercent === 0.1644 || !fixedInv.cycleReturnAmount || fixedInv.cycleReturnAmount === 40)) {
                       const invAmt = Number(fixedInv.investedAmount || 0);
                       fixedInv = {
@@ -949,19 +954,20 @@ try {
                         cycleReturnAmount: Math.round(((invAmt * 0.041) / 100) * 100) / 100,
                       };
                     }
-                    const prevInv = invMap.get(fixedInv.id);
-                    if (!prevInv) {
+                    const prevInvRaw = invMap.get(fixedInv.id);
+                    if (!prevInvRaw) {
                       invMap.set(fixedInv.id, fixedInv);
                       financialChanged = true;
                       changed = true;
                     } else {
+                      const prevInv = clampPostResetInvestmentServer(prevInvRaw, db.rules);
                       const prevReset = Number(prevInv.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
                       const incReset = Number(fixedInv.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
                       if (prevReset && !incReset) {
                         return; // Never let stale pre-reset Firestore snapshot overwrite post-reset cycles/earnings
                       }
                       if (incReset && !prevReset) {
-                        invMap.set(fixedInv.id, { ...prevInv, ...fixedInv });
+                        invMap.set(fixedInv.id, clampPostResetInvestmentServer({ ...prevInv, ...fixedInv }, db.rules));
                         financialChanged = true;
                         changed = true;
                         return;
@@ -969,7 +975,7 @@ try {
                       const maxCycles = Math.max(prevInv.completedCyclesCount || 0, fixedInv.completedCyclesCount || 0);
                       const maxEarned = Math.max(prevInv.earnedSoFar || 0, fixedInv.earnedSoFar || 0);
                       const maxWithdrawn = Math.max(prevInv.totalWithdrawn || 0, fixedInv.totalWithdrawn || 0);
-                      const nextInv = {
+                      const nextInv = clampPostResetInvestmentServer({
                         ...prevInv,
                         ...fixedInv,
                         completedCyclesCount: maxCycles,
@@ -977,8 +983,8 @@ try {
                         earnedSoFar: maxEarned,
                         totalEarnedSoFar: maxEarned,
                         totalWithdrawn: maxWithdrawn,
-                      };
-                      if (JSON.stringify(prevInv) !== JSON.stringify(nextInv)) {
+                      }, db.rules);
+                      if (JSON.stringify(prevInvRaw) !== JSON.stringify(nextInv)) {
                         invMap.set(fixedInv.id, nextInv);
                         financialChanged = true;
                         changed = true;
@@ -1914,6 +1920,57 @@ function countElapsedFixedSlots(fromTimestamp: number, toTimestamp: number): num
   return count;
 }
 
+function clampPostResetInvestmentServer(inv: any, rules?: any, now: number = Date.now()): any {
+  if (!inv || inv.status !== "ACTIVE") return inv;
+  if (inv.planId === "daily-deposit" || inv.planId === "fixed-deposit") return inv;
+
+  const lockEnd =
+    inv.lockedUntilTimestamp ||
+    ((inv.activationTimestamp || new Date(inv.startDate || 0).getTime()) + 24 * 3600 * 1000);
+  if (!lockEnd || lockEnd >= EARNING_RESET_CUTOFF_MS) return inv;
+
+  const rate =
+    inv.planId === "long-term"
+      ? (rules?.longTerm6hRate !== undefined ? Number(rules.longTerm6hRate) : 0.033)
+      : (rules?.shortTerm6hRate !== undefined ? Number(rules.shortTerm6hRate) : 0.041);
+  const invAmt = Number(inv.investedAmount || 0);
+  const cyclePayout = Math.round(((invAmt * rate) / 100) * 100) / 100;
+
+  const firstSlabStart = getNextFixedCycleTimestamp(CYCLE_EPOCH_BASE_AFTER_RESET_MS);
+  const maxPlanCycles = inv.planId === "short-term" ? 2564 : 1460;
+  const postResetCycles = Math.min(maxPlanCycles, countElapsedFixedSlots(firstSlabStart, now));
+  const maxPostResetEarned = Math.round(postResetCycles * cyclePayout * 100) / 100;
+
+  const currentCycles = Math.max(Number(inv.completedCyclesCount || 0), Number(inv.cyclesCompleted || 0));
+  const currentEarned = Math.max(Number(inv.earnedSoFar || 0), Number(inv.totalEarnedSoFar || 0));
+  const isPreResetFlag = !inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS;
+  const exceedsCap = currentCycles > postResetCycles || currentEarned > maxPostResetEarned + 0.01;
+
+  if (!isPreResetFlag && !exceedsCap) return inv;
+
+  const nextEnd = getNextFixedCycleTimestamp(Math.max(now, firstSlabStart));
+  const nextStart = nextEnd - 6 * 3600 * 1000;
+
+  return {
+    ...inv,
+    earningResetAt: Math.max(Number(inv.earningResetAt || 0), EARNING_RESET_CUTOFF_MS),
+    isInitialLockCompleted: true,
+    lockCongratulationsShown: true,
+    completedCyclesCount: postResetCycles,
+    cyclesCompleted: postResetCycles,
+    cycleReturnAmount: cyclePayout,
+    dailyRoiPercent: Math.round(rate * 4 * 1000) / 1000,
+    dailyReturnAmount: Math.round(cyclePayout * 4 * 100) / 100,
+    earnedSoFar: maxPostResetEarned,
+    totalEarnedSoFar: maxPostResetEarned,
+    unclaimedEarnings: maxPostResetEarned,
+    claimedSoFar: 0,
+    totalWithdrawn: 0,
+    currentCycleStartTimestamp: nextStart,
+    currentCycleEndTimestamp: nextEnd,
+  };
+}
+
 function processServerSideCycles(db: ServerDB): boolean {
   if (!db || !Array.isArray(db.investments) || db.investments.length === 0) return false;
 
@@ -2052,7 +2109,7 @@ function processServerSideCycles(db: ServerDB): boolean {
     const isRoyaltyPlan = inv.royaltyStage === "1825D_ROYALTY";
 
     const lockEnd = inv.lockedUntilTimestamp || ((inv.activationTimestamp || new Date(inv.startDate).getTime()) + 24 * 3600 * 1000);
-    const needsResetBaseline = (!inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS) && lockEnd < EARNING_RESET_CUTOFF_MS;
+    const isPreResetInv = lockEnd < EARNING_RESET_CUTOFF_MS;
 
     if (now >= lockEnd) {
       if (!inv.isInitialLockCompleted) {
@@ -2061,15 +2118,26 @@ function processServerSideCycles(db: ServerDB): boolean {
         hasChanges = true;
       }
 
-      const effectiveStart = lockEnd < EARNING_RESET_CUTOFF_MS
+      const effectiveStart = isPreResetInv
         ? Math.max(lockEnd, CYCLE_EPOCH_BASE_AFTER_RESET_MS)
         : lockEnd;
       const firstSlabStart = getNextFixedCycleTimestamp(effectiveStart);
       const rawEligibleCycles = countElapsedFixedSlots(firstSlabStart, now);
+      const maxPostResetEarned = Math.round(rawEligibleCycles * cyclePayout * 100) / 100;
+      const exceedsPostResetCap =
+        isPreResetInv &&
+        (Math.max(inv.completedCyclesCount || 0, inv.cyclesCompleted || 0) > rawEligibleCycles ||
+          Number(inv.earnedSoFar || inv.totalEarnedSoFar || 0) > maxPostResetEarned + 0.01);
+      const needsResetBaseline =
+        isPreResetInv &&
+        (!inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS || exceedsPostResetCap);
+
       const currentCompleted = needsResetBaseline ? 0 : (inv.completedCyclesCount || inv.cyclesCompleted || 0);
       const currentEarned = needsResetBaseline ? 0 : (inv.earnedSoFar || inv.totalEarnedSoFar || 0);
       const cyclesFromEarned = cyclePayout > 0 ? Math.floor(currentEarned / cyclePayout) : 0;
-      const totalEligibleCycles = Math.max(currentCompleted, rawEligibleCycles, cyclesFromEarned);
+      const totalEligibleCycles = isPreResetInv
+        ? rawEligibleCycles
+        : Math.max(currentCompleted, rawEligibleCycles, cyclesFromEarned);
       const targetEarned = Math.round(totalEligibleCycles * cyclePayout * 100) / 100;
 
       if (needsResetBaseline || totalEligibleCycles > currentCompleted || currentEarned < targetEarned || inv.cycleReturnAmount !== cyclePayout) {
@@ -2821,11 +2889,19 @@ function ensureDb(): ServerDB {
     }
 
     // 6 Dec 2026 global earning reset migration: zero pre-reset earning balances & purge pre-reset cycle payouts
+    const postResetMaxSlotsNow = countElapsedFixedSlots(getNextFixedCycleTimestamp(CYCLE_EPOCH_BASE_AFTER_RESET_MS), Date.now());
     const hasPendingResetInv = (parsed.investments || []).some((i: any) => {
       if (!i || i.status !== "ACTIVE") return false;
       if (i.planId === "daily-deposit" || i.planId === "fixed-deposit") return false;
       const lockEnd = i.lockedUntilTimestamp || ((i.activationTimestamp || new Date(i.startDate || 0).getTime()) + 24 * 3600 * 1000);
-      return lockEnd < EARNING_RESET_CUTOFF_MS && (!i.earningResetAt || Number(i.earningResetAt) < EARNING_RESET_CUTOFF_MS);
+      if (lockEnd >= EARNING_RESET_CUTOFF_MS) return false;
+      const rate = i.planId === "long-term" ? (parsed.rules?.longTerm6hRate ?? 0.033) : (parsed.rules?.shortTerm6hRate ?? 0.041);
+      const cycPay = Math.round(((Number(i.investedAmount || 0) * rate) / 100) * 100) / 100;
+      const maxPostEarned = Math.round(postResetMaxSlotsNow * cycPay * 100) / 100;
+      const exceedsCap =
+        Math.max(Number(i.completedCyclesCount || 0), Number(i.cyclesCompleted || 0)) > postResetMaxSlotsNow ||
+        Number(i.earnedSoFar ?? i.totalEarnedSoFar ?? 0) > maxPostEarned + 0.01;
+      return !i.earningResetAt || Number(i.earningResetAt) < EARNING_RESET_CUTOFF_MS || exceedsCap;
     });
     if (!parsed.rules.earningResetTimestamp || Number(parsed.rules.earningResetTimestamp) < EARNING_RESET_CUTOFF_MS || hasPendingResetInv) {
       // Remove pre-reset cycle payouts (keep all withdrawals, deposits, etc.)
@@ -3358,6 +3434,7 @@ async function startServer() {
           let localTallyState: any = null;
           let localReadNotifs: Record<string, string[]> = {};
           let localMessages: any[] = [];
+          let localRules: any = null;
           let localLastUpdatedTs = 0;
           try {
             if (fs.existsSync(DB_FILE)) {
@@ -3373,6 +3450,7 @@ async function startServer() {
               if (localRaw.tallyState) localTallyState = localRaw.tallyState;
               if (localRaw.readNotifications && typeof localRaw.readNotifications === "object") localReadNotifs = localRaw.readNotifications;
               if (Array.isArray(localRaw.messages)) localMessages = localRaw.messages;
+              if (localRaw.rules) localRules = localRaw.rules;
             }
           } catch (_) {}
           const remoteLastUpdatedTs = remoteDb.lastUpdated ? new Date(remoteDb.lastUpdated).getTime() : 0;
@@ -3441,9 +3519,13 @@ async function startServer() {
           });
 
           const invMap = new Map<string, any>();
-          (localInvestments || []).forEach((i: any) => { if (i?.id) invMap.set(i.id, i); });
-          (remoteDb.investments || []).forEach((iRemote: any) => {
-            if (!iRemote?.id) return;
+          const mergeRules = remoteDb.rules || localRules;
+          (localInvestments || []).forEach((i: any) => {
+            if (i?.id) invMap.set(i.id, clampPostResetInvestmentServer(i, mergeRules));
+          });
+          (remoteDb.investments || []).forEach((iRemoteRaw: any) => {
+            if (!iRemoteRaw?.id) return;
+            const iRemote = clampPostResetInvestmentServer(iRemoteRaw, mergeRules);
             const iLocal = invMap.get(iRemote.id);
             if (!iLocal) {
               invMap.set(iRemote.id, iRemote);
@@ -3451,9 +3533,9 @@ async function startServer() {
               const prevReset = Number(iLocal.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
               const incReset = Number(iRemote.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
               if (prevReset && !incReset) {
-                invMap.set(iRemote.id, { ...iRemote, ...iLocal });
+                invMap.set(iRemote.id, clampPostResetInvestmentServer({ ...iRemote, ...iLocal }, mergeRules));
               } else if (incReset && !prevReset) {
-                invMap.set(iRemote.id, { ...iLocal, ...iRemote });
+                invMap.set(iRemote.id, clampPostResetInvestmentServer({ ...iLocal, ...iRemote }, mergeRules));
               } else {
                 const localCycles = Math.max(iLocal.completedCyclesCount || 0, iLocal.cyclesCompleted || 0);
                 const remoteCycles = Math.max(iRemote.completedCyclesCount || 0, iRemote.cyclesCompleted || 0);
@@ -3463,14 +3545,14 @@ async function startServer() {
                 const maxCycles = Math.max(localCycles, remoteCycles);
                 const maxEarned = Math.max(localEarned, remoteEarned);
 
-                const mergedInv = {
+                const mergedInv = clampPostResetInvestmentServer({
                   ...iLocal,
                   ...iRemote,
                   completedCyclesCount: maxCycles,
                   cyclesCompleted: maxCycles,
                   earnedSoFar: maxEarned,
                   totalEarnedSoFar: maxEarned,
-                };
+                }, mergeRules);
                 invMap.set(iRemote.id, mergedInv);
               }
             }
@@ -3634,10 +3716,14 @@ async function startServer() {
               hasChanged = true;
             }
             if (Array.isArray(remote.investments)) {
+              const peerRules = remote.rules || currentDb.rules;
               const invMap = new Map<string, any>();
-              (currentDb.investments || []).forEach((i: any) => { if (i?.id) invMap.set(i.id, i); });
-              remote.investments.forEach((ri: any) => {
-                if (!ri?.id) return;
+              (currentDb.investments || []).forEach((i: any) => {
+                if (i?.id) invMap.set(i.id, clampPostResetInvestmentServer(i, peerRules));
+              });
+              remote.investments.forEach((riRaw: any) => {
+                if (!riRaw?.id) return;
+                const ri = clampPostResetInvestmentServer(riRaw, peerRules);
                 const li = invMap.get(ri.id);
                 if (!li) {
                   invMap.set(ri.id, ri);
@@ -3645,14 +3731,14 @@ async function startServer() {
                   const prevReset = Number(li.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
                   const incReset = Number(ri.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
                   if (prevReset && !incReset) {
-                    invMap.set(ri.id, { ...ri, ...li });
+                    invMap.set(ri.id, clampPostResetInvestmentServer({ ...ri, ...li }, peerRules));
                   } else if (incReset && !prevReset) {
-                    invMap.set(ri.id, { ...li, ...ri });
+                    invMap.set(ri.id, clampPostResetInvestmentServer({ ...li, ...ri }, peerRules));
                   } else {
                     const maxCycles = Math.max(li.completedCyclesCount || 0, ri.completedCyclesCount || 0);
                     const maxEarned = Math.max(li.earnedSoFar || 0, ri.earnedSoFar || 0);
                     const maxWithdrawn = Math.max(li.totalWithdrawn || 0, ri.totalWithdrawn || 0);
-                    invMap.set(ri.id, { ...li, ...ri, completedCyclesCount: maxCycles, cyclesCompleted: maxCycles, earnedSoFar: maxEarned, totalEarnedSoFar: maxEarned, totalWithdrawn: maxWithdrawn });
+                    invMap.set(ri.id, clampPostResetInvestmentServer({ ...li, ...ri, completedCyclesCount: maxCycles, cyclesCompleted: maxCycles, earnedSoFar: maxEarned, totalEarnedSoFar: maxEarned, totalWithdrawn: maxWithdrawn }, peerRules));
                   }
                 }
               });

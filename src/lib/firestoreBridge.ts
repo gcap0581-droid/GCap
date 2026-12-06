@@ -139,6 +139,7 @@ import {
   CYCLE_EPOCH_BASE_AFTER_RESET_MS,
   getNextFixedCycleTimestamp,
   countElapsedFixedSlots,
+  clampPostResetInvestment,
 } from '../utils/cycleTiming';
 
 export interface UserPresenceRecord {
@@ -421,29 +422,7 @@ function cleanDatabaseState(state: FirestoreDatabaseState): FirestoreDatabaseSta
             cycleReturnAmount: Math.round(((invAmt * shortRate) / 100) * 100) / 100,
           };
         }
-        const lockEnd = updated.lockedUntilTimestamp || ((updated.activationTimestamp || new Date(updated.startDate || 0).getTime()) + 24 * 3600 * 1000);
-        const isPreReset = (!updated.earningResetAt || Number(updated.earningResetAt) < EARNING_RESET_CUTOFF_MS) && lockEnd < EARNING_RESET_CUTOFF_MS;
-        if (isPreReset && updated.status === 'ACTIVE' && updated.planId !== 'daily-deposit' && updated.planId !== 'fixed-deposit') {
-          const rate = updated.planId === 'long-term' ? longRate : shortRate;
-          const invAmt = Number(updated.investedAmount || 0);
-          const cycPayout = Math.round(((invAmt * rate) / 100) * 100) / 100;
-          const newEarned = Math.round(resetCompletedCount * cycPayout * 100) / 100;
-          updated = {
-            ...updated,
-            earningResetAt: EARNING_RESET_CUTOFF_MS,
-            cycleReturnAmount: cycPayout,
-            dailyRoiPercent: Math.round(rate * 4 * 1000) / 1000,
-            dailyReturnAmount: Math.round(cycPayout * 4 * 100) / 100,
-            completedCyclesCount: resetCompletedCount,
-            cyclesCompleted: resetCompletedCount,
-            earnedSoFar: newEarned,
-            totalEarnedSoFar: newEarned,
-            unclaimedEarnings: newEarned,
-            claimedSoFar: 0,
-            totalWithdrawn: 0,
-          };
-        }
-        return updated;
+        return clampPostResetInvestment(updated, state.rules, nowMs);
       });
     }
     if (Array.isArray(state.transactions)) {
@@ -1017,7 +996,10 @@ export async function saveInvestmentsToFirestore(investments: ActiveInvestment[]
     baseInvs,
     investments || [],
     (inv) => String(inv?.id || ''),
-    (prev, inc) => {
+    (prevRaw, incRaw) => {
+      const rules = cachedFirestoreDb?.rules || null;
+      const prev = clampPostResetInvestment(prevRaw, rules);
+      const inc = clampPostResetInvestment(incRaw, rules);
       const prevReset = Number(prev.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
       const incReset = Number(inc.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
       if (incReset && !prevReset) {
@@ -1029,17 +1011,20 @@ export async function saveInvestmentsToFirestore(investments: ActiveInvestment[]
       const maxCycles = Math.max(prev.completedCyclesCount || 0, inc.completedCyclesCount || 0);
       const maxEarned = Math.max(prev.earnedSoFar || 0, inc.earnedSoFar || 0);
       const maxWithdrawn = Math.max(prev.totalWithdrawn || 0, inc.totalWithdrawn || 0);
-      return {
-        ...prev,
-        ...inc,
-        completedCyclesCount: maxCycles,
-        cyclesCompleted: maxCycles,
-        earnedSoFar: maxEarned,
-        totalEarnedSoFar: maxEarned,
-        totalWithdrawn: maxWithdrawn,
-      };
+      return clampPostResetInvestment(
+        {
+          ...prev,
+          ...inc,
+          completedCyclesCount: maxCycles,
+          cyclesCompleted: maxCycles,
+          earnedSoFar: maxEarned,
+          totalEarnedSoFar: maxEarned,
+          totalWithdrawn: maxWithdrawn,
+        },
+        rules
+      );
     }
-  );
+  ).map((inv) => clampPostResetInvestment(inv, cachedFirestoreDb?.rules || null));
   return await saveDocToFirestore('investments', mergedInvs);
 }
 
