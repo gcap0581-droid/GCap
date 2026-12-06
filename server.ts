@@ -1830,17 +1830,9 @@ function reconcileUserWalletOnServer(
       .reduce((sum: number, t: any) => sum + (Number(t.amount) || 0), 0)
   );
 
-  const hasEarningLedger = userInvs.length > 0 || earningWithdrawn > 0 || adminBonusEarned > 0;
-  const totalEarned = hasEarningLedger
-    ? Math.max(0, round2Server(grossNormalEarned + adminBonusEarned - earningWithdrawn))
-    : Math.max(0, baseWallet.totalEarned);
-
-  const hasRoyaltyLedger = grossRoyaltyEarned > 0 || royaltyWithdrawn > 0;
-  const royaltyEarned = hasRoyaltyLedger
-    ? Math.max(0, round2Server(grossRoyaltyEarned - royaltyWithdrawn))
-    : Math.max(0, baseWallet.royaltyEarned);
-
-  const totalInvested = userInvs.length > 0 ? dynamicInvested : Math.max(0, baseWallet.totalInvested);
+  const totalEarned = Math.max(0, round2Server(grossNormalEarned + adminBonusEarned - earningWithdrawn));
+  const royaltyEarned = Math.max(0, round2Server(grossRoyaltyEarned - royaltyWithdrawn));
+  const totalInvested = dynamicInvested;
 
   // Sync per-investment totalWithdrawn cleanly across normal earning investments
   if (userInvs.length > 0) {
