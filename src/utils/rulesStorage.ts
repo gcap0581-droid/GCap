@@ -28,8 +28,8 @@ export const DEFAULT_GCAP_RULES: AppRules = {
   withdrawalFeePercent: 0,
   withdrawalTiming: '1st to 5th of every month (9:00 AM - 6:00 PM IST)',
   withdrawalTimingHi: 'प्रत्येक माह की 1 से 5 तारीख तक (सुबह 9:00 से शाम 6:00 बजे तक)',
-  dailyPayoutCycle: 'Every 6 Hours (0.040% STP / 0.033% LTP)',
-  dailyPayoutCycleHi: 'हर 6 घंटे में (0.040% STP / 0.033% LTP)',
+  dailyPayoutCycle: 'Every 6 Hours (0.041% STP / 0.033% LTP)',
+  dailyPayoutCycleHi: 'हर 6 घंटे में (0.041% STP / 0.033% LTP)',
   capitalReturnPolicy: '100%_AT_MATURITY',
   capitalReturnPolicyLabel: '100% Capital Refund At Plan Maturity',
   capitalReturnPolicyLabelHi: 'योजना परिपक्वता पर 100% मूलधन सुरक्षित वापसी',
@@ -39,7 +39,7 @@ export const DEFAULT_GCAP_RULES: AppRules = {
   isReferralEnabled: false,
   tdsPercent: 5.0,
   adminFeePercent: 0.02,
-  shortTerm6hRate: 0.040,
+  shortTerm6hRate: 0.041,
   longTerm6hRate: 0.033,
   supportEmail: 'support@gcapopc.com',
   supportPhone: '+91 98000 12345',
@@ -74,9 +74,9 @@ export function getStoredRules(): AppRules {
     let shortRate = parsed.shortTerm6hRate !== undefined ? Number(parsed.shortTerm6hRate) : DEFAULT_GCAP_RULES.shortTerm6hRate;
     let longRate = parsed.longTerm6hRate !== undefined ? Number(parsed.longTerm6hRate) : DEFAULT_GCAP_RULES.longTerm6hRate;
 
-    // Auto-migrate stale 0.041 / 0.032 percentages from older mobile app storage
-    if (shortRate === 0.041 || shortRate === 0.04125 || !shortRate) {
-      shortRate = 0.040;
+    // Auto-upgrade legacy 0.040 / 0.04 rate to 0.041 (0.164% daily)
+    if (shortRate === 0.040 || shortRate === 0.04 || !shortRate) {
+      shortRate = 0.041;
     }
     if (longRate === 0.032 || longRate === 0.0328 || !longRate) {
       longRate = 0.033;
@@ -118,8 +118,8 @@ export function saveStoredRules(rules: AppRules, broadcast = false, syncToServer
     let shortRate = rules.shortTerm6hRate !== undefined ? Number(rules.shortTerm6hRate) : DEFAULT_GCAP_RULES.shortTerm6hRate;
     let longRate = rules.longTerm6hRate !== undefined ? Number(rules.longTerm6hRate) : DEFAULT_GCAP_RULES.longTerm6hRate;
 
-    if (shortRate === 0.041 || shortRate === 0.04125 || !shortRate) {
-      shortRate = 0.040;
+    if (shortRate === 0.040 || shortRate === 0.04 || !shortRate) {
+      shortRate = 0.041;
     }
     if (longRate === 0.032 || longRate === 0.0328 || !longRate) {
       longRate = 0.033;

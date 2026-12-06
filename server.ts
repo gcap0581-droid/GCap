@@ -51,6 +51,11 @@ try {
 let SERVER_BUILD_ID = process.env.BUILD_ID || process.env.VITE_BUILD_ID || "gcap_v2.5.3";
 const SERVER_BOOT_TIME = new Date().toISOString();
 
+// Global earning reset cutoff: 6 Dec 2026 00:00:00 IST (2026-12-05T18:30:00.000Z)
+const EARNING_RESET_CUTOFF_MS = Date.UTC(2026, 11, 5, 18, 30, 0, 0);
+// Epoch base just before 20:00 IST on 5 Dec 2026 -> firstSlabStart = 20:00 IST (5 Dec) -> Cycle #1 settles at 6 Dec 2026 02:00 AM IST
+const CYCLE_EPOCH_BASE_AFTER_RESET_MS = Date.UTC(2026, 11, 5, 14, 29, 0, 0);
+
 interface StoredAccount {
   id: string;
   loginId: string;
@@ -212,6 +217,7 @@ interface AppRules {
   lastUpdated: string;
   shortTerm6hRate?: number;
   longTerm6hRate?: number;
+  earningResetTimestamp?: number;
   companyUpiId?: string;
   companyBankAccountHolder?: string;
   companyBankName?: string;
@@ -449,28 +455,28 @@ const DEFAULT_PLANS: InvestmentPlan[] = [
     id: "short-term",
     name: "Short Term Plan (641-Day Plan)",
     nameHi: "शॉर्ट टर्म प्लान (641-Day Plan)",
-    dailyRoiPercent: 0.160,
+    dailyRoiPercent: 0.164,
     durationDays: 641,
     minAmount: 100000,
     maxAmount: 1000000000,
     payoutFrequency: "Daily",
-    payoutFrequencyHi: "हर 6 घंटे में 0.040% GP",
+    payoutFrequencyHi: "हर 6 घंटे में 0.041% GP",
     risk: "Low",
-    tag: "641 Days • First 24h Lock • 0.040%/6h GP",
-    tagHi: "641 दिन • पहले 24 घंटे का लॉक • हर 6h में 0.040% GP",
+    tag: "641 Days • First 24h Lock • 0.041%/6h GP",
+    tagHi: "641 दिन • पहले 24 घंटे का लॉक • हर 6h में 0.041% GP",
     badge: "⚡ 641-Day Short Term Plan (Min ₹1 Lakh)",
-    description: "Special 641-day Short Term investment plan. Deposit ₹10,000 to Unlimited. First 24 hours lock. Earn 0.040% of your investment amount every 6 hours as GP (1 GP = ₹1) automatically credited.",
-    descriptionHi: "विशेष 641 दिवसीय शॉर्ट टर्म निवेश योजना। निवेश सीमा ₹10,000 से असीमित (Unlimited)। पहले 24 घंटे का लॉक। हर 6 घंटे में 0.040% GP स्वतः जमा।",
+    description: "Special 641-day Short Term investment plan. Deposit ₹100,000 to Unlimited. First 24 hours lock. Earn 0.041% of your investment amount every 6 hours as GP (1 GP = ₹1) automatically credited.",
+    descriptionHi: "विशेष 641 दिवसीय शॉर्ट टर्म निवेश योजना। निवेश सीमा ₹1,00,000 से असीमित (Unlimited)। पहले 24 घंटे का लॉक। हर 6 घंटे में 0.041% GP स्वतः जमा।",
     features: [
       "न्यूनतम निवेश ₹1,00,000 से अधिकतम असीमित (Unlimited)",
       "परिपक्वता अवधि 641 दिन (पहले 24 घंटे का लॉक)",
-      "हर 6 घंटे में 0.040% GP लाभ",
+      "हर 6 घंटे में 0.041% GP लाभ",
       "महीने की 1 से 5 तारीख तक निकासी",
     ],
     featuresHi: [
       "न्यूनतम निवेश ₹1,00,000 से अधिकतम असीमित (Unlimited)",
       "परिपक्वता अवधि 641 दिन (पहले 24 घंटे का लॉक)",
-      "हर 6 घंटे में 0.040% GP लाभ",
+      "हर 6 घंटे में 0.041% GP लाभ",
       "महीने की 1 से 5 तारीख तक निकासी",
     ],
   },
@@ -512,49 +518,49 @@ const DEFAULT_PLANS: InvestmentPlan[] = [
     minAmount: 100,
     maxAmount: 1000,
     payoutFrequency: "Daily",
-    payoutFrequencyHi: "30 दिन के अंतराल पर 4.90% रिटर्न",
+    payoutFrequencyHi: "कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन लॉक",
     risk: "Low",
-    tag: "6 Months • Daily Deposit • 4.90% Return after 30 Days Lag • Strict Maturity Lock",
-    tagHi: "6 महीने • दैनिक जमा • 30 दिन बाद 4.90% रिटर्न • पूर्ण लॉक-इन",
-    badge: "📅 Daily Deposit Plan (6 Months)",
-    description: "Special 6-month Daily Deposit plan. Make daily deposits. Each deposit yields +4.90% profit exactly 30 days after that deposit. Strict lock-in until maturity (6 months + 30 days lag), after which withdrawal activates.",
-    descriptionHi: "विशेष 6 महीने की दैनिक जमा योजना। प्रतिदिन राशि जमा करें। प्रत्येक जमा राशि पर 30 दिन बाद 4.90% मुनाफा जुड़ता है। परिपक्वता तक कोई समयपूर्व निकासी नहीं।",
+    tag: "180 Days • Daily Deposit • 4.90% Daily Interest on Balance • Withdraw After 180 Days",
+    tagHi: "180 दिन • दैनिक जमा • कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन बाद निकासी",
+    badge: "📅 Daily Deposit Plan (180 Days Lock)",
+    description: "Special 180-day Daily Deposit plan. Deposit daily (₹100–₹1,000/day). Each deposited amount starts earning +4.90% daily interest every 24 hours from its deposit time. Unpaid days show as Pending Dues and earn no extra interest until deposited (existing deposits keep growing). Withdraw button unlocks only after 180 days.",
+    descriptionHi: "विशेष 180-दिवसीय दैनिक जमा योजना। प्रतिदिन ₹100 से ₹1,000 जमा करें। जिस दिन किश्त जमा नहीं होगी, उसका ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ही ब्याज बढ़ेगा) और स्क्रीन पर बकाया (Dues) दिखेगा; बाद में जमा करने के 24 घंटे बाद उस राशि पर ब्याज जुड़ने लगेगा। निकासी बटन 180 दिन बाद ही सक्रिय होगा।",
     features: [
-      "6 महीने तक दैनिक जमा की सुविधा",
-      "प्रत्येक जमा पर 30 दिन बाद 4.90% लाभ",
-      "परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)",
+      "180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है",
+      "पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज",
+      "निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा",
     ],
     featuresHi: [
-      "6 महीने तक दैनिक जमा की सुविधा",
-      "प्रत्येक जमा पर 30 दिन बाद 4.90% लाभ",
-      "परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)",
+      "180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है",
+      "पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज",
+      "निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा",
     ],
   },
   {
     id: "fixed-deposit",
-    name: "Fixed Deposit Plan (24-Month Double Return)",
-    nameHi: "सावधि जमा योजना - FD (24-Month Double Return)",
-    dailyRoiPercent: 100,
-    durationDays: 730,
+    name: "Fixed Deposit Plan (731-Day Daily Yield Plan)",
+    nameHi: "सावधि जमा योजना - FD (731-Day Daily Yield Plan)",
+    dailyRoiPercent: 0.137,
+    durationDays: 731,
     minAmount: 5000,
     maxAmount: 50000000,
-    payoutFrequency: "At Maturity",
-    payoutFrequencyHi: "24 महीने बाद ठीक डबल (2x)",
+    payoutFrequency: "Daily",
+    payoutFrequencyHi: "हर 24 घंटे में 0.137% दैनिक ब्याज • 731 दिन बाद निकासी",
     risk: "Low",
-    tag: "24 Months • Fixed Deposit • Exact Double (2x) on Maturity • Strict Lock",
-    tagHi: "24 महीने • सावधि जमा (FD) • परिपक्वता पर ठीक डबल (2x) • सख्त लॉक",
-    badge: "🔒 Fixed Deposit - FD (24 Months 2x Return)",
-    description: "Premier 24-month Fixed Deposit (FD) plan. Deposit your lump sum amount, and after 24 months, receive exactly double (2x) of your invested amount. Strict lock-in with zero premature withdrawals.",
-    descriptionHi: "प्रीमियम 24-महीने की सावधि जमा (FD) योजना। राशि जमा करें और 24 महीने बाद ठीक डबल (2x) रिटर्न प्राप्त करें। बिना परिपक्वता के निकासी संभव नहीं।",
+    tag: "731 Days • Fixed Deposit • 0.137% Daily Interest on Capital • Withdraw After 731 Days",
+    tagHi: "731 दिन • सावधि जमा (FD) • जमा राशि पर रोज़ 0.137% दैनिक ब्याज • 731 दिन बाद निकासी",
+    badge: "🔒 Fixed Deposit Plan (731 Days Lock)",
+    description: "Premier 731-day Fixed Deposit plan. Deposit lump sum capital. Every 24 hours, +0.137% daily interest is added to your earnings amount. Strictly locked for 731 days; Withdraw button unlocks only after 731 days.",
+    descriptionHi: "प्रीमियम 731-दिवसीय सावधि जमा योजना। एकमुश्त राशि जमा करें। हर 24 घंटे बीतने पर जमा राशि का 0.137% दैनिक ब्याज आपकी अर्निंग राशि में जुड़ता रहेगा। निकासी का विकल्प केवल 731 दिन (2 वर्ष) पूरे होने के बाद ही सक्रिय होगा।",
     features: [
-      "24 महीने की अवधि",
-      "परिपक्वता पर 100% प्रॉफिट (ठीक डबल 2x)",
-      "परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)",
+      "731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है",
+      "प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड",
+      "निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा",
     ],
     featuresHi: [
-      "24 महीने की अवधि",
-      "परिपक्वता पर 100% प्रॉफिट (ठीक डबल 2x)",
-      "परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)",
+      "731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है",
+      "प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड",
+      "निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा",
     ],
   }
 ];
@@ -579,7 +585,7 @@ const DEFAULT_RULES: AppRules = {
   isReferralEnabled: false,
   tdsPercent: 5.0,
   adminFeePercent: 2.0,
-  shortTerm6hRate: 0.040,
+  shortTerm6hRate: 0.041,
   longTerm6hRate: 0.033,
   supportEmail: "support@gcapopc.com",
   supportPhone: "+91 98000 12345",
@@ -931,15 +937,35 @@ try {
                   (db.investments || []).forEach((i: any) => { if (i?.id) invMap.set(i.id, i); });
                   docData.forEach((incInv: any) => {
                     if (!incInv?.id) return;
-                    const fixedInv = (incInv.id === "inv-amit-7564841400-641" || incInv.userId === "usr-1790000000555")
+                    let fixedInv = (incInv.id === "inv-amit-7564841400-641" || incInv.userId === "usr-1790000000555")
                       ? { ...incInv, userId: "usr-1790000000555", userLoginId: "7564841400", userPhone: "+91 7564841400", userName: incInv.userName || "Amit Kumar" }
                       : incInv;
+                    if (fixedInv.planId === "short-term" && (fixedInv.dailyRoiPercent === 0.16 || fixedInv.dailyRoiPercent === 0.1644 || !fixedInv.cycleReturnAmount || fixedInv.cycleReturnAmount === 40)) {
+                      const invAmt = Number(fixedInv.investedAmount || 0);
+                      fixedInv = {
+                        ...fixedInv,
+                        dailyRoiPercent: 0.164,
+                        dailyReturnAmount: Math.round(((invAmt * 0.164) / 100) * 100) / 100,
+                        cycleReturnAmount: Math.round(((invAmt * 0.041) / 100) * 100) / 100,
+                      };
+                    }
                     const prevInv = invMap.get(fixedInv.id);
                     if (!prevInv) {
                       invMap.set(fixedInv.id, fixedInv);
                       financialChanged = true;
                       changed = true;
                     } else {
+                      const prevReset = Number(prevInv.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+                      const incReset = Number(fixedInv.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+                      if (prevReset && !incReset) {
+                        return; // Never let stale pre-reset Firestore snapshot overwrite post-reset cycles/earnings
+                      }
+                      if (incReset && !prevReset) {
+                        invMap.set(fixedInv.id, { ...prevInv, ...fixedInv });
+                        financialChanged = true;
+                        changed = true;
+                        return;
+                      }
                       const maxCycles = Math.max(prevInv.completedCyclesCount || 0, fixedInv.completedCyclesCount || 0);
                       const maxEarned = Math.max(prevInv.earnedSoFar || 0, fixedInv.earnedSoFar || 0);
                       const maxWithdrawn = Math.max(prevInv.totalWithdrawn || 0, fixedInv.totalWithdrawn || 0);
@@ -965,6 +991,13 @@ try {
                   (db.transactions || []).forEach((t: any) => { if (t?.id) txnMap.set(t.id, t); });
                   docData.forEach((incT: any) => {
                     if (!incT?.id) return;
+                    if (incT.type === "RETURN_PAYOUT") {
+                      const idStr = String(incT.id || "");
+                      const ts = Number(incT.timestamp || (incT.date ? new Date(incT.date).getTime() : 0));
+                      if ((idStr.startsWith("txn-cyc-") && !idStr.startsWith("txn-cyc-r261206-")) || ts < EARNING_RESET_CUTOFF_MS) {
+                        return; // Ignore pre-reset 6h cycle payout rows from stale Firestore snapshots
+                      }
+                    }
                     const fixedT = (incT.id === "WTH3260749976" || incT.referenceId === "WTH3260749976")
                       ? { ...incT, userId: "usr-1790000000555", userLoginId: "7564841400", userPhone: "+91 7564841400", userName: "Amit Kumar", method: "UPI: 7564841400@ptyes", destinationDetails: "UPI: 7564841400@ptyes" }
                       : incT;
@@ -996,13 +1029,22 @@ try {
                   }
                 } else if (isRemoteNewer) {
                   if (docId === "plans" && Array.isArray(docData) && docData.length > 0) {
-                    if (JSON.stringify(db.plans) !== JSON.stringify(docData)) {
-                      db.plans = docData;
+                    const normalizedIncomingPlans = docData.map((p: any) =>
+                      p && p.id === "short-term" && (p.dailyRoiPercent === 0.16 || p.dailyRoiPercent === 0.164 || String(p.tagHi || "").includes("0.040%"))
+                        ? { ...DEFAULT_PLANS[0] }
+                        : p
+                    );
+                    if (JSON.stringify(db.plans) !== JSON.stringify(normalizedIncomingPlans)) {
+                      db.plans = normalizedIncomingPlans;
                       changed = true;
                     }
                   } else if (docId === "rules" && docData && typeof docData === "object") {
-                    if (JSON.stringify(db.rules) !== JSON.stringify(docData)) {
-                      db.rules = { ...db.rules, ...docData };
+                    const incomingRules = { ...docData };
+                    if (incomingRules.shortTerm6hRate === 0.04 || incomingRules.shortTerm6hRate === 0.040 || !incomingRules.shortTerm6hRate) {
+                      incomingRules.shortTerm6hRate = 0.041;
+                    }
+                    if (JSON.stringify(db.rules) !== JSON.stringify({ ...db.rules, ...incomingRules })) {
+                      db.rules = { ...db.rules, ...incomingRules };
                       changed = true;
                     }
                   } else if (docId === "liveConfig" && docData && typeof docData === "object") {
@@ -1382,9 +1424,9 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
         planNameHi: "641-दिवसीय हाई यील्ड ग्रोथ प्लान",
         planUniqueId: "STP-641D-89421",
         investedAmount: 100000,
-        dailyRoiPercent: 0.160,
-        dailyReturnAmount: 160,
-        totalExpectedReturn: 202560,
+        dailyRoiPercent: 0.164,
+        dailyReturnAmount: 164,
+        totalExpectedReturn: 205124,
         earnedSoFar: 440,
         claimedSoFar: 0,
         unclaimedEarnings: 440,
@@ -1727,7 +1769,7 @@ function reconcileUserWalletOnServer(
   );
   const grossNormalEarned = round2Server(
     userInvs
-      .filter((i: any) => i.royaltyStage !== "1825D_ROYALTY")
+      .filter((i: any) => i.royaltyStage !== "1825D_ROYALTY" && !(i.planId === "daily-deposit" && i.status === "ACTIVE" && !i.isMatured))
       .reduce((sum: number, inv: any) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
   );
   const grossRoyaltyEarned = round2Server(
@@ -1738,20 +1780,26 @@ function reconcileUserWalletOnServer(
 
   const adminBonusEarned = round2Server(
     userTxns
-      .filter(
-        (t: any) =>
+      .filter((t: any) => {
+        const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+        return (
           t.status === "SUCCESS" &&
+          ts >= EARNING_RESET_CUTOFF_MS &&
           (t.type === "REFERRAL_BONUS" ||
             (t.type === "RETURN_PAYOUT" &&
               !String(t.id || "").startsWith("txn-cyc-") &&
-              !String(t.id || "").startsWith("txn-cyc-init-")))
-      )
+              !String(t.id || "").startsWith("txn-cyc-init-") &&
+              !String(t.id || "").startsWith("txn-ddp-")))
+        );
+      })
       .reduce((sum: number, t: any) => sum + (Number(t.amount) || 0), 0)
   );
 
-  const activeWithdrawals = userTxns.filter(
-    (t: any) => t.type === "WITHDRAWAL" && t.status !== "REJECTED" && t.status !== "FAILED"
-  );
+  // Exclude withdrawals prior to 6 Dec 2026 earning reset so new post-reset earnings start cleanly from ₹0
+  const activeWithdrawals = userTxns.filter((t: any) => {
+    const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+    return t.type === "WITHDRAWAL" && t.status !== "REJECTED" && t.status !== "FAILED" && ts >= EARNING_RESET_CUTOFF_MS;
+  });
 
   let earningWithdrawn = 0;
   let royaltyWithdrawn = 0;
@@ -1882,18 +1930,137 @@ function processServerSideCycles(db: ServerDB): boolean {
 
   db.investments.forEach((inv) => {
     if (!inv || inv.status !== "ACTIVE") return;
-    if (inv.planId === "daily-deposit" || inv.planId === "fixed-deposit") return;
+    if (inv.planId === "fixed-deposit") return;
 
-    let current6hRate = 0.040;
+    if (inv.planId === "daily-deposit") {
+      const durationDays = Number(inv.durationDays || 180);
+      const activation = Number(inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : now));
+      const rate = Number(inv.dailyRoiPercent || 4.90);
+      const maturityTs = activation + durationDays * 86400 * 1000;
+      const dailyInstallment = Number(inv.dailyInstallmentAmount || inv.investedAmount || 100);
+      const rawHistory = Array.isArray(inv.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
+        ? inv.dailyDepositHistory.map((h: any, idx: number) => ({
+            day: Number(h.day || idx + 1),
+            amount: Number(h.amount || 0),
+            daysCovered: Number(h.daysCovered || 1),
+            principalAfter: Number(h.principalAfter || inv.investedAmount || 0),
+            timestamp: Number(h.timestamp || activation),
+            date: h.date || new Date(Number(h.timestamp || activation)).toISOString(),
+            method: h.method,
+            interestCyclesCredited: Number(h.interestCyclesCredited || 0),
+          }))
+        : [
+            {
+              day: 1,
+              amount: Number(inv.investedAmount || 0),
+              daysCovered: Number(inv.depositDaysCount || 1),
+              principalAfter: Number(inv.investedAmount || 0),
+              timestamp: activation,
+              date: new Date(activation).toISOString(),
+              interestCyclesCredited: Number(inv.interestDaysCredited ?? inv.daysCompleted ?? 0),
+            },
+          ];
+
+      const paidDaysFromHistory = rawHistory.reduce((sum: number, h: any) => sum + Number(h.daysCovered || 1), 0);
+      const paidDaysCount = Math.min(durationDays, Math.max(Number(inv.depositDaysCount || 0), paidDaysFromHistory, 1));
+      const elapsedDays = Math.min(durationDays, Math.max(0, Math.floor((now - activation) / 86400000)));
+      const expectedScheduleDays = Math.min(durationDays, elapsedDays + 1);
+      const dueDays = Math.max(0, expectedScheduleDays - paidDaysCount);
+      const dueAmount = round2Server(dueDays * dailyInstallment);
+      const isNowMatured = elapsedDays >= durationDays || now >= maturityTs;
+      const effectiveNow = Math.min(now, maturityTs);
+
+      let nextIntTs = maturityTs;
+      let addedInterest = 0;
+      let anyTrancheUpdated = false;
+      const user = findUserInDb(db, inv.userId);
+
+      const updatedHistory = rawHistory.map((entry: any, tIdx: number) => {
+        const maxForTranche = Math.max(0, Math.floor((maturityTs - entry.timestamp) / 86400000));
+        const eligibleCycles = entry.amount > 0 && effectiveNow > entry.timestamp
+          ? Math.min(maxForTranche, Math.floor((effectiveNow - entry.timestamp) / 86400000))
+          : 0;
+        if (eligibleCycles < maxForTranche) {
+          const candTs = entry.timestamp + (eligibleCycles + 1) * 86400000;
+          if (candTs <= maturityTs && candTs < nextIntTs) nextIntTs = candTs;
+        }
+        const alreadyCredited = Number(entry.interestCyclesCredited || 0);
+        if (eligibleCycles > alreadyCredited) {
+          anyTrancheUpdated = true;
+          const trancheDailyInt = round2Server((entry.amount * rate) / 100);
+          for (let c = alreadyCredited + 1; c <= eligibleCycles; c++) {
+            addedInterest = round2Server(addedInterest + trancheDailyInt);
+            const dayTs = Math.min(now, entry.timestamp + c * 86400000);
+            const txnId = `txn-ddp-${inv.id}-t${tIdx}-c${c}`;
+            if (!(db.transactions || []).some((t) => t.id === txnId)) {
+              db.transactions.unshift({
+                id: txnId,
+                userId: inv.userId,
+                userLoginId: inv.userLoginId || (user ? user.loginId : ""),
+                userName: inv.userName || (user ? user.name : ""),
+                userPhone: inv.userPhone || (user ? user.phone : ""),
+                type: "RETURN_PAYOUT",
+                amount: trancheDailyInt,
+                date: new Date(dayTs).toISOString(),
+                timestamp: dayTs,
+                status: "SUCCESS",
+                referenceId: `DDP${String(tIdx + 1).padStart(2, "0")}${String(c).padStart(3, "0")}${String(inv.id || "").slice(-3)}`,
+                note: `Daily Deposit Tranche #${tIdx + 1} (24h Cycle #${c}, ${rate}% on ₹${entry.amount}): +₹${trancheDailyInt} (Locked until Day ${durationDays})`,
+                noteHi: `दैनिक जमा किश्त #${tIdx + 1} (24h चक्र #${c}, ₹${entry.amount} पर ${rate}%): +₹${trancheDailyInt} (${durationDays} दिन लॉक)`,
+              });
+            }
+          }
+          return { ...entry, interestCyclesCredited: eligibleCycles };
+        }
+        return entry;
+      });
+
+      const currentPrincipal = Number(inv.investedAmount || 0);
+      const dailyInterestToday = round2Server((currentPrincipal * rate) / 100);
+      const metaChanged =
+        inv.daysCompleted !== elapsedDays ||
+        Boolean(inv.isMatured) !== isNowMatured ||
+        inv.nextInterestTimestamp !== nextIntTs ||
+        inv.dailyReturnAmount !== dailyInterestToday ||
+        inv.pendingDueDays !== dueDays ||
+        inv.pendingDueAmount !== dueAmount ||
+        !Array.isArray(inv.dailyDepositHistory);
+
+      if (anyTrancheUpdated || metaChanged) {
+        hasChanges = true;
+        const prevEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0);
+        const newEarned = round2Server(prevEarned + addedInterest);
+        const prevUnclaimed = Number(inv.unclaimedEarnings ?? prevEarned);
+        const maxTrancheCycles = updatedHistory.reduce((m: number, h: any) => Math.max(m, h.interestCyclesCredited || 0), 0);
+
+        inv.daysCompleted = elapsedDays;
+        inv.depositDaysCount = paidDaysCount;
+        inv.interestDaysCredited = Math.max(Number(inv.interestDaysCredited || 0), maxTrancheCycles);
+        inv.nextInterestTimestamp = nextIntTs;
+        inv.dailyReturnAmount = dailyInterestToday;
+        inv.pendingDueDays = dueDays;
+        inv.pendingDueAmount = dueAmount;
+        inv.earnedSoFar = newEarned;
+        inv.totalEarnedSoFar = newEarned;
+        inv.unclaimedEarnings = round2Server(prevUnclaimed + addedInterest);
+        inv.isMatured = isNowMatured;
+        inv.isInitialLockCompleted = true;
+        inv.dailyDepositHistory = updatedHistory;
+      }
+      return;
+    }
+
+    let current6hRate = 0.041;
     if (inv.planId === "long-term") {
       current6hRate = db.rules?.longTerm6hRate !== undefined ? db.rules.longTerm6hRate : 0.033;
     } else {
-      current6hRate = db.rules?.shortTerm6hRate !== undefined ? db.rules.shortTerm6hRate : 0.040;
+      current6hRate = db.rules?.shortTerm6hRate !== undefined ? db.rules.shortTerm6hRate : 0.041;
     }
     const cyclePayout = Math.round(((inv.investedAmount * current6hRate) / 100) * 100) / 100;
     const isRoyaltyPlan = inv.royaltyStage === "1825D_ROYALTY";
 
     const lockEnd = inv.lockedUntilTimestamp || ((inv.activationTimestamp || new Date(inv.startDate).getTime()) + 24 * 3600 * 1000);
+    const needsResetBaseline = (!inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS) && lockEnd < EARNING_RESET_CUTOFF_MS;
 
     if (now >= lockEnd) {
       if (!inv.isInitialLockCompleted) {
@@ -1902,39 +2069,55 @@ function processServerSideCycles(db: ServerDB): boolean {
         hasChanges = true;
       }
 
-      // Calculate total number of fixed 6-hour cycle slots (02:00, 08:00, 14:00, 20:00 IST) passed since 24h lock ended
-      const firstSlabStart = getNextFixedCycleTimestamp(lockEnd);
+      const effectiveStart = lockEnd < EARNING_RESET_CUTOFF_MS
+        ? Math.max(lockEnd, CYCLE_EPOCH_BASE_AFTER_RESET_MS)
+        : lockEnd;
+      const firstSlabStart = getNextFixedCycleTimestamp(effectiveStart);
       const rawEligibleCycles = countElapsedFixedSlots(firstSlabStart, now);
-      const currentCompleted = inv.completedCyclesCount || inv.cyclesCompleted || 0;
-      const currentEarned = inv.earnedSoFar || inv.totalEarnedSoFar || 0;
+      const currentCompleted = needsResetBaseline ? 0 : (inv.completedCyclesCount || inv.cyclesCompleted || 0);
+      const currentEarned = needsResetBaseline ? 0 : (inv.earnedSoFar || inv.totalEarnedSoFar || 0);
       const cyclesFromEarned = cyclePayout > 0 ? Math.floor(currentEarned / cyclePayout) : 0;
       const totalEligibleCycles = Math.max(currentCompleted, rawEligibleCycles, cyclesFromEarned);
       const targetEarned = Math.round(totalEligibleCycles * cyclePayout * 100) / 100;
 
-      if (totalEligibleCycles > currentCompleted || currentEarned < targetEarned) {
+      if (needsResetBaseline || totalEligibleCycles > currentCompleted || currentEarned < targetEarned || inv.cycleReturnAmount !== cyclePayout) {
         hasChanges = true;
         const elapsedCycles = Math.max(0, totalEligibleCycles - currentCompleted);
         const earningsToAdd = Math.max(0, Math.round((targetEarned - currentEarned) * 100) / 100);
-        const nextEnd = getNextFixedCycleTimestamp(now);
+        const nextEnd = getNextFixedCycleTimestamp(Math.max(now, firstSlabStart));
         const nextStart = nextEnd - 6 * 3600 * 1000;
 
-        inv.completedCyclesCount = Math.max(inv.completedCyclesCount || 0, totalEligibleCycles);
-        inv.cyclesCompleted = Math.max(inv.cyclesCompleted || 0, totalEligibleCycles);
-        inv.earnedSoFar = Math.max(currentEarned, targetEarned);
+        inv.earningResetAt = Math.max(Number(inv.earningResetAt || 0), EARNING_RESET_CUTOFF_MS);
+        inv.completedCyclesCount = totalEligibleCycles;
+        inv.cyclesCompleted = totalEligibleCycles;
+        inv.cycleReturnAmount = cyclePayout;
+        inv.dailyRoiPercent = Math.round(current6hRate * 4 * 1000) / 1000;
+        inv.dailyReturnAmount = Math.round(cyclePayout * 4 * 100) / 100;
+        inv.earnedSoFar = needsResetBaseline ? targetEarned : Math.max(currentEarned, targetEarned);
         inv.totalEarnedSoFar = inv.earnedSoFar;
+        inv.claimedSoFar = needsResetBaseline ? 0 : (inv.claimedSoFar || 0);
+        if (needsResetBaseline) inv.totalWithdrawn = 0;
         inv.unclaimedEarnings = inv.earnedSoFar;
         inv.currentCycleStartTimestamp = nextStart;
         inv.currentCycleEndTimestamp = nextEnd;
 
-        if (earningsToAdd > 0) {
+        if (earningsToAdd > 0 || (totalEligibleCycles > 0 && elapsedCycles > 0)) {
           const user = findUserInDb(db, inv.userId);
           reconcileUserWalletOnServer(db, inv.userId, user);
 
+          // Pre-compute exact IST slab timestamps for each newly credited cycle
+          let slotCursor = firstSlabStart;
+          for (let s = 1; s <= currentCompleted; s++) {
+            slotCursor = getNextFixedCycleTimestamp(slotCursor + 1000);
+          }
+
           for (let c = 1; c <= elapsedCycles; c++) {
             const cNum = currentCompleted + c;
+            slotCursor = getNextFixedCycleTimestamp(slotCursor + 1000);
+            const cycleTs = Math.min(slotCursor, now);
             const refId = `CYC${Math.floor(10000000 + Math.random() * 90000000)}`;
-            const txnId = `txn-cyc-${inv.id}-${cNum}`;
-            const existing = (db.transactions || []).some(t => t.id === txnId || (t.userId === inv.userId && t.note && t.note.includes(`6-Hour Cycle #${cNum}`) && t.note.includes(inv.planName)));
+            const txnId = `txn-cyc-r261206-${inv.id}-${cNum}`;
+            const existing = (db.transactions || []).some(t => t.id === txnId);
             if (!existing) {
               db.transactions.unshift({
                 id: txnId,
@@ -1944,8 +2127,8 @@ function processServerSideCycles(db: ServerDB): boolean {
                 userPhone: inv.userPhone || (user ? user.phone : "+91 7808056040"),
                 type: "RETURN_PAYOUT",
                 amount: cyclePayout,
-                date: new Date().toISOString(),
-                timestamp: now,
+                date: new Date(cycleTs).toISOString(),
+                timestamp: cycleTs,
                 status: "SUCCESS",
                 referenceId: refId,
                 note: isRoyaltyPlan
@@ -1959,7 +2142,7 @@ function processServerSideCycles(db: ServerDB): boolean {
           }
         }
       } else {
-        const nextEnd = getNextFixedCycleTimestamp(now);
+        const nextEnd = getNextFixedCycleTimestamp(Math.max(now, firstSlabStart));
         const nextStart = nextEnd - 6 * 3600 * 1000;
         if (!inv.currentCycleEndTimestamp || inv.currentCycleEndTimestamp <= now) {
           inv.currentCycleStartTimestamp = nextStart;
@@ -2028,15 +2211,15 @@ function ensureDb(): ServerDB {
             planNameHi: "641-दिवसीय हाई यील्ड ग्रोथ प्लान",
             planUniqueId: "STP-641D-89421",
             investedAmount: 100000,
-            dailyRoiPercent: 0.160,
-            dailyReturnAmount: 160,
+            dailyRoiPercent: 0.164,
+            dailyReturnAmount: 164,
             durationDays: 641,
             daysCompleted: 0,
             earnedSoFar: 40,
             totalEarnedSoFar: 40,
             unclaimedEarnings: 40,
             claimedSoFar: 0,
-            totalExpectedReturn: 202560,
+            totalExpectedReturn: 205124,
             startDate: "2026-09-16T15:23:23.901Z",
             endDate: "2028-06-19T15:23:23.901Z",
             status: "ACTIVE",
@@ -2216,15 +2399,50 @@ function ensureDb(): ServerDB {
     if (!parsed.wallets || typeof parsed.wallets !== "object") parsed.wallets = {};
     if (!parsed.investments || !Array.isArray(parsed.investments)) parsed.investments = [];
     if (!parsed.transactions || !Array.isArray(parsed.transactions)) parsed.transactions = [];
-    if (!parsed.plans || !Array.isArray(parsed.plans) || parsed.plans.length === 0) parsed.plans = DEFAULT_PLANS;
+    if (!parsed.plans || !Array.isArray(parsed.plans) || parsed.plans.length === 0) {
+      parsed.plans = DEFAULT_PLANS;
+      needsSave = true;
+    } else {
+      parsed.plans = parsed.plans.map((p: any) => {
+        if (
+          p &&
+          p.id === "short-term" &&
+          (p.dailyRoiPercent === 0.16 ||
+            p.dailyRoiPercent === 0.164 ||
+            String(p.tagHi || "").includes("0.040%") ||
+            String(p.descriptionHi || "").includes("0.040%"))
+        ) {
+          needsSave = true;
+          return { ...DEFAULT_PLANS[0] };
+        }
+        if (
+          p &&
+          p.id === "daily-deposit" &&
+          (String(p.description || "").includes("30 days") ||
+            String(p.descriptionHi || "").includes("30 दिन") ||
+            String(p.tagHi || "").includes("30 दिन") ||
+            !String(p.descriptionHi || "").includes("बकाया (Dues)"))
+        ) {
+          needsSave = true;
+          const defaultDailyPlan = DEFAULT_PLANS.find((dp) => dp.id === "daily-deposit");
+          return defaultDailyPlan ? { ...defaultDailyPlan } : p;
+        }
+        return p;
+      });
+    }
     if (!parsed.rules || typeof parsed.rules !== "object") {
       parsed.rules = DEFAULT_RULES;
+      needsSave = true;
     } else {
       parsed.rules = {
         ...DEFAULT_RULES,
         ...parsed.rules,
         isReferralEnabled: parsed.rules.isReferralEnabled === true,
       };
+      if (parsed.rules.shortTerm6hRate === 0.04 || parsed.rules.shortTerm6hRate === 0.040 || !parsed.rules.shortTerm6hRate) {
+        parsed.rules.shortTerm6hRate = 0.041;
+        needsSave = true;
+      }
       // Migrate legacy 2662307 error to official 8662307
       if (parsed.rules.companyBankAccountNumber === "924010002662307") {
         parsed.rules.companyBankAccountNumber = "924010008662307";
@@ -2466,7 +2684,7 @@ function ensureDb(): ServerDB {
         investedAmount: 100000,
         dailyRoiPercent: 0.164,
         dailyReturnAmount: 164,
-        totalExpectedReturn: 202560,
+        totalExpectedReturn: 205124,
         earnedSoFar: 440,
         claimedSoFar: 0,
         unclaimedEarnings: 440,
@@ -2527,8 +2745,8 @@ function ensureDb(): ServerDB {
         planNameHi: "641-दिवसीय हाई यील्ड ग्रोथ प्लान",
         planUniqueId: "STP-641D-75641",
         investedAmount: 100000,
-        dailyRoiPercent: 0.16,
-        dailyReturnAmount: 160,
+        dailyRoiPercent: 0.164,
+        dailyReturnAmount: 164,
         durationDays: 641,
         daysCompleted: 0,
         earnedSoFar: 10560,
@@ -2548,7 +2766,7 @@ function ensureDb(): ServerDB {
         cyclesCompleted: 264,
         totalWithdrawn: 880,
         cycleDurationHours: 6,
-        cycleReturnAmount: 40
+        cycleReturnAmount: 41
       }
     ];
 
@@ -2580,7 +2798,91 @@ function ensureDb(): ServerDB {
           i.daysCompleted = 0;
           needsSave = true;
         }
+        if (i.planId === "short-term" && (i.dailyRoiPercent === 0.16 || i.dailyRoiPercent === 0.164 || !i.cycleReturnAmount || i.cycleReturnAmount === 40)) {
+          i.dailyRoiPercent = 0.164;
+          i.dailyReturnAmount = Math.round(((i.investedAmount * 0.164) / 100) * 100) / 100;
+          i.cycleReturnAmount = Math.round(((i.investedAmount * 0.041) / 100) * 100) / 100;
+          i.totalExpectedReturn = Math.round(i.investedAmount * (1 + (0.164 * (i.durationDays || 641)) / 100));
+          needsSave = true;
+        }
       });
+    }
+
+    // Update short-term 6-hour cycle transactions from ₹40 to ₹41 (0.041% per 6h / 0.164% daily)
+    if (Array.isArray(parsed.transactions)) {
+      const shortTermInvIds = new Set(
+        (parsed.investments || []).filter((i: any) => i && i.planId === "short-term").map((i: any) => i.id)
+      );
+      parsed.transactions.forEach((t: any) => {
+        if (!t || t.type !== "RETURN_PAYOUT") return;
+        const tid = String(t.id || "");
+        const belongsToShortTerm =
+          Array.from(shortTermInvIds).some((invId) => tid.includes(String(invId))) ||
+          String(t.note || "").includes("641-Day");
+        if (belongsToShortTerm && Number(t.amount) === 40) {
+          t.amount = 41;
+          if (typeof t.note === "string") t.note = t.note.replace(/₹40\b/g, "₹41");
+          if (typeof t.noteHi === "string") t.noteHi = t.noteHi.replace(/₹40\b/g, "₹41");
+          needsSave = true;
+        }
+      });
+    }
+
+    // 6 Dec 2026 global earning reset migration: zero pre-reset earning balances & purge pre-reset cycle payouts
+    const hasPendingResetInv = (parsed.investments || []).some((i: any) => {
+      if (!i || i.status !== "ACTIVE") return false;
+      if (i.planId === "daily-deposit" || i.planId === "fixed-deposit") return false;
+      const lockEnd = i.lockedUntilTimestamp || ((i.activationTimestamp || new Date(i.startDate || 0).getTime()) + 24 * 3600 * 1000);
+      return lockEnd < EARNING_RESET_CUTOFF_MS && (!i.earningResetAt || Number(i.earningResetAt) < EARNING_RESET_CUTOFF_MS);
+    });
+    if (!parsed.rules.earningResetTimestamp || Number(parsed.rules.earningResetTimestamp) < EARNING_RESET_CUTOFF_MS || hasPendingResetInv) {
+      // Remove pre-reset cycle payouts (keep all withdrawals, deposits, etc.)
+      if (Array.isArray(parsed.transactions)) {
+        parsed.transactions = parsed.transactions.filter((t: any) => {
+          if (!t) return false;
+          if (t.type === "RETURN_PAYOUT") {
+            const idStr = String(t.id || "");
+            const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+            if ((idStr.startsWith("txn-cyc-") && !idStr.startsWith("txn-cyc-r261206-")) || ts < EARNING_RESET_CUTOFF_MS) {
+              return false;
+            }
+          }
+          return true;
+        });
+      }
+      // Reset all active pre-reset investments to 0 before re-crediting post-2:00 AM IST cycles
+      if (Array.isArray(parsed.investments)) {
+        parsed.investments.forEach((i: any) => {
+          if (!i || i.status !== "ACTIVE") return;
+          if (i.planId === "daily-deposit" || i.planId === "fixed-deposit") return;
+          const lockEnd = i.lockedUntilTimestamp || ((i.activationTimestamp || new Date(i.startDate || 0).getTime()) + 24 * 3600 * 1000);
+          if (lockEnd < EARNING_RESET_CUTOFF_MS) {
+            i.completedCyclesCount = 0;
+            i.cyclesCompleted = 0;
+            i.earnedSoFar = 0;
+            i.totalEarnedSoFar = 0;
+            i.unclaimedEarnings = 0;
+            i.claimedSoFar = 0;
+            i.totalWithdrawn = 0;
+            i.earningResetAt = EARNING_RESET_CUTOFF_MS;
+          } else {
+            i.earningResetAt = EARNING_RESET_CUTOFF_MS;
+          }
+        });
+      }
+      // Zero all users' earning balances in wallets while keeping cashBalance, gpBalance, and totalInvested intact
+      if (parsed.wallets && typeof parsed.wallets === "object") {
+        Object.keys(parsed.wallets).forEach((wk) => {
+          if (parsed.wallets[wk] && typeof parsed.wallets[wk] === "object") {
+            parsed.wallets[wk].totalEarned = 0;
+            parsed.wallets[wk].royaltyEarned = 0;
+            parsed.wallets[wk].totalWithdrawn = 0;
+          }
+        });
+      }
+      parsed.rules.earningResetTimestamp = EARNING_RESET_CUTOFF_MS;
+      parsed.lastUpdated = new Date().toISOString();
+      needsSave = true;
     }
 
     // Run dynamic cycle calculation to ensure all active plans reflect exact IST time cycles
@@ -3154,24 +3456,31 @@ async function startServer() {
             if (!iLocal) {
               invMap.set(iRemote.id, iRemote);
             } else {
-              // Prefer whichever record has higher cyclesCompleted or higher earnedSoFar, preserving max progress
-              const localCycles = Math.max(iLocal.completedCyclesCount || 0, iLocal.cyclesCompleted || 0);
-              const remoteCycles = Math.max(iRemote.completedCyclesCount || 0, iRemote.cyclesCompleted || 0);
-              const localEarned = Math.max(iLocal.earnedSoFar || 0, iLocal.totalEarnedSoFar || 0);
-              const remoteEarned = Math.max(iRemote.earnedSoFar || 0, iRemote.totalEarnedSoFar || 0);
-              
-              const maxCycles = Math.max(localCycles, remoteCycles);
-              const maxEarned = Math.max(localEarned, remoteEarned);
+              const prevReset = Number(iLocal.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+              const incReset = Number(iRemote.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+              if (prevReset && !incReset) {
+                invMap.set(iRemote.id, { ...iRemote, ...iLocal });
+              } else if (incReset && !prevReset) {
+                invMap.set(iRemote.id, { ...iLocal, ...iRemote });
+              } else {
+                const localCycles = Math.max(iLocal.completedCyclesCount || 0, iLocal.cyclesCompleted || 0);
+                const remoteCycles = Math.max(iRemote.completedCyclesCount || 0, iRemote.cyclesCompleted || 0);
+                const localEarned = Math.max(iLocal.earnedSoFar || 0, iLocal.totalEarnedSoFar || 0);
+                const remoteEarned = Math.max(iRemote.earnedSoFar || 0, iRemote.totalEarnedSoFar || 0);
 
-              const mergedInv = {
-                ...iLocal,
-                ...iRemote,
-                completedCyclesCount: maxCycles,
-                cyclesCompleted: maxCycles,
-                earnedSoFar: maxEarned,
-                totalEarnedSoFar: maxEarned,
-              };
-              invMap.set(iRemote.id, mergedInv);
+                const maxCycles = Math.max(localCycles, remoteCycles);
+                const maxEarned = Math.max(localEarned, remoteEarned);
+
+                const mergedInv = {
+                  ...iLocal,
+                  ...iRemote,
+                  completedCyclesCount: maxCycles,
+                  cyclesCompleted: maxCycles,
+                  earnedSoFar: maxEarned,
+                  totalEarnedSoFar: maxEarned,
+                };
+                invMap.set(iRemote.id, mergedInv);
+              }
             }
           });
 
@@ -3213,6 +3522,13 @@ async function startServer() {
           (localTransactions || []).forEach((t: any) => { if (t?.id) txnMap.set(t.id, t); });
           (remoteDb.transactions || []).forEach((t: any) => {
             if (t?.id) {
+              if (t.type === "RETURN_PAYOUT") {
+                const idStr = String(t.id || "");
+                const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+                if ((idStr.startsWith("txn-cyc-") && !idStr.startsWith("txn-cyc-r261206-")) || ts < EARNING_RESET_CUTOFF_MS) {
+                  return;
+                }
+              }
               const fixedT = (t.id === "WTH3260749976" || t.referenceId === "WTH3260749976")
                 ? { ...t, userId: "usr-1790000000555", userLoginId: "7564841400", userPhone: "+91 7564841400", userName: "Amit Kumar", method: "UPI: 7564841400@ptyes", destinationDetails: "UPI: 7564841400@ptyes" }
                 : t;
@@ -3334,10 +3650,18 @@ async function startServer() {
                 if (!li) {
                   invMap.set(ri.id, ri);
                 } else {
-                  const maxCycles = Math.max(li.completedCyclesCount || 0, ri.completedCyclesCount || 0);
-                  const maxEarned = Math.max(li.earnedSoFar || 0, ri.earnedSoFar || 0);
-                  const maxWithdrawn = Math.max(li.totalWithdrawn || 0, ri.totalWithdrawn || 0);
-                  invMap.set(ri.id, { ...li, ...ri, completedCyclesCount: maxCycles, cyclesCompleted: maxCycles, earnedSoFar: maxEarned, totalEarnedSoFar: maxEarned, totalWithdrawn: maxWithdrawn });
+                  const prevReset = Number(li.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+                  const incReset = Number(ri.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+                  if (prevReset && !incReset) {
+                    invMap.set(ri.id, { ...ri, ...li });
+                  } else if (incReset && !prevReset) {
+                    invMap.set(ri.id, { ...li, ...ri });
+                  } else {
+                    const maxCycles = Math.max(li.completedCyclesCount || 0, ri.completedCyclesCount || 0);
+                    const maxEarned = Math.max(li.earnedSoFar || 0, ri.earnedSoFar || 0);
+                    const maxWithdrawn = Math.max(li.totalWithdrawn || 0, ri.totalWithdrawn || 0);
+                    invMap.set(ri.id, { ...li, ...ri, completedCyclesCount: maxCycles, cyclesCompleted: maxCycles, earnedSoFar: maxEarned, totalEarnedSoFar: maxEarned, totalWithdrawn: maxWithdrawn });
+                  }
                 }
               });
               currentDb.investments = Array.from(invMap.values());
@@ -3348,6 +3672,13 @@ async function startServer() {
               (currentDb.transactions || []).forEach((t: any) => { if (t?.id) tMap.set(t.id, t); });
               remote.transactions.forEach((rt: any) => {
                 if (!rt?.id) return;
+                if (rt.type === "RETURN_PAYOUT") {
+                  const idStr = String(rt.id || "");
+                  const ts = Number(rt.timestamp || (rt.date ? new Date(rt.date).getTime() : 0));
+                  if ((idStr.startsWith("txn-cyc-") && !idStr.startsWith("txn-cyc-r261206-")) || ts < EARNING_RESET_CUTOFF_MS) {
+                    return;
+                  }
+                }
                 const lt = tMap.get(rt.id);
                 if (!lt) {
                   tMap.set(rt.id, rt);
@@ -4407,6 +4738,194 @@ async function startServer() {
       success: true,
       investment: finalInv,
       wallet: effectiveUserId ? db.wallets[effectiveUserId] : undefined,
+    });
+  });
+
+  // POST: Pay Daily Deposit Installment (supports clearing 1 or multiple due days, 24h interest starts from exact deposit timestamp)
+  app.post("/api/investments/daily-deposit", (req, res) => {
+    const { investmentId, userId, amount: rawAmount, daysToPay: rawDaysToPay, autoSwapCash = true } = req.body || {};
+    if (!investmentId || (!rawAmount && !rawDaysToPay)) {
+      return res.status(400).json({ success: false, error: "Invalid daily deposit payload" });
+    }
+
+    const db = ensureDb();
+    const idx = db.investments.findIndex((i) => i.id === investmentId);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, error: "Daily deposit plan not found" });
+    }
+
+    const inv: any = db.investments[idx];
+    if (inv.planId !== "daily-deposit" || inv.status !== "ACTIVE") {
+      return res.status(400).json({ success: false, error: "Plan is not an active Daily Deposit plan" });
+    }
+
+    const durationDays = Number(inv.durationDays || 180);
+    const activation = Number(inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : Date.now()));
+    const dailyInstallment = Number(inv.dailyInstallmentAmount || 100);
+    const currentDepositDays = Number(inv.depositDaysCount || 1);
+    const remainingPlanDays = Math.max(0, durationDays - currentDepositDays);
+    if (remainingPlanDays <= 0) {
+      return res.status(400).json({ success: false, error: "All 180 daily deposits are already completed" });
+    }
+
+    const requestedDays = rawDaysToPay
+      ? Math.max(1, Math.floor(Number(rawDaysToPay)))
+      : Math.max(1, Math.round(Number(rawAmount) / Math.max(1, dailyInstallment)));
+    const daysCovered = Math.min(remainingPlanDays, requestedDays);
+    const depositAmount = round2Server(Number(rawAmount) > 0 && !rawDaysToPay ? Number(rawAmount) : daysCovered * dailyInstallment);
+    if (depositAmount <= 0) {
+      return res.status(400).json({ success: false, error: "Deposit amount must be positive" });
+    }
+
+    const effectiveUserId = userId || inv.userId;
+    const user = findUserInDb(db, effectiveUserId);
+    const existingWallet = getBestUserWallet(db, effectiveUserId, user);
+    const wallet: Wallet = { ...DEFAULT_WALLET, ...existingWallet };
+
+    const gpBal = Number(wallet.gpBalance || 0);
+    const cashBal = Number(wallet.cashBalance || 0);
+    let swappedCash = 0;
+
+    if (gpBal < depositAmount) {
+      const shortfall = depositAmount - gpBal;
+      if (!autoSwapCash || cashBal < shortfall) {
+        return res.status(400).json({
+          success: false,
+          error: `Insufficient GP/Cash balance. Required: ₹${depositAmount}, Available GP: ₹${gpBal}, Cash: ₹${cashBal}`,
+        });
+      }
+      swappedCash = shortfall;
+      wallet.cashBalance = round2Server(cashBal - shortfall);
+      wallet.gpBalance = round2Server(gpBal + shortfall);
+    }
+
+    if ((db.treasury?.balance || 0) < depositAmount) {
+      return res.status(400).json({ success: false, error: "Treasury allocation window temporarily full" });
+    }
+
+    const now = Date.now();
+    wallet.gpBalance = round2Server(Math.max(0, (wallet.gpBalance || 0) - depositAmount));
+    wallet.totalInvested = round2Server((wallet.totalInvested || 0) + depositAmount);
+
+    const newDepositDays = currentDepositDays + daysCovered;
+    const newPrincipal = round2Server(Number(inv.investedAmount || 0) + depositAmount);
+    const rate = Number(inv.dailyRoiPercent || 4.90);
+    const newDailyInterest = round2Server((newPrincipal * rate) / 100);
+    const baseHistory = Array.isArray(inv.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
+      ? [...inv.dailyDepositHistory]
+      : [
+          {
+            day: 1,
+            daysCovered: currentDepositDays,
+            amount: Number(inv.investedAmount || 0),
+            principalAfter: Number(inv.investedAmount || 0),
+            timestamp: activation,
+            date: new Date(activation).toISOString(),
+            interestCyclesCredited: Number(inv.interestDaysCredited ?? inv.daysCompleted ?? 0),
+          },
+        ];
+    baseHistory.push({
+      day: newDepositDays,
+      daysCovered,
+      amount: depositAmount,
+      principalAfter: newPrincipal,
+      timestamp: now,
+      date: new Date(now).toISOString(),
+      method: swappedCash > 0 ? "GP + Auto-Swap" : "GP Wallet",
+      interestCyclesCredited: 0,
+    });
+
+    const elapsedDays = Math.min(durationDays, Math.max(0, Math.floor((now - activation) / 86400000)));
+    const expectedScheduleDays = Math.min(durationDays, elapsedDays + 1);
+    const pendingDueDays = Math.max(0, expectedScheduleDays - newDepositDays);
+    const pendingDueAmount = round2Server(pendingDueDays * dailyInstallment);
+
+    const updatedInv = {
+      ...inv,
+      investedAmount: newPrincipal,
+      depositDaysCount: newDepositDays,
+      lastDepositTimestamp: now,
+      dailyReturnAmount: newDailyInterest,
+      pendingDueDays,
+      pendingDueAmount,
+      dailyDepositHistory: baseHistory,
+    };
+    db.investments[idx] = updatedInv;
+
+    const cleanId = String(effectiveUserId || "").trim();
+    const keysToSave = new Set<string>();
+    if (cleanId) keysToSave.add(cleanId);
+    if (user?.id) keysToSave.add(user.id);
+    if (user?.loginId) keysToSave.add(user.loginId);
+    if (user?.phone) {
+      const cleanP = user.phone.replace(/[^0-9]/g, "");
+      if (cleanP) keysToSave.add(cleanP);
+      if (cleanP.length >= 10) keysToSave.add(cleanP.slice(-10));
+    }
+    keysToSave.forEach((k) => {
+      if (k) db.wallets[k] = { ...wallet };
+    });
+
+    const txRef = `DDP${Math.floor(10000000 + Math.random() * 90000000)}`;
+    const newTx: any = {
+      id: `txn-ddp-inst-${now}-${Math.floor(100 + Math.random() * 900)}`,
+      userId: user?.id || effectiveUserId,
+      userLoginId: user?.loginId || inv.userLoginId,
+      userName: user?.name || inv.userName || "Investor",
+      userPhone: user?.phone || inv.userPhone || "",
+      type: "INVEST",
+      amount: depositAmount,
+      date: new Date(now).toISOString(),
+      timestamp: now,
+      status: "SUCCESS",
+      method: swappedCash > 0 ? "GP + Cash Auto-Swap" : "GP Wallet",
+      referenceId: txRef,
+      note: daysCovered > 1
+        ? `Cleared ${daysCovered} Days Daily Deposit Dues (Paid up to Day #${newDepositDays}/${durationDays}): +₹${depositAmount}. Interest (${rate}%) starts after 24h.`
+        : `Daily Deposit Installment Day #${newDepositDays}/${durationDays}: +₹${depositAmount}. Interest (${rate}%) starts after 24h.`,
+      noteHi: daysCovered > 1
+        ? `${daysCovered} दिनों की बकाया किश्त जमा (दिन #${newDepositDays}/${durationDays}): +₹${depositAmount} — अब से 24 घंटे बाद इस पर ${rate}% ब्याज जुड़ेगा।`
+        : `दैनिक जमा किश्त दिन #${newDepositDays}/${durationDays}: +₹${depositAmount} — अब से 24 घंटे बाद इस पर ${rate}% ब्याज जुड़ेगा।`,
+    };
+    db.transactions.unshift(newTx);
+
+    const prevTreasuryBal = db.treasury.balance || 0;
+    db.treasury.balance = Math.max(0, prevTreasuryBal - depositAmount);
+    db.treasury.totalTransferredToUsers = (db.treasury.totalTransferredToUsers || 0) + depositAmount;
+    db.treasury.totalDeducted = (db.treasury.totalDeducted || 0) + depositAmount;
+    const tLog = {
+      id: `tlog-ddp-${now}-${Math.floor(1000 + Math.random() * 9000)}`,
+      timestamp: now,
+      date: new Date(now).toISOString(),
+      type: "ADMIN_DEDUCT",
+      amount: depositAmount,
+      balanceBefore: prevTreasuryBal,
+      balanceAfter: db.treasury.balance,
+      reason: `Daily Deposit (${daysCovered}d) up to Day #${newDepositDays} by ${user?.name || effectiveUserId}: ₹${depositAmount}`,
+      reasonHi: `दैनिक जमा (${daysCovered} दिन की किश्त #${newDepositDays}) (${user?.name || effectiveUserId}): ₹${depositAmount}`,
+      actor: "System (Daily Deposit)",
+      referenceId: updatedInv.id,
+    };
+    db.treasuryLogs.unshift(tLog);
+    syncAdminWalletWithTreasury(db);
+
+    saveDb(db, true);
+
+    broadcastRealtimeEvent("investment_updated", { investment: updatedInv, userId: effectiveUserId, wallet, timestamp: now });
+    keysToSave.forEach((k) => {
+      if (k) broadcastRealtimeEvent("wallet_updated", { userId: k, wallet, timestamp: now });
+    });
+    broadcastRealtimeEvent("treasury_updated", { treasury: db.treasury, logs: db.treasuryLogs, timestamp: now });
+    broadcastRealtimeEvent("state_changed", { type: "DAILY_DEPOSIT_INSTALLMENT", timestamp: now });
+
+    res.json({
+      success: true,
+      investment: updatedInv,
+      wallet,
+      transaction: newTx,
+      treasury: db.treasury,
+      treasuryLog: tLog,
+      swappedCash,
     });
   });
 

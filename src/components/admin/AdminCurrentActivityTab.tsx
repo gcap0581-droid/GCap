@@ -875,7 +875,7 @@ export const AdminCurrentActivityTab: React.FC<AdminCurrentActivityTabProps> = (
             /* ELEGANT MOBILE & DESKTOP RESPONSIVE CARD VIEW */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredInvestments.map((inv, idx) => {
-                const dailyReturn = inv.dailyReturnAmount || ((inv.investedAmount * (inv.dailyRoiPercent || 0.160)) / 100);
+                const dailyReturn = inv.dailyReturnAmount || ((inv.investedAmount * (inv.dailyRoiPercent || 0.164)) / 100);
                 const planCode = inv.planUniqueCode || inv.planId || 'PLAN';
                 return (
                   <div
@@ -980,7 +980,7 @@ export const AdminCurrentActivityTab: React.FC<AdminCurrentActivityTabProps> = (
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono text-slate-300">
                   {filteredInvestments.map((inv, idx) => {
-                    const dailyReturn = inv.dailyReturnAmount || ((inv.investedAmount * (inv.dailyRoiPercent || 0.160)) / 100);
+                    const dailyReturn = inv.dailyReturnAmount || ((inv.investedAmount * (inv.dailyRoiPercent || 0.164)) / 100);
                     const planCode = inv.planUniqueCode || inv.planId || 'PLAN';
                     return (
                       <tr key={`${inv.id || 'inv'}-${idx}`} className="hover:bg-slate-800/40 transition-colors">

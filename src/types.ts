@@ -85,6 +85,26 @@ export interface ActiveInvestment {
   royaltyDaysCompleted?: number;
   principalWithdrawnAt1461D?: boolean;
   certificateType?: 'STP_641D' | 'LTP_365D' | 'LTP_ROYALTY_MASTER' | 'DDP_180D' | 'FD_730D';
+  earningResetAt?: number;
+  // Daily Deposit Plan (180-Day Lock) properties
+  dailyInstallmentAmount?: number;
+  depositDaysCount?: number;
+  lastDepositTimestamp?: number;
+  interestDaysCredited?: number;
+  nextInterestTimestamp?: number;
+  autoDailyDeposit?: boolean;
+  pendingDueDays?: number;
+  pendingDueAmount?: number;
+  dailyDepositHistory?: Array<{
+    day: number;
+    amount: number;
+    daysCovered?: number;
+    principalAfter: number;
+    timestamp: number;
+    date: string;
+    method?: string;
+    interestCyclesCredited?: number;
+  }>;
 }
 
 export type TransactionType =

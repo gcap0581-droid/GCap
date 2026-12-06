@@ -22,6 +22,7 @@ import {
   reconcileUserWallet,
 } from './storage';
 import { apiFetch, isDirectServerHost } from './apiConfig';
+import { EARNING_RESET_CUTOFF_MS } from './cycleTiming';
 import { recordDeletedUserId, isUserDeleted } from './authStorage';
 import {
   fetchFullFirestoreState,
@@ -386,7 +387,7 @@ export async function fetchCentralState(
       (a, b) => (b.timestamp || new Date(b.date || 0).getTime()) - (a.timestamp || new Date(a.date || 0).getTime())
     );
 
-    // Union investments by id, keeping max cycle/earned progress
+    // Union investments by id, respecting 6 Dec 2026 earning reset epoch
     const invMap = new Map<string, ActiveInvestment>();
     const addInv = (inv: ActiveInvestment) => {
       if (!inv?.id) return;
@@ -394,6 +395,16 @@ export async function fetchCentralState(
       if (!prev) {
         invMap.set(inv.id, inv);
       } else {
+        const prevReset = Number(prev.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+        const incReset = Number(inv.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+        if (incReset && !prevReset) {
+          invMap.set(inv.id, { ...prev, ...inv });
+          return;
+        }
+        if (prevReset && !incReset) {
+          invMap.set(inv.id, { ...inv, ...prev });
+          return;
+        }
         const maxCycles = Math.max(prev.completedCyclesCount || 0, inv.completedCyclesCount || 0);
         const maxEarned = Math.max(prev.earnedSoFar || 0, inv.earnedSoFar || 0);
         const maxWithdrawn = Math.max(prev.totalWithdrawn || 0, inv.totalWithdrawn || 0);
@@ -939,6 +950,51 @@ export async function apiUpdateInvestment(
     return { success: true, investment, wallet: updatedWallet };
   } catch (fsErr: any) {
     return { success: false, error: fsErr.message };
+  }
+}
+
+export async function apiPayDailyDepositInstallment(
+  investmentId: string,
+  userId: string,
+  amount: number,
+  autoSwapCash: boolean = true,
+  daysToPay: number = 1
+): Promise<{
+  success: boolean;
+  investment?: ActiveInvestment;
+  wallet?: Wallet;
+  transaction?: Transaction;
+  treasury?: CompanyTreasury;
+  treasuryLog?: TreasuryLog;
+  error?: string;
+}> {
+  try {
+    const res = await apiFetch(`${API_BASE}/investments/daily-deposit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ investmentId, userId, amount, daysToPay, autoSwapCash }),
+    });
+    const data = await res.json().catch(() => null);
+    if (data && data.success) {
+      if (data.investment) {
+        updateFirestoreBridgeCache({ investments: [data.investment] }, { isFullSnapshot: false });
+        saveInvestmentsToFirestore([data.investment]).catch(() => {});
+      }
+      if (data.transaction) {
+        updateFirestoreBridgeCache({ transactions: [data.transaction] }, { isFullSnapshot: false });
+        saveTransactionsToFirestore([data.transaction]).catch(() => {});
+      }
+      if (data.wallet && userId) {
+        const { aliases } = findUserAndAllAliases(userId, getCachedFirestoreState()?.users || []);
+        const wMap: Record<string, Wallet> = {};
+        aliases.forEach((a) => { if (a) wMap[a] = data.wallet; });
+        saveWalletsToFirestore(wMap).catch(() => {});
+      }
+      return data;
+    }
+    return { success: false, error: data?.error || 'Failed to submit daily deposit installment' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Network error' };
   }
 }
 

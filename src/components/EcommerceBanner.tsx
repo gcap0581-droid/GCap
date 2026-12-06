@@ -38,11 +38,11 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
       id: 'deal-short-term',
       tag: isHi ? '⚡ शॉर्ट टर्म निवेश प्लान (641 दिन)' : '⚡ SHORT TERM INVESTMENT PLAN (641 DAYS)',
       tagColor: 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 font-black',
-      title: isHi ? 'शॉर्ट टर्म प्लान (641D लॉक) • हर 6 घंटे 0.040% GP' : 'Short Term Plan (641D Lock) • 0.040% GP Every 6h',
+      title: isHi ? 'शॉर्ट टर्म प्लान (641D लॉक) • हर 6 घंटे 0.041% GP' : 'Short Term Plan (641D Lock) • 0.041% GP Every 6h',
       desc: isHi
-        ? 'न्यूनतम ₹1,00,000 • हर 6h में 0.040% GP ऑटो-क्रेडिट • परिपक्वता पर पूरा मूलधन वापसी'
-        : 'Min ₹1,00,000 • 0.040% GP auto-credited every 6h • Full Principal return at maturity',
-      badgeText: '0.160%/DAY',
+        ? 'न्यूनतम ₹1,00,000 • हर 6h में 0.041% GP ऑटो-क्रेडिट • परिपक्वता पर पूरा मूलधन वापसी'
+        : 'Min ₹1,00,000 • 0.041% GP auto-credited every 6h • Full Principal return at maturity',
+      badgeText: '0.164%/DAY',
       badgeSub: isHi ? '641 दिन लॉक' : '641-Day Maturity',
       ctaText: isHi ? 'शॉर्ट टर्म प्लान चुनें' : 'View Short Term Plan',
       targetTab: 'plans' as const,

@@ -71,14 +71,14 @@ const COMMERCIAL_CHAPTERS: CommercialChapter[] = [
     durationSec: 34,
     timeLabel: '0:34',
     badge: '02 • 641-DAY GOLD PLAN',
-    titleHi: '641-दिन शॉर्ट टर्म गोल्ड प्लान (0.160%/दिन)',
-    titleEn: '641-Day Short Term Gold Plan (0.160%/Day)',
+    titleHi: '641-दिन शॉर्ट टर्म गोल्ड प्लान (0.164%/दिन)',
+    titleEn: '641-Day Short Term Gold Plan (0.164%/Day)',
     summaryHi:
-      'न्यूनतम ₹1,00,000 से असीमित • पहले 24 घंटे लॉक • प्रति 6 घंटे 0.040% GP (₹160/दिन प्रति ₹1 लाख) • परिपक्वता वापसी ₹2,02,560* • 100% मूलधन सुरक्षा।',
+      'न्यूनतम ₹1,00,000 से असीमित • पहले 24 घंटे लॉक • प्रति 6 घंटे 0.041% GP (₹160/दिन प्रति ₹1 लाख) • परिपक्वता वापसी ₹2,05,124* • 100% मूलधन सुरक्षा।',
     summaryEn:
-      '₹1,00,000 to Unlimited • First 24h lock • 0.040% GP every 6h (₹160/day per ₹1L) • Total maturity return ₹2,02,560* with 100% principal protection.',
+      '₹1,00,000 to Unlimited • First 24h lock • 0.041% GP every 6h (₹160/day per ₹1L) • Total maturity return ₹2,05,124* with 100% principal protection.',
     voiceText:
-      'हमारा सबसे लोकप्रिय 641-दिन का शॉर्ट टर्म गोल्ड प्लान! 1 लाख के निवेश पर हर 6 घंटे में 0.040% GP यानी रोज़ाना ₹160 का सीधा मुनाफा और 100% सुरक्षित मूलधन।',
+      'हमारा सबसे लोकप्रिय 641-दिन का शॉर्ट टर्म गोल्ड प्लान! 1 लाख के निवेश पर हर 6 घंटे में 0.041% GP यानी रोज़ाना ₹160 का सीधा मुनाफा और 100% सुरक्षित मूलधन।',
     imageUrl: '/assets/commercial/scene2_advisor.jpg',
     audioUrl: '/assets/audio/scene_2.wav',
   },
@@ -286,7 +286,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
 
   const handleCopyShareText = () => {
     const shareText = isHi
-      ? `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) - आधिकारिक Full HD (1080p) कंपनी वीडियो देखें:\n• 641-Day Short Term (0.160%/day)\n• 365-Day Royalty + 1461D\n• 6M Daily Deposit (+4.90%)\n• 24M Fixed Deposit (2x Return)\nWebsite: ${prof.websiteUrl || 'https://www.gcapopc.com'}\nVideo: ${window.location.origin}/api/download-promo-mp4`
+      ? `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) - आधिकारिक Full HD (1080p) कंपनी वीडियो देखें:\n• 641-Day Short Term (0.164%/day)\n• 365-Day Royalty + 1461D\n• 6M Daily Deposit (+4.90%)\n• 24M Fixed Deposit (2x Return)\nWebsite: ${prof.websiteUrl || 'https://www.gcapopc.com'}\nVideo: ${window.location.origin}/api/download-promo-mp4`
       : `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) Full HD Official Film:\n${window.location.origin}/api/download-promo-mp4`;
     navigator.clipboard?.writeText(shareText);
     setCopiedLink(true);
@@ -753,7 +753,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                         <span>{isHi ? 'योजनाएं जो वीडियो में बताई गई हैं:' : 'Schemes Featured in This Commercial:'}</span>
                       </div>
                       <ul className="space-y-1.5 text-[11px] text-slate-400">
-                        <li>• Short Term (641-Day): 0.160%/day (₹160 / ₹1L), Maturity ₹2,02,560*</li>
+                        <li>• Short Term (641-Day): 0.164%/day (₹164 / ₹1L), Maturity ₹2,05,124*</li>
                         <li>• Long Term & Royalty (365D + 1461D): 0.033% / 6h + Royalty</li>
                         <li>• Daily Deposit (6-Month): ₹100–₹1,000/day, +4.90% per deposit</li>
                         <li>• Fixed Deposit (24-Month): ₹5,000+, Guaranteed 2× Return</li>

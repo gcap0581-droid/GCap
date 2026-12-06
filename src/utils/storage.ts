@@ -1,6 +1,12 @@
 import { Wallet, ActiveInvestment, Transaction, BankAccountDetails, UserProfile } from '../types';
 import { INVESTMENT_PLANS } from './plansStorage';
-import { alignInvestmentCycleTimestamps } from './cycleTiming';
+import {
+  alignInvestmentCycleTimestamps,
+  EARNING_RESET_CUTOFF_MS,
+  CYCLE_EPOCH_BASE_AFTER_RESET_MS,
+  getNextFixedCycleTimestamp,
+  countElapsedFixedSlots,
+} from './cycleTiming';
 import { getStoredRules } from './rulesStorage';
 
 const STORAGE_KEYS = {
@@ -183,7 +189,7 @@ export function reconcileUserWallet(
   );
   const grossNormalEarned = round2(
     userInvs
-      .filter((i) => i.royaltyStage !== '1825D_ROYALTY')
+      .filter((i) => i.royaltyStage !== '1825D_ROYALTY' && !(i.planId === 'daily-deposit' && i.status === 'ACTIVE' && !i.isMatured))
       .reduce((sum, inv) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
   );
   const grossRoyaltyEarned = round2(
@@ -192,23 +198,29 @@ export function reconcileUserWallet(
       .reduce((sum, inv) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
   );
 
-  // Admin manual earning credits / referral bonuses (exclude cycle payouts already summed in inv.earnedSoFar)
+  // Admin manual earning credits / referral bonuses (exclude cycle & daily-deposit payouts already tracked on plans)
   const adminBonusEarned = round2(
     userTxns
-      .filter(
-        (t) =>
+      .filter((t) => {
+        const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+        return (
           t.status === 'SUCCESS' &&
+          ts >= EARNING_RESET_CUTOFF_MS &&
           (t.type === 'REFERRAL_BONUS' ||
             (t.type === 'RETURN_PAYOUT' &&
               !String(t.id || '').startsWith('txn-cyc-') &&
-              !String(t.id || '').startsWith('txn-cyc-init-')))
-      )
+              !String(t.id || '').startsWith('txn-cyc-init-') &&
+              !String(t.id || '').startsWith('txn-ddp-')))
+        );
+      })
       .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
   );
 
-  const activeWithdrawals = userTxns.filter(
-    (t) => t.type === 'WITHDRAWAL' && t.status !== 'REJECTED' && t.status !== 'FAILED'
-  );
+  // Only deduct withdrawals made on/after the 6 Dec 2026 earning reset cutoff
+  const activeWithdrawals = userTxns.filter((t) => {
+    const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+    return t.type === 'WITHDRAWAL' && t.status !== 'REJECTED' && t.status !== 'FAILED' && ts >= EARNING_RESET_CUTOFF_MS;
+  });
 
   let earningWithdrawn = 0;
   let royaltyWithdrawn = 0;
@@ -347,6 +359,69 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
   if (!Array.isArray(list)) return [];
   return list.map((inv) => {
     let item = { ...inv };
+
+    // Preserve Daily Deposit and Fixed Deposit plans intact without Short/Long Term overrides
+    if (item.planId === 'daily-deposit') {
+      const activation = item.activationTimestamp || (item.startDate ? new Date(item.startDate).getTime() : Date.now());
+      const duration = item.durationDays || 180;
+      const rate = item.dailyRoiPercent || 4.90;
+      const maturityTs = activation + duration * 86400 * 1000;
+      const isMatured = Boolean(item.isMatured || (item.daysCompleted || 0) >= duration || Date.now() >= maturityTs);
+      const earned = Math.round(Number(item.earnedSoFar ?? item.totalEarnedSoFar ?? 0) * 100) / 100;
+      const rawHistory = Array.isArray(item.dailyDepositHistory) && item.dailyDepositHistory.length > 0
+        ? item.dailyDepositHistory.map((h, idx) => ({
+            ...h,
+            day: Number(h.day || idx + 1),
+            amount: Number(h.amount || 0),
+            daysCovered: Number(h.daysCovered || 1),
+            principalAfter: Number(h.principalAfter || item.investedAmount || 0),
+            timestamp: Number(h.timestamp || activation),
+            date: h.date || new Date(Number(h.timestamp || activation)).toISOString(),
+            interestCyclesCredited: Number(h.interestCyclesCredited || 0),
+          }))
+        : [
+            {
+              day: 1,
+              amount: Number(item.investedAmount || 0),
+              daysCovered: Number(item.depositDaysCount || 1),
+              principalAfter: Number(item.investedAmount || 0),
+              timestamp: activation,
+              date: new Date(activation).toISOString(),
+              interestCyclesCredited: Number(item.interestDaysCredited ?? item.daysCompleted ?? 0),
+            },
+          ];
+      const totalPaidDays = rawHistory.reduce((sum, h) => sum + Number(h.daysCovered || 1), 0);
+      return {
+        ...item,
+        durationDays: duration,
+        dailyRoiPercent: rate,
+        dailyInstallmentAmount: item.dailyInstallmentAmount || item.investedAmount,
+        depositDaysCount: Math.max(Number(item.depositDaysCount || 0), totalPaidDays, 1),
+        interestDaysCredited: item.interestDaysCredited ?? item.daysCompleted ?? 0,
+        nextInterestTimestamp: item.nextInterestTimestamp || (activation + ((item.interestDaysCredited ?? item.daysCompleted ?? 0) + 1) * 86400 * 1000),
+        dailyReturnAmount: Math.round(((item.investedAmount * rate) / 100) * 100) / 100,
+        earnedSoFar: earned,
+        totalEarnedSoFar: earned,
+        unclaimedEarnings: typeof item.unclaimedEarnings === 'number' ? item.unclaimedEarnings : earned,
+        activationTimestamp: activation,
+        isInitialLockCompleted: true,
+        isMatured,
+        certificateType: item.certificateType || 'DDP_180D',
+        dailyDepositHistory: rawHistory,
+      };
+    }
+
+    if (item.planId === 'fixed-deposit') {
+      const activation = item.activationTimestamp || (item.startDate ? new Date(item.startDate).getTime() : Date.now());
+      const duration = item.durationDays || 730;
+      return {
+        ...item,
+        durationDays: duration,
+        activationTimestamp: activation,
+        isInitialLockCompleted: true,
+        certificateType: item.certificateType || 'FD_730D',
+      };
+    }
     
     // Auto-migrate: convert any investments under 100,000 (1 Lakh) that are misclassified as short-term to the 365-day long-term plan
     if (item.investedAmount < 100000 && (item.planId === 'short-term' || item.durationDays === 641 || (item.planUniqueId && item.planUniqueId.startsWith('STP-641D')))) {
@@ -371,7 +446,7 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
     const investedAmount = item.investedAmount;
 
     // Load dynamic rates from rules with safe fallbacks
-    let shortRate = 0.040;
+    let shortRate = 0.041;
     let longRate = 0.033;
     try {
       const activeRules = getStoredRules();
@@ -409,18 +484,30 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
       currentCycleEndTimestamp: item.currentCycleEndTimestamp,
     });
 
-    const activeDailyRoi = isShortTerm ? (shortRate * 4) : (longRate * 4);
+    const activeDailyRoi = Math.round((isShortTerm ? shortRate * 4 : longRate * 4) * 1000) / 1000;
 
-    const completedCycles = Math.max(
-      item.completedCyclesCount || 0,
-      item.cyclesCompleted || 0
-    );
+    const needsResetBaseline =
+      (!item.earningResetAt || Number(item.earningResetAt) < EARNING_RESET_CUTOFF_MS) &&
+      lockedUntil < EARNING_RESET_CUTOFF_MS &&
+      item.status === 'ACTIVE' &&
+      item.planId !== 'daily-deposit' &&
+      item.planId !== 'fixed-deposit';
 
-    // Single Authoritative Source of Truth:
-    // If an authoritative earned amount is already saved on item (from Central Database), preserve it exactly.
-    // Do not overwrite it with completedCycles * cycleReturn which can distort manual additions / exact amounts.
+    let completedCycles = needsResetBaseline
+      ? 0
+      : Math.max(item.completedCyclesCount || 0, item.cyclesCompleted || 0);
+
+    if (needsResetBaseline && Date.now() >= lockedUntil) {
+      const firstSlab = getNextFixedCycleTimestamp(CYCLE_EPOCH_BASE_AFTER_RESET_MS);
+      completedCycles = countElapsedFixedSlots(firstSlab, Date.now());
+    }
+
     const maxAllowedReturn = cycleReturn * 4 * (duration || 365);
-    let dbEarned = (typeof item.earnedSoFar === 'number' && item.earnedSoFar > 0)
+    let dbEarned = needsResetBaseline
+      ? Math.round(completedCycles * cycleReturn * 100) / 100
+      : (typeof item.earnedSoFar === 'number' && item.earnedSoFar >= 0 && item.earningResetAt && Number(item.earningResetAt) >= EARNING_RESET_CUTOFF_MS)
+      ? item.earnedSoFar
+      : (typeof item.earnedSoFar === 'number' && item.earnedSoFar > 0)
       ? item.earnedSoFar
       : (typeof item.totalEarnedSoFar === 'number' && item.totalEarnedSoFar > 0)
       ? item.totalEarnedSoFar
@@ -432,23 +519,29 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
     }
     const earnedSoFar = Math.round(dbEarned * 100) / 100;
 
-    const unclaimedEarnings = (typeof item.unclaimedEarnings === 'number' && item.unclaimedEarnings > 0)
+    const claimedSoFar = needsResetBaseline ? 0 : (item.claimedSoFar || 0);
+    const totalWithdrawn = needsResetBaseline ? 0 : (item.totalWithdrawn || 0);
+    const unclaimedEarnings = needsResetBaseline
+      ? earnedSoFar
+      : (typeof item.unclaimedEarnings === 'number' && item.unclaimedEarnings >= 0)
       ? Math.round(item.unclaimedEarnings * 100) / 100
-      : Math.max(0, Math.round((earnedSoFar - (item.claimedSoFar || 0)) * 100) / 100);
+      : Math.max(0, Math.round((earnedSoFar - claimedSoFar) * 100) / 100);
 
     return {
       ...item,
+      earningResetAt: Math.max(Number(item.earningResetAt || 0), EARNING_RESET_CUTOFF_MS),
       userLoginId: (item.userLoginId === '917808056040' ? '7808056040' : item.userLoginId),
       planUniqueId,
       investedAmount,
       durationDays: duration,
       dailyRoiPercent: activeDailyRoi,
-      dailyReturnAmount: cycleReturn * 4,
-      totalExpectedReturn: cycleReturn * 4 * duration,
+      dailyReturnAmount: Math.round(cycleReturn * 4 * 100) / 100,
+      totalExpectedReturn: Math.round(cycleReturn * 4 * duration * 100) / 100,
       earnedSoFar,
       totalEarnedSoFar: earnedSoFar,
+      claimedSoFar,
       unclaimedEarnings,
-      totalWithdrawn: item.totalWithdrawn || 0,
+      totalWithdrawn,
       activationTimestamp: activation,
       lockedUntilTimestamp: lockedUntil,
       isInitialLockCompleted: isLockDone,
@@ -457,7 +550,8 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
       currentCycleStartTimestamp: alignedTiming.currentCycleStartTimestamp,
       currentCycleEndTimestamp: alignedTiming.currentCycleEndTimestamp,
       completedCyclesCount: completedCycles,
-      cycleReturnAmount: item.cycleReturnAmount || cycleReturn,
+      cyclesCompleted: completedCycles,
+      cycleReturnAmount: cycleReturn,
       daysCompleted: item.daysCompleted || 0,
     };
   });

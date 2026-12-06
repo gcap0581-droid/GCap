@@ -7,28 +7,28 @@ export const INVESTMENT_PLANS: InvestmentPlan[] = [
     id: 'short-term',
     name: 'Short Term Plan (641-Day Plan)',
     nameHi: 'शॉर्ट टर्म प्लान (641-Day Plan)',
-    dailyRoiPercent: 0.160,
+    dailyRoiPercent: 0.164,
     durationDays: 641,
     minAmount: 100000,
     maxAmount: 1000000000,
     payoutFrequency: 'Daily',
-    payoutFrequencyHi: 'हर 6 घंटे में 0.040% GP',
+    payoutFrequencyHi: 'हर 6 घंटे में 0.041% GP',
     risk: 'Low',
-    tag: '641 Days • First 24h Lock • 0.040%/6h GP',
-    tagHi: '641 दिन • पहले 24 घंटे का लॉक • हर 6h में 0.040% GP',
+    tag: '641 Days • First 24h Lock • 0.041%/6h GP',
+    tagHi: '641 दिन • पहले 24 घंटे का लॉक • हर 6h में 0.041% GP',
     badge: '⚡ 641-Day Short Term Plan (Min ₹1 Lakh)',
-    description: 'Special 641-day Short Term investment plan. Deposit ₹100,000 to Unlimited. First 24 hours lock. Earn 0.040% of your investment amount every 6 hours as GP automatically credited.',
-    descriptionHi: 'विशेष 641 दिवसीय शॉर्ट टर्म निवेश योजना। निवेश सीमा ₹1,00,000 से असीमित (Unlimited)। पहले 24 घंटे का लॉक। हर 6 घंटे में 0.040% GP स्वतः जमा।',
+    description: 'Special 641-day Short Term investment plan. Deposit ₹100,000 to Unlimited. First 24 hours lock. Earn 0.041% of your investment amount every 6 hours as GP automatically credited.',
+    descriptionHi: 'विशेष 641 दिवसीय शॉर्ट टर्म निवेश योजना। निवेश सीमा ₹1,00,000 से असीमित (Unlimited)। पहले 24 घंटे का लॉक। हर 6 घंटे में 0.041% GP स्वतः जमा।',
     features: [
       'न्यूनतम निवेश ₹1,00,000 से अधिकतम असीमित (Unlimited)',
       'परिपक्वता अवधि 641 दिन (पहले 24 घंटे का लॉक)',
-      'हर 6 घंटे में 0.040% GP लाभ',
+      'हर 6 घंटे में 0.041% GP लाभ',
       'महीने की 1 से 5 तारीख तक निकासी',
     ],
     featuresHi: [
       'न्यूनतम निवेश ₹1,00,000 से अधिकतम असीमित (Unlimited)',
       'परिपक्वता अवधि 641 दिन (पहले 24 घंटे का लॉक)',
-      'हर 6 घंटे में 0.040% GP लाभ',
+      'हर 6 घंटे में 0.041% GP लाभ',
       'महीने की 1 से 5 तारीख तक निकासी',
     ],
   },
@@ -70,49 +70,49 @@ export const INVESTMENT_PLANS: InvestmentPlan[] = [
     minAmount: 100,
     maxAmount: 1000,
     payoutFrequency: 'Daily',
-    payoutFrequencyHi: '30 दिन के अंतराल पर 4.90% रिटर्न',
+    payoutFrequencyHi: 'कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन लॉक',
     risk: 'Low',
-    tag: '6 Months • Daily Deposit • 4.90% Return after 30 Days Lag • Strict Maturity Lock',
-    tagHi: '6 महीने • दैनिक जमा • 30 दिन बाद 4.90% रिटर्न • पूर्ण लॉक-इन',
-    badge: '📅 Daily Deposit Plan (6 Months)',
-    description: 'Special 6-month Daily Deposit plan. Make daily deposits. Each deposit yields +4.90% profit exactly 30 days after that deposit. Strict lock-in until maturity (6 months + 30 days lag), after which withdrawal activates.',
-    descriptionHi: 'विशेष 6 महीने की दैनिक जमा योजना। प्रतिदिन राशि जमा करें। प्रत्येक जमा राशि पर 30 दिन बाद 4.90% मुनाफा जुड़ता है। परिपक्वता तक कोई समयपूर्व निकासी नहीं।',
+    tag: '180 Days • Daily Deposit • 4.90% Daily Interest on Balance • Withdraw After 180 Days',
+    tagHi: '180 दिन • दैनिक जमा • कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन बाद निकासी',
+    badge: '📅 Daily Deposit Plan (180 Days Lock)',
+    description: 'Special 180-day Daily Deposit plan. Deposit daily (₹100–₹1,000/day). Each deposited amount starts earning +4.90% daily interest every 24 hours from its deposit time. Unpaid days show as Pending Dues and earn no extra interest until deposited (existing deposits keep growing). Withdraw button unlocks only after 180 days.',
+    descriptionHi: 'विशेष 180-दिवसीय दैनिक जमा योजना। प्रतिदिन ₹100 से ₹1,000 जमा करें। जिस दिन किश्त जमा नहीं होगी, उसका ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ही ब्याज बढ़ेगा) और स्क्रीन पर बकाया (Dues) दिखेगा; बाद में जमा करने के 24 घंटे बाद उस राशि पर ब्याज जुड़ने लगेगा। निकासी बटन 180 दिन बाद ही सक्रिय होगा।',
     features: [
-      '6 महीने तक दैनिक जमा की सुविधा',
-      'प्रत्येक जमा पर 30 दिन बाद 4.90% लाभ',
-      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+      '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
+      'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
+      'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
     ],
     featuresHi: [
-      '6 महीने तक दैनिक जमा की सुविधा',
-      'प्रत्येक जमा पर 30 दिन बाद 4.90% लाभ',
-      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+      '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
+      'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
+      'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
     ],
   },
   {
     id: 'fixed-deposit',
-    name: 'Fixed Deposit Plan (24-Month Double Return)',
-    nameHi: 'सावधि जमा योजना - FD (24-Month Double Return)',
-    dailyRoiPercent: 100,
-    durationDays: 730,
+    name: 'Fixed Deposit Plan (731-Day Daily Yield Plan)',
+    nameHi: 'सावधि जमा योजना - FD (731-Day Daily Yield Plan)',
+    dailyRoiPercent: 0.137,
+    durationDays: 731,
     minAmount: 5000,
     maxAmount: 50000000,
-    payoutFrequency: 'At Maturity',
-    payoutFrequencyHi: '24 महीने बाद ठीक डबल (2x)',
+    payoutFrequency: 'Daily',
+    payoutFrequencyHi: 'हर 24 घंटे में 0.137% दैनिक ब्याज • 731 दिन बाद निकासी',
     risk: 'Low',
-    tag: '24 Months • Fixed Deposit • Exact Double (2x) on Maturity • Strict Lock',
-    tagHi: '24 महीने • सावधि जमा (FD) • परिपक्वता पर ठीक डबल (2x) • सख्त लॉक',
-    badge: '🔒 Fixed Deposit - FD (24 Months 2x Return)',
-    description: 'Premier 24-month Fixed Deposit (FD) plan. Deposit your lump sum amount, and after 24 months, receive exactly double (2x) of your invested amount. Strict lock-in with zero premature withdrawals.',
-    descriptionHi: 'प्रीमियम 24-महीने की सावधि जमा (FD) योजना। राशि जमा करें और 24 महीने बाद ठीक डबल (2x) रिटर्न प्राप्त करें। बिना परिपक्वता के निकासी संभव नहीं।',
+    tag: '731 Days • Fixed Deposit • 0.137% Daily Interest on Capital • Withdraw After 731 Days',
+    tagHi: '731 दिन • सावधि जमा (FD) • जमा राशि पर रोज़ 0.137% दैनिक ब्याज • 731 दिन बाद निकासी',
+    badge: '🔒 Fixed Deposit Plan (731 Days Lock)',
+    description: 'Premier 731-day Fixed Deposit plan. Deposit lump sum capital. Every 24 hours, +0.137% daily interest is added to your earnings amount. Strictly locked for 731 days; Withdraw button unlocks only after 731 days.',
+    descriptionHi: 'प्रीमियम 731-दिवसीय सावधि जमा योजना। एकमुश्त राशि जमा करें। हर 24 घंटे बीतने पर जमा राशि का 0.137% दैनिक ब्याज आपकी अर्निंग राशि में जुड़ता रहेगा। निकासी का विकल्प केवल 731 दिन (2 वर्ष) पूरे होने के बाद ही सक्रिय होगा।',
     features: [
-      '24 महीने की अवधि',
-      'परिपक्वता पर 100% प्रॉफिट (ठीक डबल 2x)',
-      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+      '731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है',
+      'प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड',
+      'निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा',
     ],
     featuresHi: [
-      '24 महीने की अवधि',
-      'परिपक्वता पर 100% प्रॉफिट (ठीक डबल 2x)',
-      'परिपक्वता के बाद निकासी सक्रिय (1 से 5 तारीख की कोई पाबंदी नहीं)',
+      '731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है',
+      'प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड',
+      'निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा',
     ],
   }
 ];
@@ -136,10 +136,14 @@ export function sanitizePlans(plans: InvestmentPlan[]): { sanitized: InvestmentP
       const defaultShortTerm = DEFAULT_PLANS.find((p) => p.id === 'short-term') || plan;
       return { ...defaultShortTerm };
     }
-    // Check if description or features still contain stale 0.041% or 0.032%
+    // Upgrade stale 0.16% / 0.040% or 0.032% from older cached storage
     if (
       plan.id === 'short-term' &&
-      (plan.description?.includes('0.041%') || plan.featuresHi?.some((f) => f.includes('0.041%')))
+      (plan.dailyRoiPercent === 0.16 ||
+        plan.dailyRoiPercent === 0.1644 ||
+        plan.description?.includes('0.040%') ||
+        plan.tagHi?.includes('0.040%') ||
+        plan.featuresHi?.some((f) => f.includes('0.040%')))
     ) {
       changed = true;
       const defaultShort = DEFAULT_PLANS.find((p) => p.id === 'short-term') || plan;
@@ -152,6 +156,18 @@ export function sanitizePlans(plans: InvestmentPlan[]): { sanitized: InvestmentP
       changed = true;
       const defaultLong = DEFAULT_PLANS.find((p) => p.id === 'long-term') || plan;
       return { ...defaultLong };
+    }
+    if (
+      plan.id === 'daily-deposit' &&
+      (plan.description?.includes('30 days') ||
+        plan.descriptionHi?.includes('30 दिन') ||
+        plan.tagHi?.includes('30 दिन') ||
+        plan.payoutFrequencyHi?.includes('30 दिन') ||
+        !plan.descriptionHi?.includes('बकाया (Dues)'))
+    ) {
+      changed = true;
+      const defaultDaily = DEFAULT_PLANS.find((p) => p.id === 'daily-deposit') || plan;
+      return { ...defaultDaily };
     }
     return plan;
   });
@@ -221,7 +237,7 @@ export function getStoredPlans(): InvestmentPlan[] {
             const shortRate = activeRules.shortTerm6hRate;
             return {
               ...plan,
-              dailyRoiPercent: shortRate * 4,
+              dailyRoiPercent: Math.round(shortRate * 4 * 10000) / 10000,
               tag: `${plan.durationDays} Days • First 24h Lock • ${shortRate.toFixed(3)}%/6h GP`,
               tagHi: `${plan.durationDays} दिन • पहले 24 घंटे का लॉक • हर 6h में ${shortRate.toFixed(3)}% GP`,
               payoutFrequencyHi: `हर 6 घंटे में ${shortRate.toFixed(3)}% GP`,

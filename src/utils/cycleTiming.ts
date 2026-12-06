@@ -102,6 +102,14 @@ export function alignInvestmentCycleTimestamps(inv: {
   };
 }
 
+// Global reset cutoff: 6 Dec 2026 00:00:00 IST (2026-12-05T18:30:00.000Z)
+// Prior accumulated earnings and withdrawals before this timestamp are excluded from active cycle balances.
+export const EARNING_RESET_CUTOFF_MS = Date.UTC(2026, 11, 5, 18, 30, 0, 0);
+
+// Epoch base set just before 20:00 IST on 5 Dec 2026 so firstSlabStart = 20:00 IST (5 Dec)
+// and Cycle #1 settles at 02:00 AM IST on 6 Dec 2026 (2026-12-05T20:30:00.000Z).
+export const CYCLE_EPOCH_BASE_AFTER_RESET_MS = Date.UTC(2026, 11, 5, 14, 29, 0, 0);
+
 /**
  * Count how many fixed cycle slots occurred between two timestamps.
  */
@@ -121,6 +129,128 @@ export interface ReconcileResult {
   hasChanges: boolean;
   walletDeltas: Record<string, { totalEarnedDelta: number; royaltyEarnedDelta: number }>;
   newTransactions: any[];
+}
+
+export interface DailyDepositComputedStatus {
+  durationDays: number;
+  activation: number;
+  maturityTs: number;
+  rate: number;
+  dailyInstallment: number;
+  paidDaysCount: number;
+  elapsedPlanDays: number;
+  expectedScheduleDays: number;
+  dueDays: number;
+  dueAmount: number;
+  activeEarningPrincipal: number;
+  waiting24hPrincipal: number;
+  activeDailyInterest: number;
+  scheduledDailyInterest: number;
+  nextInterestTimestamp: number;
+  nextWaiting24hTimestamp: number | null;
+  isMatured: boolean;
+  normalizedHistory: Array<{
+    day: number;
+    amount: number;
+    daysCovered: number;
+    principalAfter: number;
+    timestamp: number;
+    date: string;
+    method?: string;
+    interestCyclesCredited: number;
+  }>;
+}
+
+export function computeDailyDepositStatus(inv: any, now: number = Date.now()): DailyDepositComputedStatus {
+  const durationDays = Number(inv?.durationDays || 180);
+  const activation = Number(inv?.activationTimestamp || (inv?.startDate ? new Date(inv.startDate).getTime() : now));
+  const maturityTs = activation + durationDays * 86400 * 1000;
+  const rate = Number(inv?.dailyRoiPercent || 4.90);
+  const dailyInstallment = Number(inv?.dailyInstallmentAmount || inv?.investedAmount || 100);
+
+  const normalizedHistory = Array.isArray(inv?.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
+    ? inv.dailyDepositHistory.map((h: any, idx: number) => ({
+        day: Number(h.day || idx + 1),
+        amount: Number(h.amount || 0),
+        daysCovered: Number(h.daysCovered || 1),
+        principalAfter: Number(h.principalAfter || inv?.investedAmount || 0),
+        timestamp: Number(h.timestamp || activation),
+        date: h.date || new Date(Number(h.timestamp || activation)).toISOString(),
+        method: h.method,
+        interestCyclesCredited: Number(h.interestCyclesCredited || 0),
+      }))
+    : [
+        {
+          day: 1,
+          amount: Number(inv?.investedAmount || 0),
+          daysCovered: Number(inv?.depositDaysCount || 1),
+          principalAfter: Number(inv?.investedAmount || 0),
+          timestamp: activation,
+          date: new Date(activation).toISOString(),
+          interestCyclesCredited: Number(inv?.interestDaysCredited ?? inv?.daysCompleted ?? 0),
+        },
+      ];
+
+  const paidDaysFromHistory = normalizedHistory.reduce((sum: number, h: any) => sum + Number(h.daysCovered || 1), 0);
+  const paidDaysCount = Math.min(durationDays, Math.max(Number(inv?.depositDaysCount || 0), paidDaysFromHistory, 1));
+  const elapsedPlanDays = Math.min(durationDays, Math.max(0, Math.floor((now - activation) / 86400000)));
+  const expectedScheduleDays = Math.min(durationDays, elapsedPlanDays + 1);
+  const dueDays = Math.max(0, expectedScheduleDays - paidDaysCount);
+  const dueAmount = Math.round(dueDays * dailyInstallment * 100) / 100;
+  const isMatured = Boolean(inv?.isMatured || elapsedPlanDays >= durationDays || now >= maturityTs);
+  const effectiveNow = Math.min(now, maturityTs);
+
+  let activeEarningPrincipal = 0;
+  let waiting24hPrincipal = 0;
+  let nextInterestTimestamp = maturityTs;
+  let nextWaiting24hTimestamp: number | null = null;
+
+  for (const entry of normalizedHistory) {
+    const elapsedForTranche = effectiveNow - entry.timestamp;
+    const maxForTranche = Math.max(0, Math.floor((maturityTs - entry.timestamp) / 86400000));
+    const eligibleForTranche = elapsedForTranche >= 0 ? Math.min(maxForTranche, Math.floor(elapsedForTranche / 86400000)) : 0;
+
+    if (now - entry.timestamp >= 86400000) {
+      activeEarningPrincipal = Math.round((activeEarningPrincipal + entry.amount) * 100) / 100;
+    } else if (entry.amount > 0) {
+      waiting24hPrincipal = Math.round((waiting24hPrincipal + entry.amount) * 100) / 100;
+      const waitEnd = entry.timestamp + 86400000;
+      if (nextWaiting24hTimestamp === null || waitEnd < nextWaiting24hTimestamp) {
+        nextWaiting24hTimestamp = waitEnd;
+      }
+    }
+
+    if (eligibleForTranche < maxForTranche) {
+      const candidateTick = entry.timestamp + (eligibleForTranche + 1) * 86400000;
+      if (candidateTick <= maturityTs && candidateTick < nextInterestTimestamp) {
+        nextInterestTimestamp = candidateTick;
+      }
+    }
+  }
+
+  const activeDailyInterest = Math.round(((activeEarningPrincipal * rate) / 100) * 100) / 100;
+  const scheduledDailyInterest = Math.round(((Number(inv?.investedAmount || 0) * rate) / 100) * 100) / 100;
+
+  return {
+    durationDays,
+    activation,
+    maturityTs,
+    rate,
+    dailyInstallment,
+    paidDaysCount,
+    elapsedPlanDays,
+    expectedScheduleDays,
+    dueDays,
+    dueAmount,
+    activeEarningPrincipal,
+    waiting24hPrincipal,
+    activeDailyInterest,
+    scheduledDailyInterest,
+    nextInterestTimestamp,
+    nextWaiting24hTimestamp,
+    isMatured,
+    normalizedHistory,
+  };
 }
 
 /**
@@ -144,34 +274,113 @@ export function reconcileAllInvestmentsWithTime(
 
   const updatedInvestments = investments.map((inv) => {
     if (!inv || inv.status !== 'ACTIVE') return inv;
-    if (inv.planId === 'daily-deposit' || inv.planId === 'fixed-deposit') return inv;
+    if (inv.planId === 'fixed-deposit') return inv;
 
-    let current6hRate = 0.040;
+    if (inv.planId === 'daily-deposit') {
+      const status = computeDailyDepositStatus(inv, now);
+      const effectiveNow = Math.min(now, status.maturityTs);
+      let addedInterest = 0;
+      let anyTrancheUpdated = false;
+
+      const updatedHistory = status.normalizedHistory.map((entry, tIdx) => {
+        const maxForTranche = Math.max(0, Math.floor((status.maturityTs - entry.timestamp) / 86400000));
+        const eligibleCycles = entry.amount > 0 && effectiveNow > entry.timestamp
+          ? Math.min(maxForTranche, Math.floor((effectiveNow - entry.timestamp) / 86400000))
+          : 0;
+        const alreadyCredited = Number(entry.interestCyclesCredited || 0);
+        if (eligibleCycles > alreadyCredited) {
+          anyTrancheUpdated = true;
+          const trancheDailyInt = Math.round(((entry.amount * status.rate) / 100) * 100) / 100;
+          for (let c = alreadyCredited + 1; c <= eligibleCycles; c++) {
+            addedInterest = Math.round((addedInterest + trancheDailyInt) * 100) / 100;
+            const dayTs = Math.min(now, entry.timestamp + c * 86400000);
+            const txnId = `txn-ddp-${inv.id}-t${tIdx}-c${c}`;
+            newTransactions.push({
+              id: txnId,
+              userId: inv.userId,
+              userLoginId: inv.userLoginId,
+              userName: inv.userName,
+              userPhone: inv.userPhone,
+              type: 'RETURN_PAYOUT',
+              amount: trancheDailyInt,
+              date: new Date(dayTs).toISOString(),
+              timestamp: dayTs,
+              status: 'SUCCESS',
+              referenceId: `DDP${String(tIdx + 1).padStart(2, '0')}${String(c).padStart(3, '0')}${String(inv.id || '').slice(-3)}`,
+              note: `Daily Deposit Tranche #${tIdx + 1} (24h Cycle #${c}, ${status.rate}% on ₹${entry.amount}): +₹${trancheDailyInt} (Locked until Day ${status.durationDays})`,
+              noteHi: `दैनिक जमा किश्त #${tIdx + 1} (24h चक्र #${c}, ₹${entry.amount} पर ${status.rate}%): +₹${trancheDailyInt} (${status.durationDays} दिन लॉक)`,
+            });
+          }
+          return { ...entry, interestCyclesCredited: eligibleCycles };
+        }
+        return entry;
+      });
+
+      const metaChanged =
+        inv.daysCompleted !== status.elapsedPlanDays ||
+        Boolean(inv.isMatured) !== status.isMatured ||
+        inv.nextInterestTimestamp !== status.nextInterestTimestamp ||
+        inv.dailyReturnAmount !== status.scheduledDailyInterest ||
+        inv.pendingDueDays !== status.dueDays ||
+        inv.pendingDueAmount !== status.dueAmount ||
+        !Array.isArray(inv.dailyDepositHistory);
+
+      if (anyTrancheUpdated || metaChanged) {
+        hasChanges = true;
+        const prevEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0);
+        const newEarned = Math.round((prevEarned + addedInterest) * 100) / 100;
+        const prevUnclaimed = Number(inv.unclaimedEarnings ?? prevEarned);
+        const maxTrancheCycles = updatedHistory.reduce((m, h) => Math.max(m, h.interestCyclesCredited || 0), 0);
+
+        return {
+          ...inv,
+          daysCompleted: status.elapsedPlanDays,
+          depositDaysCount: status.paidDaysCount,
+          interestDaysCredited: Math.max(Number(inv.interestDaysCredited || 0), maxTrancheCycles),
+          nextInterestTimestamp: status.nextInterestTimestamp,
+          dailyReturnAmount: status.scheduledDailyInterest,
+          pendingDueDays: status.dueDays,
+          pendingDueAmount: status.dueAmount,
+          earnedSoFar: newEarned,
+          totalEarnedSoFar: newEarned,
+          unclaimedEarnings: Math.round((prevUnclaimed + addedInterest) * 100) / 100,
+          isMatured: status.isMatured,
+          isInitialLockCompleted: true,
+          dailyDepositHistory: updatedHistory,
+        };
+      }
+      return inv;
+    }
+
+    let current6hRate = 0.041;
     if (inv.planId === 'long-term') {
       current6hRate = rules?.longTerm6hRate !== undefined ? rules.longTerm6hRate : 0.033;
     } else {
-      current6hRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.040;
+      current6hRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.041;
     }
     const cyclePayout = Math.round(((inv.investedAmount * current6hRate) / 100) * 100) / 100;
     const isRoyaltyPlan = inv.royaltyStage === '1825D_ROYALTY';
 
     const lockEnd = inv.lockedUntilTimestamp || ((inv.activationTimestamp || new Date(inv.startDate).getTime()) + 24 * 3600 * 1000);
+    const needsResetBaseline = (!inv.earningResetAt || Number(inv.earningResetAt) < EARNING_RESET_CUTOFF_MS) && lockEnd < EARNING_RESET_CUTOFF_MS;
 
     if (now >= lockEnd) {
-      // User Logic: The first earning slab starts at the NEXT fixed slot after unlock.
-      // e.g. Unlock at 4 PM -> First slab starts at 8 PM.
-      const firstSlabStart = getNextFixedCycleTimestamp(lockEnd);
-      
+      const effectiveStart = lockEnd < EARNING_RESET_CUTOFF_MS
+        ? Math.max(lockEnd, CYCLE_EPOCH_BASE_AFTER_RESET_MS)
+        : lockEnd;
+      const firstSlabStart = getNextFixedCycleTimestamp(effectiveStart);
+
       // Max cycles cap for safety (365 days = 1460 cycles, 641 days = 2564 cycles)
       const maxPlanCycles = inv.planId === 'short-term' ? 2564 : 1460;
       const rawEligibleCycles = Math.min(maxPlanCycles, countElapsedFixedSlots(firstSlabStart, now));
-      
-      const currentCompleted = Math.min(maxPlanCycles, inv.completedCyclesCount || inv.cyclesCompleted || 0);
+
+      const currentCompleted = needsResetBaseline
+        ? 0
+        : Math.min(maxPlanCycles, inv.completedCyclesCount || inv.cyclesCompleted || 0);
       const totalEligibleCycles = Math.min(maxPlanCycles, Math.max(currentCompleted, rawEligibleCycles));
       const expectedEarned = Math.round(totalEligibleCycles * cyclePayout * 100) / 100;
-      
-      // Sanitize actualEarned if it was previously corrupted to millions
-      const rawEarned = inv.earnedSoFar || inv.totalEarnedSoFar || 0;
+
+      const rawEarned = needsResetBaseline ? 0 : (inv.earnedSoFar || inv.totalEarnedSoFar || 0);
       const actualEarned = rawEarned > (maxPlanCycles * cyclePayout) ? expectedEarned : rawEarned;
 
       // UI Timer Logic: The next payout milestone is the next fixed slot after (now OR firstSlabStart)
@@ -182,19 +391,25 @@ export function reconcileAllInvestmentsWithTime(
       const earningsDelta = Math.max(0, Math.round((expectedEarned - actualEarned) * 100) / 100);
       const isLockStateChanged = !inv.isInitialLockCompleted && now >= lockEnd;
 
-      if (missingCycles > 0 || earningsDelta > 0 || isLockStateChanged) {
+      if (needsResetBaseline || missingCycles > 0 || earningsDelta > 0 || isLockStateChanged || inv.cycleReturnAmount !== cyclePayout) {
         hasChanges = true;
 
+        const prevUnclaimed = needsResetBaseline ? 0 : (inv.unclaimedEarnings || 0);
         const updatedInv = {
           ...inv,
+          earningResetAt: Math.max(Number(inv.earningResetAt || 0), EARNING_RESET_CUTOFF_MS),
           isInitialLockCompleted: true,
           lockCongratulationsShown: true,
           completedCyclesCount: totalEligibleCycles,
           cyclesCompleted: totalEligibleCycles,
           cycleReturnAmount: cyclePayout,
+          dailyRoiPercent: Math.round(current6hRate * 4 * 1000) / 1000,
+          dailyReturnAmount: Math.round(cyclePayout * 4 * 100) / 100,
           earnedSoFar: expectedEarned,
           totalEarnedSoFar: expectedEarned,
-          unclaimedEarnings: Math.round(((inv.unclaimedEarnings || 0) + earningsDelta) * 100) / 100,
+          claimedSoFar: needsResetBaseline ? 0 : (inv.claimedSoFar || 0),
+          totalWithdrawn: needsResetBaseline ? 0 : (inv.totalWithdrawn || 0),
+          unclaimedEarnings: Math.round((prevUnclaimed + earningsDelta) * 100) / 100,
           currentCycleStartTimestamp: nextStart,
           currentCycleEndTimestamp: nextEnd,
         };
@@ -215,8 +430,8 @@ export function reconcileAllInvestmentsWithTime(
           // Generate stable deterministic transactions for newly credited cycles
           for (let c = 1; c <= missingCycles; c++) {
             const cycleNum = currentCompleted + c;
-            const txnId = `txn-cyc-auto-${inv.id}-${cycleNum}`;
-            const deterministicRef = 'CYC' + String(Math.abs((inv.id + '-' + cycleNum).split('').reduce((a, b) => { a = ((a << 5) - a) + b.charCodeAt(0); return a & a; }, 0))).slice(-8).padStart(8, '0');
+            const txnId = `txn-cyc-r261206-${inv.id}-${cycleNum}`;
+            const deterministicRef = 'CYC' + String(Math.abs((inv.id + '-r261206-' + cycleNum).split('').reduce((a, b) => { a = ((a << 5) - a) + b.charCodeAt(0); return a & a; }, 0))).slice(-8).padStart(8, '0');
             newTransactions.push({
               id: txnId,
               userId: inv.userId,
@@ -246,11 +461,12 @@ export function reconcileAllInvestmentsWithTime(
       // In 24h initial lock phase
       const firstSlabStart = getNextFixedCycleTimestamp(lockEnd);
       const firstPayoutReflection = getNextFixedCycleTimestamp(firstSlabStart);
-      
-      if (inv.currentCycleEndTimestamp !== firstPayoutReflection) {
+
+      if (inv.currentCycleEndTimestamp !== firstPayoutReflection || !inv.earningResetAt) {
         hasChanges = true;
         return {
           ...inv,
+          earningResetAt: Math.max(Number(inv.earningResetAt || 0), EARNING_RESET_CUTOFF_MS),
           isInitialLockCompleted: false,
           currentCycleStartTimestamp: lockEnd,
           currentCycleEndTimestamp: firstPayoutReflection,

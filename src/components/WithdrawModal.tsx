@@ -37,6 +37,7 @@ interface WithdrawModalProps {
     voucherDetails?: Partial<Transaction>
   ) => void;
   onOpenSwap?: () => void;
+  lockedDailyDepositSummary?: { amount: number; remainingDays: number } | null;
 }
 
 export const WithdrawModal: React.FC<WithdrawModalProps> = ({
@@ -48,6 +49,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   currentUser,
   onWithdrawSuccess,
   onOpenSwap,
+  lockedDailyDepositSummary,
 }) => {
   const wallet: Wallet = rawWallet || {
     cashBalance: 0,
@@ -759,6 +761,24 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               </div>
             </div>
           </div>
+
+          {lockedDailyDepositSummary && lockedDailyDepositSummary.amount > 0 && (
+            <div className="bg-amber-950/30 border border-amber-500/40 rounded-xl p-3.5 flex items-start gap-3 text-xs text-amber-200">
+              <Lock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <span className="font-bold text-white block">
+                  {isHi
+                    ? `🔒 दैनिक जमा योजना (180 दिन लॉक): ${formatINR(lockedDailyDepositSummary.amount)}`
+                    : `🔒 Daily Deposit Plan (180-Day Lock): ${formatINR(lockedDailyDepositSummary.amount)}`}
+                </span>
+                <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                  {isHi
+                    ? `इस योजना का निकासी बटन पूरे 180 दिन बाद ही सक्रिय होगा (${lockedDailyDepositSummary.remainingDays} दिन शेष)। 180 दिन पूरे होने पर पूरा मूलधन व ब्याज सीधे निकासी योग्य कैश में अनलॉक होगा।`
+                    : `Withdraw button for Daily Deposit unlocks strictly after 180 days (${lockedDailyDepositSummary.remainingDays} days remaining).`}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* DATE WINDOW NOTICES (Rule 1 & Rule 2 Enforcement) */}
           {withdrawalSource === 'EARNING' && !isEarningWindowActive && (

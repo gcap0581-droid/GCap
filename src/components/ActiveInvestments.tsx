@@ -3,7 +3,7 @@ import { Clock, TrendingUp, CheckCircle, Sparkles, Lock, ArrowRight, Zap, Refres
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { ActiveInvestment, Language, AppRules, Wallet, Transaction } from '../types';
 import { formatINR } from '../utils/storage';
-import { formatFixedSlotTime, FIXED_SLAB_LABELS } from '../utils/cycleTiming';
+import { formatFixedSlotTime, FIXED_SLAB_LABELS, EARNING_RESET_CUTOFF_MS, computeDailyDepositStatus } from '../utils/cycleTiming';
 
 interface ActiveInvestmentsProps {
   investments: ActiveInvestment[];
@@ -19,6 +19,11 @@ interface ActiveInvestmentsProps {
   onRenewPlan?: (investmentId: string) => void;
   onClaimMaturityClose?: (investmentId: string) => void;
   onViewCertificate?: (investment: ActiveInvestment) => void;
+
+  // Daily Deposit Plan (180-Day Lock) Props
+  onPayDailyDepositInstallment?: (investmentId: string, daysToPay?: number) => void;
+  onSimulateDailyDepositNextDay?: (investmentId: string) => void;
+  onSimulateDailyDepositMaturity180Days?: (investmentId: string) => void;
 
   // Long Term Plan & Royalty Props
   onTransitionToRoyalty1461D?: (investmentId: string) => void;
@@ -46,6 +51,23 @@ function formatCountdown(ms: number): { hours: string; minutes: string; seconds:
   };
 }
 
+function formatDaysCountdown(ms: number): { days: number; hours: string; minutes: string; seconds: string } {
+  if (ms <= 0) {
+    return { days: 0, hours: '00', minutes: '00', seconds: '00' };
+  }
+  const totalSeconds = Math.floor(ms / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return {
+    days,
+    hours: String(hours).padStart(2, '0'),
+    minutes: String(minutes).padStart(2, '0'),
+    seconds: String(seconds).padStart(2, '0'),
+  };
+}
+
 export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
   investments,
   language,
@@ -60,6 +82,9 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
   onRenewPlan,
   onClaimMaturityClose,
   onViewCertificate,
+  onPayDailyDepositInstallment,
+  onSimulateDailyDepositNextDay,
+  onSimulateDailyDepositMaturity180Days,
   onTransitionToRoyalty1461D,
   onClaim1461DAndEnterRoyalty1825D,
   onClaimFinalRoyaltyMasterClose,
@@ -97,7 +122,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
       return sum + invEarned;
     }
     const isShort = (inv.planId === 'short-term' || inv.planId === 'SHORT_TERM_641D') && inv.investedAmount >= 100000;
-    const shortTermRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.040;
+    const shortTermRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.041;
     const longTermRate = rules?.longTerm6hRate !== undefined ? rules.longTerm6hRate : 0.033;
     const currentRate = !isShort || !!inv.royaltyStage ? longTermRate : shortTermRate;
     const cycleReturn = Math.round(((inv.investedAmount * currentRate) / 100) * 100) / 100;
@@ -112,9 +137,12 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
   // Calculate actual remaining available earnings balance from wallet
   const walletEarnings = wallet && typeof wallet.totalEarned === 'number' ? wallet.totalEarned : null;
 
-  // Calculate total withdrawals from transactions array or investment history
+  // Calculate total withdrawals on/after 6 Dec 2026 reset cutoff
   const withdrawalTxnsSum = (transactions || [])
-    .filter((t) => t && t.type === 'WITHDRAWAL' && t.status !== 'REJECTED' && t.status !== 'FAILED' && t.withdrawalSource !== 'CASH')
+    .filter((t) => {
+      const ts = Number(t?.timestamp || (t?.date ? new Date(t.date).getTime() : 0));
+      return t && t.type === 'WITHDRAWAL' && t.status !== 'REJECTED' && t.status !== 'FAILED' && t.withdrawalSource !== 'CASH' && ts >= EARNING_RESET_CUTOFF_MS;
+    })
     .reduce((sum, t) => sum + (t.grossAmount || t.amount || 0), 0);
 
   const invWithdrawnSum = investments.reduce((sum, inv) => sum + (inv.totalWithdrawn || 0), 0);
@@ -163,8 +191,8 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
         </h3>
         <p className="text-xs text-slate-400 max-w-sm mx-auto mb-5">
           {isHi
-            ? '641-दिनों के शॉर्ट टर्म प्लान में निवेश करें। पहले 24 घंटे का लॉक रहेगा और उसके बाद हर 6 घंटे में 0.040% GP अर्निंग स्वतः Total Earning में जमा होगी।'
-            : 'Invest in 641-Day Short Term Plan. Locked for first 24 hours, followed by recurring 6-hour 0.040% GP earnings added to Total Earning.'}
+            ? '641-दिनों के शॉर्ट टर्म प्लान में निवेश करें। पहले 24 घंटे का लॉक रहेगा और उसके बाद हर 6 घंटे में 0.041% GP अर्निंग स्वतः Total Earning में जमा होगी।'
+            : 'Invest in 641-Day Short Term Plan. Locked for first 24 hours, followed by recurring 6-hour 0.041% GP earnings added to Total Earning.'}
         </p>
         <button
           id="btn-empty-invest-start"
@@ -269,6 +297,58 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
         </div>
       </div>
 
+      {/* DAILY DEPOSIT PENDING DUES ALERT BANNER */}
+      {(() => {
+        const ddpDuesList = investments
+          .filter((inv) => inv.planId === 'daily-deposit' && inv.status === 'ACTIVE')
+          .map((inv) => ({ inv, status: computeDailyDepositStatus(inv, now) }))
+          .filter((x) => !x.status.isMatured && x.status.dueDays > 0);
+        if (ddpDuesList.length === 0) return null;
+        const totalDueDays = ddpDuesList.reduce((s, x) => s + x.status.dueDays, 0);
+        const totalDueAmt = Math.round(ddpDuesList.reduce((s, x) => s + x.status.dueAmount, 0) * 100) / 100;
+        return (
+          <div className="bg-gradient-to-r from-rose-950/60 via-amber-950/40 to-slate-900 border border-rose-500/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 shrink-0">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-xs sm:text-sm font-black text-rose-200">
+                  {isHi
+                    ? `⚠️ दैनिक जमा बकाया (Pending Dues): ${totalDueDays} दिन • ${formatINR(totalDueAmt)}`
+                    : `⚠️ Pending Daily Deposit Dues: ${totalDueDays} Day(s) • ${formatINR(totalDueAmt)}`}
+                </h4>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  {isHi
+                    ? 'बिना जमा वाले दिन का ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ब्याज बढ़ रहा है)। बकाया जमा करने के 24 घंटे बाद उस नई राशि पर ब्याज शुरू होगा।'
+                    : 'Unpaid days earn no interest (only previously deposited funds grow). Interest on cleared dues starts 24 hours after payment.'}
+                </p>
+              </div>
+            </div>
+            {onPayDailyDepositInstallment && ddpDuesList[0] && (
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onPayDailyDepositInstallment(ddpDuesList[0].inv.id, 1)}
+                  className="py-1.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer transition-all"
+                >
+                  {isHi ? `1 दिन जमा करें (${formatINR(ddpDuesList[0].status.dailyInstallment)})` : `Pay 1 Due Day (${formatINR(ddpDuesList[0].status.dailyInstallment)})`}
+                </button>
+                {ddpDuesList[0].status.dueDays > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onPayDailyDepositInstallment(ddpDuesList[0].inv.id, ddpDuesList[0].status.dueDays)}
+                    className="py-1.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer transition-all"
+                  >
+                    {isHi ? `पूरा ${ddpDuesList[0].status.dueDays} दिन जमा (${formatINR(ddpDuesList[0].status.dueAmount)})` : `Clear All ${ddpDuesList[0].status.dueDays}d (${formatINR(ddpDuesList[0].status.dueAmount)})`}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* PORTFOLIO CARDS GRID */}
       {filteredInvestments.length === 0 ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-slate-400 text-xs">
@@ -291,7 +371,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
             const isShortTerm = (inv.planId === 'short-term' || inv.planId === 'SHORT_TERM_641D') && inv.investedAmount >= 100000;
             const isLongTerm = has6hCycle && (!isShortTerm || !!inv.royaltyStage);
             
-            const shortTermRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.040;
+            const shortTermRate = rules?.shortTerm6hRate !== undefined ? rules.shortTerm6hRate : 0.041;
             const longTermRate = rules?.longTerm6hRate !== undefined ? rules.longTerm6hRate : 0.033;
             const current6hRate = isLongTerm ? longTermRate : shortTermRate;
             
@@ -319,7 +399,10 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
             if (has6hCycle && isLongTerm && planUniqueCode.startsWith('LTP-375D-')) {
               planUniqueCode = planUniqueCode.replace(/^LTP-375D-/, 'LTP-365D-');
             }
-            const isMatured = (inv.royaltyStage === '1825D_ROYALTY' ? (inv.royaltyDaysCompleted || 0) >= 1825 : (inv.daysCompleted || 0) >= durationDays) || inv.isMatured;
+            const ddpMaturityTs = (inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : now)) + durationDays * 86400 * 1000;
+            const isMatured = isDailyDeposit
+              ? Boolean(inv.isMatured || (inv.daysCompleted || 0) >= durationDays || now >= ddpMaturityTs)
+              : (inv.royaltyStage === '1825D_ROYALTY' ? (inv.royaltyDaysCompleted || 0) >= 1825 : (inv.daysCompleted || 0) >= durationDays) || inv.isMatured;
             const isCompleted = inv.status === 'COMPLETED';
 
             const rawCompleted = Math.max(
@@ -560,7 +643,11 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                                 className="w-full sm:w-auto py-2 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md shadow-emerald-600/30"
                               >
                                 <Award className="w-4 h-4 text-amber-300" />
-                                <span>{isHi ? '🎁 पूरा मूलधन निकालें व प्रमाणपत्र पाएं' : '🎁 Claim & Get Certificate'}</span>
+                                <span>
+                                  {isDailyDeposit
+                                    ? (isHi ? '🟢 निकासी सक्रिय — पूरा मूलधन + ब्याज निकालें' : '🟢 Withdraw Active — Claim Principal + Interest')
+                                    : (isHi ? '🎁 पूरा मूलधन निकालें व प्रमाणपत्र पाएं' : '🎁 Claim & Get Certificate')}
+                                </span>
                               </button>
                             )}
                           </>
@@ -569,33 +656,239 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                     </div>
                   )}
 
-                  {/* COUNTDOWN CLOCK SECTION FOR ACTIVE 6H-CYCLE PLANS */}
-                  {!isMatured && !isCompleted && !has6hCycle && (
-                    <div className="my-3.5 p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/30 space-y-2 text-xs">
-                      <div className="flex items-center justify-between font-bold text-emerald-300">
-                        <span className="flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>
-                            {isDailyDeposit
-                              ? (isHi ? 'दैनिक जमा लॉक-इन स्थिति' : 'Daily Deposit Lock-In Status')
-                              : (isHi ? 'सावधि जमा (FD) 2x लॉक स्थिति' : 'Fixed Deposit (FD) 2x Lock Status')}
-                          </span>
-                        </span>
-                        <span className="font-mono text-amber-300 text-[11px]">
-                          {durationDays} {isHi ? 'दिन' : 'Days'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-300">
-                        {isDailyDeposit
-                          ? (isHi
-                              ? `प्रतिदिन ${formatINR(inv.investedAmount)} जमा करने पर कुल जमा राशि पर ${inv.dailyRoiPercent || 4.9}% दैनिक ब्याज जुड़ता है। परिपक्वता के बाद निकासी सक्रिय होगी।`
-                              : `Depositing ${formatINR(inv.investedAmount)} daily earns ${inv.dailyRoiPercent || 4.9}% daily interest on cumulative deposited balance until maturity.`)
-                          : (isHi
-                              ? `आपका ${formatINR(inv.investedAmount)} का FD निवेश सुरक्षित है। ${durationDays} दिनों के बाद ठीक डबल ${formatINR(inv.investedAmount * 2)} मिलेगा।`
-                              : `Your ${formatINR(inv.investedAmount)} FD is locked safely and matures at exact 2x (${formatINR(inv.investedAmount * 2)}) after ${durationDays} days.`)}
-                      </p>
+                  {/* MATURITY & WITHDRAW UNLOCKED BANNER FOR COMPLETED 180D DAILY DEPOSIT */}
+                  {isDailyDeposit && isMatured && !isCompleted && onClaimMaturityClose && (
+                    <div className="my-2 p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-emerald-300 font-bold">
+                        {isHi ? '🟢 180 दिन पूरे हो गए! निकासी बटन सक्रिय है' : '🟢 180 Days Complete! Withdraw Active'}
+                      </span>
+                      <span className="font-mono font-black text-white">
+                        {formatINR(inv.investedAmount + planNetEarnings)}
+                      </span>
                     </div>
                   )}
+
+                  {/* DAILY DEPOSIT & FIXED DEPOSIT LIVE LOCK / INSTALLMENT TRACKER */}
+                  {!isMatured && !isCompleted && !has6hCycle && (() => {
+                    if (isDailyDeposit) {
+                      const ddpStatus = computeDailyDepositStatus(inv, now);
+                      const dailyAmt = ddpStatus.dailyInstallment;
+                      const depositCount = ddpStatus.paidDaysCount;
+                      const ddpRemainingMs = Math.max(0, ddpMaturityTs - now);
+                      const ddpClock = formatDaysCountdown(ddpRemainingMs);
+                      const nextIntMs = Math.max(0, ddpStatus.nextInterestTimestamp - now);
+                      const nextIntClock = formatCountdown(nextIntMs);
+                      const wait24hClock = ddpStatus.nextWaiting24hTimestamp
+                        ? formatCountdown(Math.max(0, ddpStatus.nextWaiting24hTimestamp - now))
+                        : null;
+                      const canDepositMore = depositCount < durationDays;
+
+                      return (
+                        <div className="my-3.5 p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/35 space-y-3 text-xs">
+                          <div className="flex items-center justify-between font-bold text-emerald-300">
+                            <span className="flex items-center gap-1.5">
+                              <Lock className="w-3.5 h-3.5 text-amber-400" />
+                              <span>{isHi ? 'दैनिक जमा प्लान (180 दिन लॉक)' : 'Daily Deposit Plan (180-Day Lock)'}</span>
+                            </span>
+                            <span className="font-mono text-amber-300 text-[11px] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
+                              {isHi ? `जमा: ${depositCount}/${durationDays} दिन` : `Paid: ${depositCount}/${durationDays}d`}
+                            </span>
+                          </div>
+
+                          {/* PENDING DUES STATUS BOX */}
+                          {ddpStatus.dueDays > 0 ? (
+                            <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 space-y-1">
+                              <div className="flex items-center justify-between text-rose-200 font-black">
+                                <span className="flex items-center gap-1.5">
+                                  <AlertCircle className="w-4 h-4 text-rose-400" />
+                                  <span>{isHi ? `बकाया किश्त (Pending Dues): ${ddpStatus.dueDays} दिन` : `Pending Dues: ${ddpStatus.dueDays} Day(s)`}</span>
+                                </span>
+                                <span className="font-mono text-rose-300 text-sm">
+                                  {formatINR(ddpStatus.dueAmount)}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-rose-200/80">
+                                {isHi
+                                  ? `दिन #${ddpStatus.expectedScheduleDays} तक ${ddpStatus.paidDaysCount} दिन जमा हुए हैं। छूटे दिनों का ब्याज नहीं जुड़ेगा — केवल पहले से जमा ${formatINR(inv.investedAmount)} पर ब्याज बढ़ रहा है। बकाया जमा करने के 24 घंटे बाद उस पर ब्याज शुरू होगा।`
+                                  : `${ddpStatus.paidDaysCount} of ${ddpStatus.expectedScheduleDays} days paid so far. Unpaid days earn zero interest; interest on cleared dues starts 24h after deposit.`}
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="p-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-between text-[11px]">
+                              <span className="text-emerald-300 font-bold flex items-center gap-1.5">
+                                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>{isHi ? 'आज तक का बकाया (Dues): शून्य' : 'Pending Dues: None'}</span>
+                              </span>
+                              <span className="font-mono font-bold text-emerald-300">₹0 (0 {isHi ? 'दिन' : 'd'})</span>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800">
+                              <span className="text-slate-400 block text-[10px]">
+                                {isHi ? 'दैनिक किश्त / कुल जमा:' : 'Daily Installment / Principal:'}
+                              </span>
+                              <span className="font-mono font-bold text-white">
+                                {formatINR(dailyAmt)}/दिन • {formatINR(inv.investedAmount)}
+                              </span>
+                            </div>
+                            <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800">
+                              <span className="text-slate-400 block text-[10px]">
+                                {isHi ? `सक्रिय दैनिक ब्याज (${ddpStatus.rate}%):` : `Active Daily Interest (${ddpStatus.rate}%):`}
+                              </span>
+                              <span className="font-mono font-bold text-emerald-400">
+                                +{formatINR(ddpStatus.activeEarningPrincipal > 0 ? ddpStatus.activeDailyInterest : ddpStatus.scheduledDailyInterest)} / दिन
+                              </span>
+                            </div>
+                          </div>
+
+                          {ddpStatus.waiting24hPrincipal > 0 && wait24hClock && (
+                            <div className="bg-indigo-950/40 p-2.5 rounded-xl border border-indigo-500/30 flex items-center justify-between text-[11px]">
+                              <span className="text-indigo-200">
+                                {isHi
+                                  ? `⏳ नया जमा ${formatINR(ddpStatus.waiting24hPrincipal)} (24h बाद ब्याज शुरू):`
+                                  : `⏳ New Deposit ${formatINR(ddpStatus.waiting24hPrincipal)} (Starts in):`}
+                              </span>
+                              <span className="font-mono font-bold text-indigo-300">
+                                {wait24hClock.hours}:{wait24hClock.minutes}:{wait24hClock.seconds}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between text-[11px]">
+                            <span className="text-slate-400">
+                              {isHi ? `अगला 24h ब्याज क्रेडिट:` : `Next 24h Interest Credit:`}
+                            </span>
+                            <span className="font-mono font-bold text-emerald-300">
+                              {nextIntClock.hours}:{nextIntClock.minutes}:{nextIntClock.seconds}
+                            </span>
+                          </div>
+
+                          <div className="bg-amber-950/25 p-2.5 rounded-xl border border-amber-500/30 flex items-center justify-between text-[11px]">
+                            <span className="text-amber-200 font-semibold">
+                              {isHi ? '⏳ 180-दिन निकासी अनलॉक टाइमर:' : '⏳ 180-Day Withdraw Unlock:'}
+                            </span>
+                            <span className="font-mono font-black text-amber-300">
+                              {ddpClock.days}d {ddpClock.hours}:{ddpClock.minutes}:{ddpClock.seconds}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-col gap-2 pt-1">
+                            {onPayDailyDepositInstallment && canDepositMore && (
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                {ddpStatus.dueDays > 0 ? (
+                                  <>
+                                    <button
+                                      id={`btn-ddp-installment-${inv.id}`}
+                                      type="button"
+                                      onClick={() => onPayDailyDepositInstallment(inv.id, 1)}
+                                      className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-amber-900/30 transition-all"
+                                    >
+                                      <DollarSign className="w-3.5 h-3.5" />
+                                      <span>
+                                        {isHi
+                                          ? `➕ 1 दिन का बकाया जमा करें (${formatINR(dailyAmt)})`
+                                          : `➕ Pay 1 Due Day (${formatINR(dailyAmt)})`}
+                                      </span>
+                                    </button>
+                                    {ddpStatus.dueDays > 1 && (
+                                      <button
+                                        id={`btn-ddp-clear-all-${inv.id}`}
+                                        type="button"
+                                        onClick={() => onPayDailyDepositInstallment(inv.id, ddpStatus.dueDays)}
+                                        className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-emerald-900/30 transition-all"
+                                      >
+                                        <CheckCircle className="w-3.5 h-3.5" />
+                                        <span>
+                                          {isHi
+                                            ? `✅ पूरा ${ddpStatus.dueDays} दिन बकाया जमा (${formatINR(ddpStatus.dueAmount)})`
+                                            : `✅ Clear All ${ddpStatus.dueDays}d (${formatINR(ddpStatus.dueAmount)})`}
+                                        </span>
+                                      </button>
+                                    )}
+                                  </>
+                                ) : (
+                                  <button
+                                    id={`btn-ddp-installment-${inv.id}`}
+                                    type="button"
+                                    onClick={() => onPayDailyDepositInstallment(inv.id, 1)}
+                                    className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-emerald-900/30 transition-all"
+                                  >
+                                    <DollarSign className="w-3.5 h-3.5" />
+                                    <span>
+                                      {isHi
+                                        ? `➕ दिन #${depositCount + 1} की किश्त जमा करें (${formatINR(dailyAmt)})`
+                                        : `➕ Pay Day #${depositCount + 1} (${formatINR(dailyAmt)})`}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            <button
+                              id={`btn-ddp-withdraw-locked-${inv.id}`}
+                              type="button"
+                              disabled
+                              className="w-full py-2 px-3 rounded-xl bg-slate-800/80 text-slate-400 border border-slate-700 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-not-allowed opacity-75"
+                            >
+                              <Lock className="w-3.5 h-3.5 text-amber-400" />
+                              <span>
+                                {isHi
+                                  ? `🔒 निकासी बटन 180 दिन बाद सक्रिय (${Math.max(1, durationDays - ddpStatus.elapsedPlanDays)} दिन शेष)`
+                                  : `🔒 Withdraw Active After 180d (${Math.max(1, durationDays - ddpStatus.elapsedPlanDays)}d left)`}
+                              </span>
+                            </button>
+                          </div>
+
+                          {(onSimulateDailyDepositNextDay || onSimulateDailyDepositMaturity180Days) && (
+                            <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap items-center justify-center gap-2">
+                              {onSimulateDailyDepositNextDay && (
+                                <button
+                                  id={`btn-sim-ddp-day-${inv.id}`}
+                                  type="button"
+                                  onClick={() => onSimulateDailyDepositNextDay(inv.id)}
+                                  className="py-1 px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold border border-emerald-500/40 inline-flex items-center gap-1 cursor-pointer transition-all"
+                                >
+                                  <Zap className="w-3 h-3 text-emerald-400" />
+                                  <span>{isHi ? '⚡ टेस्ट: +24h आगे बढ़ाएं (+1 दिन)' : '⚡ Test: Advance +24h (+1 Day)'}</span>
+                                </button>
+                              )}
+                              {onSimulateDailyDepositMaturity180Days && (
+                                <button
+                                  id={`btn-sim-ddp-180d-${inv.id}`}
+                                  type="button"
+                                  onClick={() => onSimulateDailyDepositMaturity180Days(inv.id)}
+                                  className="py-1 px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold border border-amber-500/40 inline-flex items-center gap-1 cursor-pointer transition-all"
+                                >
+                                  <Award className="w-3 h-3 text-amber-400" />
+                                  <span>{isHi ? '⚡ टेस्ट: 180 दिन पूरे करें (निकासी खोलें)' : '⚡ Test: Complete 180d & Unlock Withdraw'}</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="my-3.5 p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/30 space-y-2 text-xs">
+                        <div className="flex items-center justify-between font-bold text-emerald-300">
+                          <span className="flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>{isHi ? 'सावधि जमा (FD) 2x लॉक स्थिति' : 'Fixed Deposit (FD) 2x Lock Status'}</span>
+                          </span>
+                          <span className="font-mono text-amber-300 text-[11px]">
+                            {durationDays} {isHi ? 'दिन' : 'Days'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300">
+                          {isHi
+                            ? `आपका ${formatINR(inv.investedAmount)} का FD निवेश सुरक्षित है। ${durationDays} दिनों के बाद ठीक डबल ${formatINR(inv.investedAmount * 2)} मिलेगा।`
+                            : `Your ${formatINR(inv.investedAmount)} FD is locked safely and matures at exact 2x (${formatINR(inv.investedAmount * 2)}) after ${durationDays} days.`}
+                        </p>
+                      </div>
+                    );
+                  })()}
 
                   {!isMatured && !isCompleted && has6hCycle && (
                     <>
@@ -743,7 +1036,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                               <span className="text-emerald-400 font-bold">
                                 {cyclesToday === 0 && cycleProgressPct > 0 
                                   ? (isHi ? 'चक्र 1 प्रगति पर...' : 'Cycle 1 Running...') 
-                                  : `+${(cyclesToday * 0.040).toFixed(3)}% / 0.160% ${isHi ? 'क्रेडिट' : 'Credited'}`}
+                                  : `+${(cyclesToday * 0.041).toFixed(3)}% / 0.164% ${isHi ? 'क्रेडिट' : 'Credited'}`}
                               </span>
                             </div>
                           </div>
@@ -862,17 +1155,18 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
 
                   {/* USER FUTURE RETURN SCENARIO CALCULATOR (Req #8) */}
                   {(() => {
-                    const ratePct = inv.dailyRoiPercent || (isLongTerm ? 0.132 : 0.160);
+                    const ratePct = inv.dailyRoiPercent || (isLongTerm ? 0.132 : 0.164);
+                    const dailyUnit = inv.dailyInstallmentAmount || inv.investedAmount;
                     const calcDailyDepositProfit = (days: number) =>
-                      Math.round((((inv.investedAmount * ratePct) / 100) * ((days * (days + 1)) / 2)) * 100) / 100;
+                      Math.round((((dailyUnit * ratePct) / 100) * ((days * (days + 1)) / 2)) * 100) / 100;
                     const calcDailyDepositTotal = (days: number) =>
-                      Math.round(((inv.investedAmount * days) + calcDailyDepositProfit(days)) * 100) / 100;
+                      Math.round(((dailyUnit * days) + calcDailyDepositProfit(days)) * 100) / 100;
 
                     const dailyRet = isDailyDeposit || isFixedDeposit
                       ? 0
                       : isLongTerm
                       ? (inv.investedAmount * 0.132 / 100)
-                      : (inv.dailyReturnAmount || (inv.investedAmount * 0.160 / 100));
+                      : (inv.dailyReturnAmount || (inv.investedAmount * 0.164 / 100));
 
                     const proj30d = isDailyDeposit
                       ? calcDailyDepositProfit(30)
@@ -950,10 +1244,10 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                             {(() => {
                               const chartData = isDailyDeposit
                                 ? [
-                                    { period: isHi ? 'प्रारंभ' : 'Start', returnVal: 0, totalVal: inv.investedAmount },
-                                    { period: '30D', returnVal: Math.round(proj30d), totalVal: Math.round(inv.investedAmount * 30 + proj30d) },
-                                    { period: '90D', returnVal: Math.round(proj90d), totalVal: Math.round(inv.investedAmount * 90 + proj90d) },
-                                    { period: '180D', returnVal: Math.round(proj180d), totalVal: Math.round(inv.investedAmount * 180 + proj180d) },
+                                    { period: isHi ? 'प्रारंभ' : 'Start', returnVal: 0, totalVal: dailyUnit },
+                                    { period: '30D', returnVal: Math.round(proj30d), totalVal: Math.round(dailyUnit * 30 + proj30d) },
+                                    { period: '90D', returnVal: Math.round(proj90d), totalVal: Math.round(dailyUnit * 90 + proj90d) },
+                                    { period: '180D', returnVal: Math.round(proj180d), totalVal: Math.round(dailyUnit * 180 + proj180d) },
                                     { period: `${durationDays}D`, returnVal: Math.round(projMaturity), totalVal: Math.round(projTotalMaturityAmount) },
                                   ]
                                 : [

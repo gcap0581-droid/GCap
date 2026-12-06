@@ -225,7 +225,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
       id: 'short-term',
       name: 'Short Term Plan (641-Day)',
       nameHi: 'शॉर्ट टर्म प्लान (641-दिन)',
-      dailyRoiPercent: 0.16,
+      dailyRoiPercent: 0.164,
       durationDays: 641,
       minAmount: 100000,
       maxAmount: 1000000000,
@@ -604,7 +604,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
                 <span className="text-[11px] text-slate-400">{isHi ? 'दैनिक चक्र पेआउट्स' : 'Daily Payout Cycles'}</span>
                 <div className="text-lg sm:text-xl font-extrabold font-mono text-sky-400">4x Every 24h</div>
-                <span className="text-[10px] text-slate-500">{isHi ? 'हर 6 घंटे में 0.040% GP' : '0.040% every 6 hours'}</span>
+                <span className="text-[10px] text-slate-500">{isHi ? 'हर 6 घंटे में 0.041% GP' : '0.041% every 6 hours'}</span>
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
                 <span className="text-[11px] text-slate-400">{isHi ? 'GP विनिमय दर (Peg)' : 'GP Value Ratio'}</span>
@@ -886,7 +886,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                           <span className="text-xs text-slate-400">/ {isHi ? 'दिन' : 'day'}</span>
                         </div>
                         <span className="text-xs text-amber-400 font-mono block">
-                          {isHi ? p.payoutFrequencyHi || 'हर 6 घंटे में 0.040% GP' : `${(p.dailyRoiPercent / 4).toFixed(3)}% every 6 hours`}
+                          {isHi ? p.payoutFrequencyHi || 'हर 6 घंटे में 0.041% GP' : `${(p.dailyRoiPercent / 4).toFixed(3)}% every 6 hours`}
                         </span>
                       </div>
 
@@ -967,12 +967,12 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-sans text-slate-400">{isHi ? 'प्रति 6-घंटे चक्र लाभ' : 'Per 6h Cycle'}</td>
-                      <td className="py-2.5 px-3 text-amber-400 font-bold">0.040% GP</td>
+                      <td className="py-2.5 px-3 text-amber-400 font-bold">0.041% GP</td>
                       <td className="py-2.5 px-3 text-amber-400 font-bold">0.033% GP</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-sans text-slate-400">{isHi ? 'दैनिक रिटर्न (24h)' : 'Daily ROI'}</td>
-                      <td className="py-2.5 px-3 text-emerald-400 font-bold">0.160% / day</td>
+                      <td className="py-2.5 px-3 text-emerald-400 font-bold">0.164% / day</td>
                       <td className="py-2.5 px-3 text-emerald-400 font-bold">0.132% / day</td>
                     </tr>
                     <tr>
@@ -1489,7 +1489,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                   {
                     qHi: '6-घंटे का चक्र (Cycle) कैसे काम करता है?',
                     qEn: 'How does the 6-hour cycle work?',
-                    aHi: 'प्रतिदिन 4 चक्र होते हैं: 00:00, 06:00, 12:00, और 18:00। प्रत्येक चक्र में 0.040% GP आपके वॉलेट में स्वतः क्रेडिट होता है।',
+                    aHi: 'प्रतिदिन 4 चक्र होते हैं: 00:00, 06:00, 12:00, और 18:00। प्रत्येक चक्र में 0.041% GP आपके वॉलेट में स्वतः क्रेडिट होता है।',
                     aEn: 'There are four daily cycles: 00:00, 06:00, 12:00, and 18:00, with automated GP credits.',
                   },
                   {

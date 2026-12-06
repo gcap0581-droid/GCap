@@ -139,7 +139,7 @@ export const PlansList: React.FC<PlansListProps> = ({
           const isFixedDeposit = plan.id === 'fixed-deposit';
           const has6hCycle = !isDailyDeposit && !isFixedDeposit;
           const totalRoi = isFixedDeposit
-            ? 100
+            ? (plan.dailyRoiPercent * plan.durationDays)
             : isDailyDeposit
             ? (plan.dailyRoiPercent * ((plan.durationDays + 1) / 2))
             : plan.dailyRoiPercent * plan.durationDays;

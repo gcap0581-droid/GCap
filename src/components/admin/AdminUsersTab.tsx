@@ -33,6 +33,7 @@ import {
 import { Language, UserProfile, Wallet, ActiveInvestment, Transaction } from '../../types';
 import { getWalletForUser, getUserInvestments } from '../../utils/centralSync';
 import { doesRecordBelongToUser } from '../../utils/storage';
+import { EARNING_RESET_CUTOFF_MS } from '../../utils/cycleTiming';
 import { enrichUsersWithPresence } from '../../utils/authStorage';
 import { AdminSuspendModal } from './AdminSuspendModal';
 
@@ -452,16 +453,19 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             const userWallet = rawUserWallet;
             const userWithdrawnTotal = Number(userWallet.totalWithdrawn || 0);
             const userEarningWithdrawn = (transactions || [])
-              .filter(
-                (t) =>
+              .filter((t) => {
+                const ts = Number(t?.timestamp || (t?.date ? new Date(t.date).getTime() : 0));
+                return (
                   t &&
                   t.type === 'WITHDRAWAL' &&
                   t.status !== 'REJECTED' &&
                   t.status !== 'FAILED' &&
                   t.withdrawalSource !== 'ROYALTY' &&
                   t.withdrawalSource !== 'CASH' &&
+                  ts >= EARNING_RESET_CUTOFF_MS &&
                   doesRecordBelongToUser(u, t)
-              )
+                );
+              })
               .reduce((sum, t) => sum + (Number(t.grossAmount || t.amount) || 0), 0);
             const effectiveUserEarningWithdrawn = Math.max(userEarningWithdrawn, userWithdrawnTotal);
 
@@ -680,7 +684,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                               <div>
                                 <span className="text-slate-500 block">{isHi ? 'रिटर्न दर:' : 'Return Rate:'}</span>
                                 <span className="font-semibold text-slate-200">
-                                  {isShortTerm ? '0.040%/6h GP (₹160/दिन)' : '0.033%/6h GP (₹13.2/दिन)'}
+                                  {isShortTerm ? '0.041%/6h GP (₹164/दिन)' : '0.033%/6h GP (₹13.2/दिन)'}
                                 </span>
                               </div>
                               <div>
@@ -702,7 +706,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                             {((inv.earnedSoFar || 0) > 0 || (inv.cyclesCompleted || 0) > 0 || (inv.completedCyclesCount || 0) > 0) && (() => {
                               const rawCompleted = Math.max(inv.cyclesCompleted || 0, inv.completedCyclesCount || 0);
                               const isShort = inv.planId === 'short-term' || inv.durationDays === 641 || inv.planId === 'SHORT_TERM_641D';
-                              const currentRate = isShort ? 0.040 : 0.033;
+                              const currentRate = isShort ? 0.041 : 0.033;
                               const cycleReturn = inv.cycleReturnAmount || Math.round(((inv.investedAmount * currentRate) / 100) * 100) / 100;
                               const storedEarned = inv.earnedSoFar || inv.totalEarnedSoFar || 0;
                               const cyclesFromEarned = cycleReturn > 0 ? Math.floor(storedEarned / cycleReturn) : 0;
@@ -986,7 +990,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                   </div>
                                   <div className="flex items-center justify-between text-[9px]">
                                     <span className="text-slate-400">
-                                      {isShortTerm ? '0.040%/6h' : '0.033%/6h'}
+                                      {isShortTerm ? '0.041%/6h' : '0.033%/6h'}
                                     </span>
                                     {isLocked ? (
                                       <span className="text-amber-400 font-bold inline-flex items-center gap-0.5">

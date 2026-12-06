@@ -266,9 +266,18 @@ export const InvestModal: React.FC<InvestModalProps> = ({
                   })}
                 </div>
                 {plan.id === 'daily-deposit' && (
-                  <p className="text-[11px] text-emerald-400/90 bg-emerald-950/40 p-2.5 rounded-lg border border-emerald-500/30 mt-2">
-                    {isHi ? '💡 अपनी पसंद की राशि दर्ज करें जो आप 6 महीने तक प्रतिदिन जमा करना चाहते हैं।' : '💡 Enter your preferred custom amount to deposit daily for 6 months.'}
-                  </p>
+                  <div className="text-[11px] text-emerald-300/95 bg-emerald-950/40 p-2.5 rounded-lg border border-emerald-500/30 mt-2 space-y-1">
+                    <div>
+                      {isHi
+                        ? `💡 आज दिन 1 के ${formatINR(amount)} जमा होंगे; जिस दिन किश्त जमा नहीं होगी उसका नया ब्याज नहीं जुड़ेगा और स्क्रीन पर बकाया (Dues) दिखेगा (पहले से जमा राशि पर ब्याज बढ़ता रहेगा)। बकाया बाद में जमा करने के 24 घंटे बाद उस पर ${plan.dailyRoiPercent}% ब्याज शुरू होगा।`
+                        : `💡 Today deposits Day 1 (${formatINR(amount)}); unpaid days show as Dues with no extra interest (existing deposits keep growing). Cleared dues start earning ${plan.dailyRoiPercent}% interest 24h after deposit.`}
+                    </div>
+                    <div className="text-amber-300 font-semibold">
+                      {isHi
+                        ? '🔒 निकासी नियम: निकासी बटन पूरे 180 दिन बाद ही सक्रिय होगा।'
+                        : '🔒 Withdraw Rule: Withdraw button activates strictly after 180 days.'}
+                    </div>
+                  </div>
                 )}
               </>
           </div>
@@ -304,9 +313,11 @@ export const InvestModal: React.FC<InvestModalProps> = ({
               </span>
             </div>
             <div className="flex justify-between text-slate-400">
-              <span>{isHi ? 'मूलधन वापसी:' : 'Principal Return:'}</span>
-              <span className="font-mono text-slate-200">
-                100% {isHi ? 'अवधि समाप्ति पर' : 'At Maturity'}
+              <span>{isHi ? 'मूलधन व निकासी नियम:' : 'Principal & Lock Rule:'}</span>
+              <span className="font-mono text-slate-200 text-right">
+                {isDailyDeposit
+                  ? (isHi ? '180 दिन लॉक • 180 दिन बाद निकासी सक्रिय' : '180d Lock • Withdraw Active After 180d')
+                  : (isHi ? '100% अवधि समाप्ति पर' : '100% At Maturity')}
               </span>
             </div>
             <div className="pt-2 border-t border-slate-800 flex justify-between font-bold text-white text-sm">

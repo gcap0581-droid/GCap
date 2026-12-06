@@ -69,7 +69,7 @@ export const GuidesModal: React.FC<GuidesModalProps> = ({
     name: 'GCap 641-Day Prime Short Term',
     nameHi: 'GCap 641-दिन शॉर्ट टर्म योजना',
     durationDays: 641,
-    dailyRoiPercent: 0.160,
+    dailyRoiPercent: 0.164,
     minAmount: 10000,
     maxAmount: 100000,
   };
@@ -239,8 +239,8 @@ export const GuidesModal: React.FC<GuidesModalProps> = ({
                     <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
                       <li><b>कुल अवधि:</b> {shortPlan.durationDays} दिन</li>
                       <li><b>शुरुआती लॉक:</b> पहला 24 घंटा</li>
-                      <li><b>क्रेडिट चक्र:</b> हर 6 घंटे में 0.040%</li>
-                      <li><b>दैनिक रिटर्न:</b> 0.160% प्रति दिन</li>
+                      <li><b>क्रेडिट चक्र:</b> हर 6 घंटे में 0.041%</li>
+                      <li><b>दैनिक रिटर्न:</b> 0.164% प्रति दिन</li>
                     </ul>
                   </div>
 

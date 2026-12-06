@@ -134,6 +134,12 @@ import {
 import { DEFAULT_GCAP_RULES } from '../utils/rulesStorage';
 import { DEFAULT_COMPANY_PROFILE, getStoredCompanyProfile, mergeCompanyProfiles } from '../utils/companyStorage';
 import { reconcileUserWallet } from '../utils/storage';
+import {
+  EARNING_RESET_CUTOFF_MS,
+  CYCLE_EPOCH_BASE_AFTER_RESET_MS,
+  getNextFixedCycleTimestamp,
+  countElapsedFixedSlots,
+} from '../utils/cycleTiming';
 
 export interface UserPresenceRecord {
   userId: string;
@@ -318,45 +324,165 @@ function cleanDatabaseState(state: FirestoreDatabaseState): FirestoreDatabaseSta
       state.companyProfile = mergeCompanyProfiles(localProfile, state.companyProfile);
     }
 
-    // Repair legacy cross-user phone/loginId fields on Amit Kumar's records if stale snapshot arrives
-    if (Array.isArray(state.investments)) {
-      state.investments = state.investments.map((inv: any) => {
-        if (inv && (inv.id === 'inv-amit-7564841400-641' || inv.userId === 'usr-1790000000555')) {
+    // Upgrade legacy 0.16% / 0.040% short-term rules, plans, and investments to 0.164% daily (0.041% per 6h)
+    if (state.rules && (state.rules.shortTerm6hRate === 0.04 || state.rules.shortTerm6hRate === 0.040 || !state.rules.shortTerm6hRate)) {
+      state.rules = {
+        ...state.rules,
+        shortTerm6hRate: 0.041,
+      };
+    }
+
+    if (Array.isArray(state.plans)) {
+      state.plans = state.plans.map((p: any) => {
+        if (
+          p &&
+          p.id === 'short-term' &&
+          (p.dailyRoiPercent === 0.16 ||
+            p.dailyRoiPercent === 0.1644 ||
+            String(p.tagHi || '').includes('0.040%') ||
+            String(p.descriptionHi || '').includes('0.040%'))
+        ) {
           return {
-            ...inv,
+            ...p,
+            dailyRoiPercent: 0.164,
+            payoutFrequencyHi: 'हर 6 घंटे में 0.041% GP',
+            tag: '641 Days • First 24h Lock • 0.041%/6h GP',
+            tagHi: '641 दिन • पहले 24 घंटे का लॉक • हर 6h में 0.041% GP',
+            description: 'Special 641-day Short Term investment plan. Deposit ₹100,000 to Unlimited. First 24 hours lock. Earn 0.041% of your investment amount every 6 hours as GP (1 GP = ₹1) automatically credited.',
+            descriptionHi: 'विशेष 641 दिवसीय शॉर्ट टर्म निवेश योजना। निवेश सीमा ₹1,00,000 से असीमित (Unlimited)। पहले 24 घंटे का लॉक। हर 6 घंटे में 0.041% GP स्वतः जमा।',
+            features: Array.isArray(p.features)
+              ? p.features.map((f: string) => String(f).replace(/0\.040%/g, '0.041%'))
+              : ['न्यूनतम निवेश ₹1,00,000 से अधिकतम असीमित (Unlimited)', 'परिपक्वता अवधि 641 दिन (पहले 24 घंटे का लॉक)', 'हर 6 घंटे में 0.041% GP लाभ', 'महीने की 1 से 5 तारीख तक निकासी'],
+            featuresHi: Array.isArray(p.featuresHi)
+              ? p.featuresHi.map((f: string) => String(f).replace(/0\.040%/g, '0.041%'))
+              : ['न्यूनतम निवेश ₹1,00,000 से अधिकतम असीमित (Unlimited)', 'परिपक्वता अवधि 641 दिन (पहले 24 घंटे का लॉक)', 'हर 6 घंटे में 0.041% GP लाभ', 'महीने की 1 से 5 तारीख तक निकासी'],
+          };
+        }
+        if (
+          p &&
+          p.id === 'daily-deposit' &&
+          (String(p.description || '').includes('30 days') ||
+            String(p.descriptionHi || '').includes('30 दिन') ||
+            String(p.tagHi || '').includes('30 दिन') ||
+            !String(p.descriptionHi || '').includes('बकाया (Dues)'))
+        ) {
+          return {
+            ...p,
+            dailyRoiPercent: 4.90,
+            durationDays: 180,
+            payoutFrequencyHi: 'कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन लॉक',
+            tag: '180 Days • Daily Deposit • 4.90% Daily Interest on Balance • Withdraw After 180 Days',
+            tagHi: '180 दिन • दैनिक जमा • कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन बाद निकासी',
+            badge: '📅 Daily Deposit Plan (180 Days Lock)',
+            description: 'Special 180-day Daily Deposit plan. Deposit daily (₹100–₹1,000/day). Each deposited amount starts earning +4.90% daily interest every 24 hours from its deposit time. Unpaid days show as Pending Dues and earn no extra interest until deposited (existing deposits keep growing). Withdraw button unlocks only after 180 days.',
+            descriptionHi: 'विशेष 180-दिवसीय दैनिक जमा योजना। प्रतिदिन ₹100 से ₹1,000 जमा करें। जिस दिन किश्त जमा नहीं होगी, उसका ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ही ब्याज बढ़ेगा) और स्क्रीन पर बकाया (Dues) दिखेगा; बाद में जमा करने के 24 घंटे बाद उस राशि पर ब्याज जुड़ने लगेगा। निकासी बटन 180 दिन बाद ही सक्रिय होगा।',
+            features: [
+              '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
+              'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
+              'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
+            ],
+            featuresHi: [
+              '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
+              'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
+              'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
+            ],
+          };
+        }
+        return p;
+      });
+    }
+
+    // Repair legacy cross-user phone/loginId fields on Amit Kumar's records & normalize short-term rate + 6 Dec 2026 reset epoch
+    if (Array.isArray(state.investments)) {
+      const nowMs = Date.now();
+      const shortRate = state.rules?.shortTerm6hRate || 0.041;
+      const longRate = state.rules?.longTerm6hRate || 0.033;
+      const firstSlabAfterReset = getNextFixedCycleTimestamp(CYCLE_EPOCH_BASE_AFTER_RESET_MS);
+      const resetCompletedCount = countElapsedFixedSlots(firstSlabAfterReset, nowMs);
+
+      state.investments = state.investments.map((inv: any) => {
+        if (!inv) return inv;
+        let updated = inv;
+        if (updated.id === 'inv-amit-7564841400-641' || updated.userId === 'usr-1790000000555') {
+          updated = {
+            ...updated,
             userId: 'usr-1790000000555',
             userLoginId: '7564841400',
             userPhone: '+91 7564841400',
-            userName: inv.userName || 'Amit Kumar',
+            userName: updated.userName || 'Amit Kumar',
           };
         }
-        return inv;
+        if (updated.planId === 'short-term' && (updated.dailyRoiPercent === 0.16 || updated.dailyRoiPercent === 0.1644 || !updated.cycleReturnAmount || updated.cycleReturnAmount === 40)) {
+          const invAmt = Number(updated.investedAmount || 0);
+          updated = {
+            ...updated,
+            dailyRoiPercent: Math.round(shortRate * 4 * 1000) / 1000,
+            dailyReturnAmount: Math.round(((invAmt * shortRate * 4) / 100) * 100) / 100,
+            cycleReturnAmount: Math.round(((invAmt * shortRate) / 100) * 100) / 100,
+          };
+        }
+        const lockEnd = updated.lockedUntilTimestamp || ((updated.activationTimestamp || new Date(updated.startDate || 0).getTime()) + 24 * 3600 * 1000);
+        const isPreReset = (!updated.earningResetAt || Number(updated.earningResetAt) < EARNING_RESET_CUTOFF_MS) && lockEnd < EARNING_RESET_CUTOFF_MS;
+        if (isPreReset && updated.status === 'ACTIVE' && updated.planId !== 'daily-deposit' && updated.planId !== 'fixed-deposit') {
+          const rate = updated.planId === 'long-term' ? longRate : shortRate;
+          const invAmt = Number(updated.investedAmount || 0);
+          const cycPayout = Math.round(((invAmt * rate) / 100) * 100) / 100;
+          const newEarned = Math.round(resetCompletedCount * cycPayout * 100) / 100;
+          updated = {
+            ...updated,
+            earningResetAt: EARNING_RESET_CUTOFF_MS,
+            cycleReturnAmount: cycPayout,
+            dailyRoiPercent: Math.round(rate * 4 * 1000) / 1000,
+            dailyReturnAmount: Math.round(cycPayout * 4 * 100) / 100,
+            completedCyclesCount: resetCompletedCount,
+            cyclesCompleted: resetCompletedCount,
+            earnedSoFar: newEarned,
+            totalEarnedSoFar: newEarned,
+            unclaimedEarnings: newEarned,
+            claimedSoFar: 0,
+            totalWithdrawn: 0,
+          };
+        }
+        return updated;
       });
     }
     if (Array.isArray(state.transactions)) {
-      state.transactions = state.transactions.map((t: any) => {
-        if (t && (t.id === 'WTH3260749976' || t.referenceId === 'WTH3260749976')) {
-          return {
-            ...t,
-            userId: 'usr-1790000000555',
-            userLoginId: '7564841400',
-            userPhone: '+91 7564841400',
-            userName: 'Amit Kumar',
-            method: 'UPI: 7564841400@ptyes',
-            destinationDetails: 'UPI: 7564841400@ptyes',
-          };
-        }
-        if (t && (t.userId === 'usr-1790000000555' || (t.id && String(t.id).includes('inv-amit-7564841400-641')))) {
-          return {
-            ...t,
-            userId: 'usr-1790000000555',
-            userLoginId: '7564841400',
-            userPhone: '+91 7564841400',
-            userName: t.userName || 'Amit Kumar',
-          };
-        }
-        return t;
-      });
+      state.transactions = state.transactions
+        .filter((t: any) => {
+          if (!t) return false;
+          // Exclude pre-reset 6h cycle payout rows so stale Firestore snapshots don't restore old cycle history
+          if (t.type === 'RETURN_PAYOUT') {
+            const idStr = String(t.id || '');
+            const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+            if ((idStr.startsWith('txn-cyc-') && !idStr.startsWith('txn-cyc-r261206-')) || ts < EARNING_RESET_CUTOFF_MS) {
+              return false;
+            }
+          }
+          return true;
+        })
+        .map((t: any) => {
+          if (t && (t.id === 'WTH3260749976' || t.referenceId === 'WTH3260749976')) {
+            return {
+              ...t,
+              userId: 'usr-1790000000555',
+              userLoginId: '7564841400',
+              userPhone: '+91 7564841400',
+              userName: 'Amit Kumar',
+              method: 'UPI: 7564841400@ptyes',
+              destinationDetails: 'UPI: 7564841400@ptyes',
+            };
+          }
+          if (t && (t.userId === 'usr-1790000000555' || (t.id && String(t.id).includes('inv-amit-7564841400-641')))) {
+            return {
+              ...t,
+              userId: 'usr-1790000000555',
+              userLoginId: '7564841400',
+              userPhone: '+91 7564841400',
+              userName: t.userName || 'Amit Kumar',
+            };
+          }
+          return t;
+        });
     }
 
     // Reconcile wallets from live investments and transactions so stale Firestore wallet totals never appear
@@ -892,6 +1018,14 @@ export async function saveInvestmentsToFirestore(investments: ActiveInvestment[]
     investments || [],
     (inv) => String(inv?.id || ''),
     (prev, inc) => {
+      const prevReset = Number(prev.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+      const incReset = Number(inc.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+      if (incReset && !prevReset) {
+        return { ...prev, ...inc };
+      }
+      if (prevReset && !incReset) {
+        return { ...inc, ...prev };
+      }
       const maxCycles = Math.max(prev.completedCyclesCount || 0, inc.completedCyclesCount || 0);
       const maxEarned = Math.max(prev.earnedSoFar || 0, inc.earnedSoFar || 0);
       const maxWithdrawn = Math.max(prev.totalWithdrawn || 0, inc.totalWithdrawn || 0);
