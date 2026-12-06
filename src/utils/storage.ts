@@ -251,20 +251,9 @@ export function reconcileUserWallet(
       .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
   );
 
-  // Authoritative net remaining balance = Gross Earned - Total Withdrawn from that source
-  const hasEarningLedger = userInvs.length > 0 || earningWithdrawn > 0 || adminBonusEarned > 0;
-  const totalEarned = hasEarningLedger
-    ? Math.max(0, round2(grossNormalEarned + adminBonusEarned - earningWithdrawn))
-    : Math.max(0, round2(typeof existing.totalEarned === 'number' ? existing.totalEarned : 0));
-
-  const hasRoyaltyLedger = grossRoyaltyEarned > 0 || royaltyWithdrawn > 0;
-  const royaltyEarned = hasRoyaltyLedger
-    ? Math.max(0, round2(grossRoyaltyEarned - royaltyWithdrawn))
-    : Math.max(0, round2(typeof existing.royaltyEarned === 'number' ? existing.royaltyEarned : 0));
-
-  const totalInvested = userInvs.length > 0
-    ? totalInv
-    : Math.max(0, round2(typeof existing.totalInvested === 'number' ? existing.totalInvested : 0));
+  const totalEarned = Math.max(0, round2(grossNormalEarned + adminBonusEarned - earningWithdrawn));
+  const royaltyEarned = Math.max(0, round2(grossRoyaltyEarned - royaltyWithdrawn));
+  const totalInvested = totalInv;
 
   return {
     cashBalance: typeof existing.cashBalance === 'number' ? round2(existing.cashBalance) : INITIAL_WALLET.cashBalance,
