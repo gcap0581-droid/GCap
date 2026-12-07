@@ -907,8 +907,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   useEffect(() => {
     if (!currentUser?.id) return;
     let isCancelled = false;
+    let isCentralSyncInFlight = false;
 
     const syncWithCentralDb = async () => {
+      if (isCentralSyncInFlight) return;
+      isCentralSyncInFlight = true;
       try {
         const primarySyncId = currentUser.id;
         const effectiveRole = impersonatedByAdmin ? 'USER' : currentUser.role;
@@ -1039,16 +1042,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         }
       } catch {
         // Smooth error recovery
+      } finally {
+        isCentralSyncInFlight = false;
       }
     };
 
-    // Run immediately, then poll every 15s when visible (SSE + Firestore handle instant pushes)
+    // Run immediately, then poll every 20s when visible (SSE + Firestore handle instant pushes)
     syncWithCentralDb();
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
         syncWithCentralDb();
       }
-    }, 15000);
+    }, 20000);
 
     const handleResume = () => {
       if (document.visibilityState === 'visible') {
@@ -1062,11 +1067,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         syncWithCentralDb();
-      }, 300);
+      }, 600);
     };
 
-    // Instant SSE Real-Time Sync on any activity anywhere
+    // Instant SSE Real-Time Sync on financial/state activity (skip presence-only heartbeat churn)
     const unsubscribeRealtime = subscribeToRealtimeEvents((event) => {
+      if (event.type === 'USER_STATUS_CHANGED') {
+        return;
+      }
       if (event.type === 'WALLET_UPDATED' && event.wallet && currentUser) {
         const rawTarget = String(event.userId || "").trim();
         const targetPhone10 = rawTarget.replace(/[^0-9]/g, "").slice(-10);
@@ -1202,8 +1210,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   useEffect(() => {
     refreshMessages();
     const interval = setInterval(() => {
-      refreshMessages();
-    }, 15000);
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        refreshMessages();
+      }
+    }, 45000);
     return () => clearInterval(interval);
   }, [currentUser?.id]);
 

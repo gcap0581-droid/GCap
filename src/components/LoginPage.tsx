@@ -538,44 +538,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Row 2: Separated Action Controls (Buttons) - Guaranteed on new line via block div */}
-        <div className="block w-full px-4 sm:px-8 py-2.5 bg-slate-900/40">
-          <div className="flex items-center flex-wrap gap-2 sm:gap-3 w-full sm:justify-end">
-            {/* YouTube Promo Video Button */}
-            {onOpenYouTubeStudio && (
-              <button
-                onClick={onOpenYouTubeStudio}
-                className="flex items-center gap-1.5 px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white border border-red-500/50 transition-all cursor-pointer shadow-md shadow-red-950/40 active:scale-95"
-              >
-                <Video className="w-3.5 h-3.5 fill-white" />
-                <span className="hidden xs:inline">{isHi ? 'यूट्यूब वीडियो' : 'YouTube Video'}</span>
-                <span className="xs:hidden">{isHi ? 'वीडियो' : 'Video'}</span>
-              </button>
-            )}
-
-            {/* Official Website Button */}
-            {onOpenWebsite && (
-              <button
-                onClick={onOpenWebsite}
-                className="flex items-center gap-1.5 px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl bg-gradient-to-r from-amber-500/20 to-yellow-500/10 hover:from-amber-500/30 hover:to-yellow-500/20 text-amber-300 border border-amber-500/40 transition-all cursor-pointer shadow-sm active:scale-95"
-              >
-                <Globe className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden xs:inline">{isHi ? 'ऑफिशियल वेबसाइट' : 'Official Website'}</span>
-                <span className="xs:hidden">{isHi ? 'वेबसाइट' : 'Website'}</span>
-              </button>
-            )}
-
-            {/* Language Toggle */}
-            <button
-              onClick={() => onLanguageChange(isHi ? 'en' : 'hi')}
-              className="flex items-center gap-1.5 px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl bg-slate-950/80 hover:bg-slate-800 text-slate-200 border border-slate-800 transition-all cursor-pointer shadow-sm active:scale-95"
-            >
-              <Globe className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{isHi ? 'English' : 'हिंदी'}</span>
-            </button>
-          </div>
-        </div>
       </header>
 
       {/* Main Container */}
@@ -1292,6 +1254,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </p>
                 )}
               </div>
+
+              {onOpenWebsite && (
+                <div className="mt-4 pt-3.5 border-t border-slate-800/70 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={onOpenWebsite}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-all cursor-pointer active:scale-95"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{isHi ? '← ऑफिशियल वेबसाइट पर वापस जाएं' : '← Back to Official Website'}</span>
+                  </button>
+                </div>
+              )}
 
             </div>
           </div>

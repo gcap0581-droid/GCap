@@ -817,6 +817,16 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
 
             {/* Drawer Footer */}
             <div className="p-3 bg-slate-950 border-t border-slate-800 space-y-2">
+              {onLanguageChange && (
+                <button
+                  id="btn-mobile-drawer-language"
+                  onClick={() => onLanguageChange(isHi ? 'en' : 'hi')}
+                  className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{isHi ? 'भाषा बदलें: English' : 'Switch Language: हिंदी'}</span>
+                </button>
+              )}
               {currentUser && onLogout && (
                 <button
                   onClick={() => {

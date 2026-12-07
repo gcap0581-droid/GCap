@@ -677,109 +677,123 @@ export function subscribeToFirestoreState(
   };
 }
 
+let inFlightFullFirestoreFetch: Promise<FirestoreDatabaseState | null> | null = null;
+
 /**
  * Direct fetch of all documents from Firestore 'gcap_database' collection
  */
 export async function fetchFullFirestoreState(forceRefresh: boolean = false): Promise<FirestoreDatabaseState | null> {
-  // Return in-memory full snapshot only if it is very fresh (< 3.5s) and live refresh was not explicitly requested
+  // When real-time onSnapshot is already active and cache is fresh (< 25s), serve straight from memory
   if (!forceRefresh && hasFullFirestoreSnapshot && cachedFirestoreDb) {
     const age = Date.now() - Number((cachedFirestoreDb as any)._cacheTime || 0);
-    if (age < 3500) {
+    const freshnessWindow = activeFirestoreListenersCount > 0 ? 25000 : 5000;
+    if (age < freshnessWindow) {
       return cachedFirestoreDb;
     }
   }
-  try {
-    const docKeys = [
-      'users',
-      'wallets',
-      'investments',
-      'transactions',
-      'plans',
-      'rules',
-      'liveConfig',
-      'bankDetails',
-      'treasury',
-      'treasuryLogs',
-      'messages',
-      'smsSettings',
-      'deletedUserIds',
-      'companyLedger',
-      'companyProfile',
-      'tallyState',
-      'readNotifications',
-      'presence',
-      'metadata',
-    ];
 
-    const firestore = getFirestoreDb();
-    if (!firestore) {
-      console.log('[FirestoreBridge] Firestore unavailable, using offline local database state');
-      return cachedFirestoreDb || loadOfflineDbFromLocalStorage();
-    }
-
-    const promises = docKeys.map((key) =>
-      withTimeout(
-        getDocFromServer(doc(firestore, 'gcap_database', key)).catch(() => getDoc(doc(firestore, 'gcap_database', key))),
-        10000,
-        { exists: () => false, data: () => ({}) } as any
-      )
-    );
-    const snaps = await Promise.all(promises);
-
-    const docMap: Record<string, any> = {};
-    docKeys.forEach((key, index) => {
-      if (snaps[index] && typeof snaps[index].exists === 'function' && snaps[index].exists()) {
-        docMap[key] = snaps[index].data()?.data;
-      }
-    });
-
-    const state: FirestoreDatabaseState = {
-      users: Array.isArray(docMap['users']) ? docMap['users'].filter((u: any) => u && u.id) : [],
-      wallets: (typeof docMap['wallets'] === 'object' && docMap['wallets']) ? docMap['wallets'] : {},
-      investments: Array.isArray(docMap['investments']) ? docMap['investments'] : [],
-      transactions: Array.isArray(docMap['transactions']) ? docMap['transactions'] : [],
-      plans: Array.isArray(docMap['plans']) ? docMap['plans'] : [],
-      rules: docMap['rules'] || null,
-      liveConfig: docMap['liveConfig'] || null,
-      bankDetails: (typeof docMap['bankDetails'] === 'object' && docMap['bankDetails']) ? docMap['bankDetails'] : {},
-      treasury: docMap['treasury'] || null,
-      treasuryLogs: Array.isArray(docMap['treasuryLogs']) ? docMap['treasuryLogs'] : [],
-      messages: Array.isArray(docMap['messages']) ? docMap['messages'] : [],
-      smsSettings: docMap['smsSettings'] || null,
-      deletedUserIds: Array.isArray(docMap['deletedUserIds']) ? docMap['deletedUserIds'] : [],
-      companyLedger: Array.isArray(docMap['companyLedger']) ? docMap['companyLedger'] : [],
-      companyProfile: docMap['companyProfile'] || null,
-      tallyState: docMap['tallyState'] || null,
-      readNotifications: (typeof docMap['readNotifications'] === 'object' && docMap['readNotifications']) ? docMap['readNotifications'] : {},
-      presence: (typeof docMap['presence'] === 'object' && docMap['presence']) ? docMap['presence'] : {},
-      lastUpdated: (docMap['metadata'] && docMap['metadata'].lastUpdated) || new Date().toISOString(),
-    };
-
-    const cleanedState = cleanDatabaseState(state);
-    (cleanedState as any)._cacheTime = Date.now();
-    hasFullFirestoreSnapshot = true;
-    cachedFirestoreDb = cleanedState;
-
-    // Save to offline backup
-    saveOfflineDbToLocalStorage(cleanedState);
-
-    return cleanedState;
-  } catch (err) {
-    const errMsg = String(err && (err as any).message || err || "").toLowerCase();
-    if (errMsg.includes("resource_exhausted") || errMsg.includes("quota")) {
-      console.log('[FirestoreBridge] Firestore quota limit reached. Falling back to local offline DB backup.', err);
-    } else {
-      console.log('[FirestoreBridge] Error fetching full state:', err);
-    }
-
-    // Try loading from local offline backup
-    const offlineBackup = loadOfflineDbFromLocalStorage();
-    if (offlineBackup) {
-      cachedFirestoreDb = offlineBackup;
-      return offlineBackup;
-    }
-    return cachedFirestoreDb;
+  if (inFlightFullFirestoreFetch) {
+    return inFlightFullFirestoreFetch;
   }
+
+  inFlightFullFirestoreFetch = (async () => {
+    try {
+      const docKeys = [
+        'users',
+        'wallets',
+        'investments',
+        'transactions',
+        'plans',
+        'rules',
+        'liveConfig',
+        'bankDetails',
+        'treasury',
+        'treasuryLogs',
+        'messages',
+        'smsSettings',
+        'deletedUserIds',
+        'companyLedger',
+        'companyProfile',
+        'tallyState',
+        'readNotifications',
+        'presence',
+        'metadata',
+      ];
+
+      const firestore = getFirestoreDb();
+      if (!firestore) {
+        console.log('[FirestoreBridge] Firestore unavailable, using offline local database state');
+        return cachedFirestoreDb || loadOfflineDbFromLocalStorage();
+      }
+
+      const promises = docKeys.map((key) =>
+        withTimeout(
+          getDocFromServer(doc(firestore, 'gcap_database', key)).catch(() => getDoc(doc(firestore, 'gcap_database', key))),
+          4000,
+          { exists: () => false, data: () => ({}) } as any
+        )
+      );
+      const snaps = await Promise.all(promises);
+
+      const docMap: Record<string, any> = {};
+      docKeys.forEach((key, index) => {
+        if (snaps[index] && typeof snaps[index].exists === 'function' && snaps[index].exists()) {
+          docMap[key] = snaps[index].data()?.data;
+        }
+      });
+
+      const state: FirestoreDatabaseState = {
+        users: Array.isArray(docMap['users']) ? docMap['users'].filter((u: any) => u && u.id) : [],
+        wallets: (typeof docMap['wallets'] === 'object' && docMap['wallets']) ? docMap['wallets'] : {},
+        investments: Array.isArray(docMap['investments']) ? docMap['investments'] : [],
+        transactions: Array.isArray(docMap['transactions']) ? docMap['transactions'] : [],
+        plans: Array.isArray(docMap['plans']) ? docMap['plans'] : [],
+        rules: docMap['rules'] || null,
+        liveConfig: docMap['liveConfig'] || null,
+        bankDetails: (typeof docMap['bankDetails'] === 'object' && docMap['bankDetails']) ? docMap['bankDetails'] : {},
+        treasury: docMap['treasury'] || null,
+        treasuryLogs: Array.isArray(docMap['treasuryLogs']) ? docMap['treasuryLogs'] : [],
+        messages: Array.isArray(docMap['messages']) ? docMap['messages'] : [],
+        smsSettings: docMap['smsSettings'] || null,
+        deletedUserIds: Array.isArray(docMap['deletedUserIds']) ? docMap['deletedUserIds'] : [],
+        companyLedger: Array.isArray(docMap['companyLedger']) ? docMap['companyLedger'] : [],
+        companyProfile: docMap['companyProfile'] || null,
+        tallyState: docMap['tallyState'] || null,
+        readNotifications: (typeof docMap['readNotifications'] === 'object' && docMap['readNotifications']) ? docMap['readNotifications'] : {},
+        presence: (typeof docMap['presence'] === 'object' && docMap['presence']) ? docMap['presence'] : {},
+        lastUpdated: (docMap['metadata'] && docMap['metadata'].lastUpdated) || new Date().toISOString(),
+      };
+
+      const cleanedState = cleanDatabaseState(state);
+      (cleanedState as any)._cacheTime = Date.now();
+      hasFullFirestoreSnapshot = true;
+      cachedFirestoreDb = cleanedState;
+
+      // Save to offline backup
+      saveOfflineDbToLocalStorage(cleanedState);
+
+      return cleanedState;
+    } catch (err) {
+      const errMsg = String(err && (err as any).message || err || "").toLowerCase();
+      if (errMsg.includes("resource_exhausted") || errMsg.includes("quota")) {
+        console.log('[FirestoreBridge] Firestore quota limit reached. Falling back to local offline DB backup.', err);
+      } else {
+        console.log('[FirestoreBridge] Error fetching full state:', err);
+      }
+
+      // Try loading from local offline backup
+      const offlineBackup = loadOfflineDbFromLocalStorage();
+      if (offlineBackup) {
+        cachedFirestoreDb = offlineBackup;
+        return offlineBackup;
+      }
+      return cachedFirestoreDb;
+    } finally {
+      inFlightFullFirestoreFetch = null;
+    }
+  })();
+
+  return inFlightFullFirestoreFetch;
 }
 
 /**

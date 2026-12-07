@@ -422,6 +422,16 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
           {/* Action Buttons in Header */}
           <div className="flex items-center gap-2 shrink-0">
+            {/* Direct Login Button */}
+            <button
+              id="btn-website-header-login"
+              onClick={onOpenLogin}
+              className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/20 active:scale-95"
+            >
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span>{isHi ? 'लॉगिन' : 'Login'}</span>
+            </button>
+
             {/* Navigation Menu Button - Icon Only (3-lines blinking icon) */}
             <button
               id="btn-website-main-menu-toggle"
@@ -564,29 +574,6 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                   'Compliant with the Ministry of Corporate Affairs (MCA), Govt of India. Delivering automated 4-times-daily cycle payouts with full statutory transparency.'
                 )}
               </p>
-
-              <div className="flex flex-wrap gap-2.5 pt-1">
-                <button
-                  onClick={onLaunchApp}
-                  className="px-5 py-2.5 rounded-xl font-bold text-slate-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 transition-all shadow-md shadow-amber-500/20 text-xs sm:text-sm flex items-center gap-2 cursor-pointer active:scale-95"
-                >
-                  <span>{isHi ? 'इन्वेस्टर सॉफ्टवेयर पोर्टल खोलें 🚀' : 'Launch Software Portal 🚀'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-
-                <button
-                  onClick={() => handleTabChange('plans')}
-                  className="px-4 py-2.5 rounded-xl font-semibold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-all text-xs sm:text-sm cursor-pointer"
-                >
-                  {isHi ? 'इन्वेस्टमेंट स्कीम्स देखें →' : 'View Investment Schemes →'}
-                </button>
-                <button
-                  onClick={() => handleTabChange('calculator')}
-                  className="px-4 py-2.5 rounded-xl font-semibold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition-all text-xs sm:text-sm cursor-pointer"
-                >
-                  {isHi ? 'रिटर्न कैलकुलेटर खोलें →' : 'Open Yield Calculator →'}
-                </button>
-              </div>
             </div>
 
             {/* 4 Performance Tiles */}
@@ -935,11 +922,11 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                       </button>
 
                       <button
-                        onClick={onLaunchApp}
+                        onClick={onOpenLogin}
                         className="w-full py-2 rounded-xl font-bold text-xs uppercase tracking-wider bg-amber-400 text-slate-950 hover:bg-amber-300 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <span>{isHi ? 'सॉफ्टवेयर में यह प्लान लें' : 'Invest in Portal App'}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>{isHi ? 'लॉगिन करके निवेश करें' : 'Login to Invest'}</span>
                       </button>
                     </div>
                   </div>
@@ -1119,11 +1106,11 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                   </div>
 
                   <button
-                    onClick={onLaunchApp}
+                    onClick={onOpenLogin}
                     className="w-full py-3 text-center font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>{isHi ? 'सॉफ्टवेयर ऐप में निवेश शुरू करें 🚀' : 'Start Investing in App 🚀'}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <LogIn className="w-4 h-4" />
+                    <span>{isHi ? 'लॉगिन करके निवेश शुरू करें' : 'Login to Start Investing'}</span>
                   </button>
                 </div>
               </div>

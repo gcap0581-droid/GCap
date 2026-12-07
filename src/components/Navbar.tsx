@@ -7,6 +7,7 @@ import {
   Bell,
   Video,
   Sparkles,
+  Globe,
 } from 'lucide-react';
 import {
   Language,
@@ -57,6 +58,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   wallet,
   treasury,
   language,
+  onLanguageChange,
   currentUser,
   isAdminHubActive = false,
   onDesktopTabChange,
@@ -250,6 +252,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               </button>
             )}
+
+            {/* Post-Login Language Toggle */}
+            <button
+              id="btn-nav-language-toggle"
+              onClick={() => onLanguageChange(isHi ? 'en' : 'hi')}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs transition-all cursor-pointer active:scale-95 shrink-0"
+              title={isHi ? 'भाषा बदलें (Switch to English)' : 'Switch to Hindi (हिंदी)'}
+            >
+              <Globe className="w-3.5 h-3.5 text-emerald-400" />
+              <span>{isHi ? 'English' : 'हिंदी'}</span>
+            </button>
 
             {/* Static Admin Indicator - Visible on large screens only so mobile navbar never overflows */}
             {isAdmin && (

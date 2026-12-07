@@ -746,11 +746,19 @@ try {
       // Server-side real-time Firestore listener to sync live updates from other devices/instances instantly
       try {
         const colRef = clientCollection(firestore, "gcap_database");
+        let isFirstServerSnapshot = true;
         clientOnSnapshot(colRef, (snapshot: any) => {
           if (snapshot?.metadata?.hasPendingWrites) {
             return; // Ignore local write echoes from server's own saveToFirestore calls
           }
           if (!snapshot.empty) {
+            const changedDocs = isFirstServerSnapshot
+              ? snapshot.docs
+              : snapshot.docChanges().filter((c: any) => c.type !== "removed").map((c: any) => c.doc);
+            isFirstServerSnapshot = false;
+            if (!changedDocs || changedDocs.length === 0) {
+              return;
+            }
             const db = ensureDb();
             let changed = false;
             let financialChanged = false;
@@ -761,8 +769,8 @@ try {
             const localMetaTs = db.lastUpdated ? new Date(db.lastUpdated).getTime() : 0;
             const isRemoteNewer = remoteMetaTs > localMetaTs + 1500;
 
-            // First pass: extract deletedUserIds and presence if present in this snapshot
-            snapshot.forEach((docSnap: any) => {
+            // First pass: extract deletedUserIds if present in changed docs
+            changedDocs.forEach((docSnap: any) => {
               const docId = docSnap.id;
               const docData = docSnap.data()?.data;
               if (docId === "deletedUserIds" && Array.isArray(docData)) {
@@ -791,7 +799,7 @@ try {
 
             const deletedSet = new Set((db.deletedUserIds || []).map((id: string) => String(id).toLowerCase().trim()));
 
-            snapshot.forEach((docSnap: any) => {
+            changedDocs.forEach((docSnap: any) => {
               const docId = docSnap.id;
               const docData = docSnap.data()?.data;
               if (docData !== undefined) {
@@ -995,6 +1003,7 @@ try {
                 } else if (docId === "transactions" && Array.isArray(docData)) {
                   const txnMap = new Map<string, any>();
                   (db.transactions || []).forEach((t: any) => { if (t?.id) txnMap.set(t.id, t); });
+                  let txnsChanged = false;
                   docData.forEach((incT: any) => {
                     if (!incT?.id) return;
                     if (incT.type === "RETURN_PAYOUT") {
@@ -1011,6 +1020,7 @@ try {
                     if (!prevT) {
                       txnMap.set(fixedT.id, fixedT);
                       financialChanged = true;
+                      txnsChanged = true;
                       changed = true;
                     } else {
                       const prevFinal = prevT.status === "SUCCESS" || prevT.status === "REJECTED" || prevT.status === "FAILED";
@@ -1024,11 +1034,12 @@ try {
                       if (JSON.stringify(prevT) !== JSON.stringify(nextT)) {
                         txnMap.set(fixedT.id, nextT);
                         financialChanged = true;
+                        txnsChanged = true;
                         changed = true;
                       }
                     }
                   });
-                  if (changed) {
+                  if (txnsChanged) {
                     db.transactions = Array.from(txnMap.values()).sort(
                       (a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0)
                     );
@@ -1113,7 +1124,7 @@ try {
               writeDebounceTimer = setTimeout(() => {
                 try {
                   cachedServerDb = db;
-                  fs.writeFileSync(DB_FILE, JSON.stringify(db), "utf-8");
+                  scheduleDiskPersist(JSON.stringify(db));
                   broadcastRealtimeEvent("users_updated", {
                     users: db.users.map(({ passwordHash: _, ...p }: any) => p),
                     timestamp: Date.now(),
@@ -1149,11 +1160,13 @@ function cleanForFirestore<T>(input: T): any {
 
   function sanitize(val: any): any {
     if (val === null || val === undefined) return null;
+    if (typeof val === "number") return Number.isFinite(val) ? val : null;
+    if (typeof val !== "object") return val;
+    if (val instanceof Date) return val.toISOString();
     if (Array.isArray(val)) {
       const flattened: any[] = [];
       for (const item of val) {
         if (Array.isArray(item)) {
-          // Firestore does NOT support nested arrays! Flatten recursive array items into this array.
           const subItems = sanitize(item);
           if (Array.isArray(subItems)) {
             flattened.push(...subItems);
@@ -1166,23 +1179,22 @@ function cleanForFirestore<T>(input: T): any {
       }
       return flattened;
     }
-    if (typeof val === "object") {
-      const obj: Record<string, any> = {};
-      for (const [k, v] of Object.entries(val)) {
-        if (v !== undefined) {
-          obj[k] = sanitize(v);
-        }
+    const obj: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined && typeof v !== "function" && typeof v !== "symbol") {
+        obj[k] = sanitize(v);
       }
-      return obj;
     }
-    return val;
+    return obj;
   }
 
-  return sanitize(JSON.parse(JSON.stringify(input)));
+  return sanitize(input);
 }
 
 let isFirestoreQuotaExhausted = false;
 let quotaExhaustedTime = 0;
+let isSavingToFirestore = false;
+let queuedFirestoreSaveDb: ServerDB | null = null;
 
 function withFirestoreWriteTimeout<T>(promise: Promise<T>, ms: number = 8000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -1214,6 +1226,11 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
       return false;
     }
   }
+  if (isSavingToFirestore) {
+    queuedFirestoreSaveDb = db;
+    return true;
+  }
+  isSavingToFirestore = true;
   try {
     const batch = clientWriteBatch(firestore);
     
@@ -1324,6 +1341,13 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
       console.log("[Firebase] Error saving to Firestore:", err);
     }
     return false;
+  } finally {
+    isSavingToFirestore = false;
+    if (queuedFirestoreSaveDb) {
+      const nextDb = queuedFirestoreSaveDb;
+      queuedFirestoreSaveDb = null;
+      setTimeout(() => { saveToFirestore(nextDb).catch(() => {}); }, 150);
+    }
   }
 }
 
@@ -1337,7 +1361,10 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
       "deletedUserIds", "companyLedger", "companyProfile", "smsSettings", "tallyState", "readNotifications", "metadata"
     ];
     
-    const snaps = await Promise.all(docs.map(docId => getClientDoc(clientDoc(firestore, "gcap_database", docId))));
+    const snaps = await withFirestoreWriteTimeout(
+      Promise.all(docs.map(docId => getClientDoc(clientDoc(firestore, "gcap_database", docId)))),
+      6500
+    );
     const snapMap: Record<string, any> = {};
     docs.forEach((docId, index) => {
       snapMap[docId] = snaps[index];
@@ -1910,10 +1937,11 @@ function getNextFixedCycleTimestamp(fromTimestamp: number = Date.now()): number 
 }
 
 function countElapsedFixedSlots(fromTimestamp: number, toTimestamp: number): number {
-  if (toTimestamp <= fromTimestamp) return 0;
+  if (!Number.isFinite(fromTimestamp) || !Number.isFinite(toTimestamp) || toTimestamp <= fromTimestamp) return 0;
   let count = 0;
   let cur = getNextFixedCycleTimestamp(fromTimestamp);
-  while (cur <= toTimestamp) {
+  const MAX_SLOTS = 20000;
+  while (cur <= toTimestamp && count < MAX_SLOTS) {
     count++;
     cur = getNextFixedCycleTimestamp(cur + 1000);
   }
@@ -3168,13 +3196,56 @@ function broadcastRealtimeEvent(event: string, data: any) {
 let firestoreSaveTimeout: NodeJS.Timeout | null = null;
 let pendingDbToSave: ServerDB | null = null;
 let mirrorStateTimer: NodeJS.Timeout | null = null;
+let lastMirroredSerialized = "";
+let pendingDiskSerialized: string | null = null;
+let isWritingDisk = false;
+let diskPersistTimer: NodeJS.Timeout | null = null;
+
+async function drainDiskPersistQueue(): Promise<void> {
+  if (isWritingDisk || !pendingDiskSerialized) return;
+  isWritingDisk = true;
+  try {
+    while (pendingDiskSerialized) {
+      const payload = pendingDiskSerialized;
+      pendingDiskSerialized = null;
+      if (!fs.existsSync(DATA_DIR)) {
+        await fs.promises.mkdir(DATA_DIR, { recursive: true });
+      }
+      await fs.promises.writeFile(DB_FILE, payload, "utf-8");
+    }
+  } catch (err) {
+    console.log("[Disk Persist Warning]:", err);
+  } finally {
+    isWritingDisk = false;
+  }
+}
+
+function scheduleDiskPersist(serialized: string, immediate: boolean = false): void {
+  pendingDiskSerialized = serialized;
+  if (immediate) {
+    if (diskPersistTimer) {
+      clearTimeout(diskPersistTimer);
+      diskPersistTimer = null;
+    }
+    drainDiskPersistQueue().catch(() => {});
+    return;
+  }
+  if (!diskPersistTimer) {
+    diskPersistTimer = setTimeout(() => {
+      diskPersistTimer = null;
+      drainDiskPersistQueue().catch(() => {});
+    }, 600);
+  }
+}
 
 function scheduleMirrorCentralState(serialized: string): void {
+  if (serialized === lastMirroredSerialized) return;
   if (mirrorStateTimer) {
     clearTimeout(mirrorStateTimer);
   }
   mirrorStateTimer = setTimeout(() => {
     mirrorStateTimer = null;
+    lastMirroredSerialized = serialized;
     try {
       const publicPath = path.join(process.cwd(), "public", "central-state.json");
       fs.promises.writeFile(publicPath, serialized, "utf-8").catch(() => {});
@@ -3183,14 +3254,11 @@ function scheduleMirrorCentralState(serialized: string): void {
         fs.promises.writeFile(path.join(distDir, "central-state.json"), serialized, "utf-8").catch(() => {});
       }
     } catch (_) {}
-  }, 2000);
+  }, 5000);
 }
 
 function saveDb(db: ServerDB, immediate: boolean = false, skipFirestore: boolean = false): void {
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
     db.lastUpdated = new Date().toISOString();
 
     if (Array.isArray((db as any).companyLedger)) {
@@ -3207,12 +3275,14 @@ function saveDb(db: ServerDB, immediate: boolean = false, skipFirestore: boolean
     }
     
     cachedServerDb = db;
-    // Save locally instantly to ensure 100% data durability and memory match on server
+    // Non-blocking async disk write keeps the Express event loop fast and responsive
     const serialized = JSON.stringify(db);
-    fs.writeFileSync(DB_FILE, serialized, "utf-8");
+    scheduleDiskPersist(serialized, immediate);
     
     // Mirror static central-state.json asynchronously (throttled) so it never blocks requests
-    scheduleMirrorCentralState(serialized);
+    if (!skipFirestore || immediate) {
+      scheduleMirrorCentralState(serialized);
+    }
     
     // Set local tracking timestamp to avoid redundant self-loading triggers
     lastSyncedTimestamp = db.lastUpdated;
@@ -3257,6 +3327,14 @@ function saveDb(db: ServerDB, immediate: boolean = false, skipFirestore: boolean
 
 // Flush any pending save on process exit
 function flushPendingFirestoreSave() {
+  try {
+    if (pendingDiskSerialized || cachedServerDb) {
+      const payload = pendingDiskSerialized || JSON.stringify(cachedServerDb);
+      pendingDiskSerialized = null;
+      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(DB_FILE, payload, "utf-8");
+    }
+  } catch (_) {}
   if (firestore && pendingDbToSave) {
     const dbToSave = pendingDbToSave;
     pendingDbToSave = null;
@@ -3295,8 +3373,15 @@ async function startServer() {
 
 
   const SERVER_BOOT_TIMESTAMP = Date.now().toString();
+  let cachedBuildIdVal = SERVER_BOOT_TIMESTAMP;
+  let cachedBuildIdCheckedAt = 0;
 
   function getLatestSystemBuildId(): string {
+    const now = Date.now();
+    if (now - cachedBuildIdCheckedAt < 15000) {
+      return cachedBuildIdVal;
+    }
+    cachedBuildIdCheckedAt = now;
     let maxTime = Number(SERVER_BOOT_TIMESTAMP);
     try {
       const filesToCheck = [
@@ -3314,7 +3399,8 @@ async function startServer() {
         }
       }
     } catch (_) {}
-    return String(maxTime);
+    cachedBuildIdVal = String(maxTime);
+    return cachedBuildIdVal;
   }
 
   app.get(["/version.json", "/api/version"], (_req, res) => {
@@ -3369,11 +3455,18 @@ async function startServer() {
     res.json({ success: true, profile: db.companyProfile, rules: db.rules });
   });
 
+  app.get("/api/ping", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.json({ ok: true, ts: Date.now() });
+  });
+
   app.get("/api/health", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.json({
       status: "ok",
       app: "GCap Main Real-Time Database Server",
       timestamp: new Date().toISOString(),
+      uptimeSec: Math.round(process.uptime()),
       firestoreConnected: !!firestore,
       firestoreWritePaused: isFirestoreQuotaExhausted,
       hasPendingFirestoreSync,
@@ -3650,159 +3743,172 @@ async function startServer() {
     "https://ais-pre-uh2lixxuk2xqat24sbmmqm-80829483615.asia-east1.run.app/api/central/state?role=ADMIN",
   ];
 
+  let isPeerSyncRunning = false;
   async function syncWithPrimaryCluster() {
-    for (const url of PRIMARY_SYNC_URLS) {
-      try {
+    if (isPeerSyncRunning) return;
+    isPeerSyncRunning = true;
+    try {
+      const ownOrigin = process.env.RENDER_EXTERNAL_URL ? String(process.env.RENDER_EXTERNAL_URL).replace(/\/$/, "") : "";
+      for (const url of PRIMARY_SYNC_URLS) {
+        if (ownOrigin && url.startsWith(ownOrigin)) continue;
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
-        const res = await fetch(url, {
-          headers: { "Cache-Control": "no-cache", "Pragma": "no-cache" },
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-        if (res.ok) {
-          const remote = await res.json().catch(() => null);
-          if (remote && remote.success && remote.instanceId !== SERVER_INSTANCE_ID) {
-            const currentDb = ensureDb();
-            const remoteTs = remote.lastUpdated ? new Date(remote.lastUpdated).getTime() : 0;
-            const localTs = currentDb.lastUpdated ? new Date(currentDb.lastUpdated).getTime() : 0;
-            if (remoteTs <= localTs + 1500) {
-              continue;
-            }
-            let hasChanged = false;
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
+        try {
+          const res = await fetch(url, {
+            headers: { "Cache-Control": "no-cache", "Pragma": "no-cache" },
+            signal: controller.signal,
+          });
+          if (res.ok) {
+            const remote = await res.json().catch(() => null);
+            if (remote && remote.success && remote.instanceId !== SERVER_INSTANCE_ID) {
+              const currentDb = ensureDb();
+              const remoteTs = remote.lastUpdated ? new Date(remote.lastUpdated).getTime() : 0;
+              const localTs = currentDb.lastUpdated ? new Date(currentDb.lastUpdated).getTime() : 0;
+              if (remoteTs <= localTs + 1500) {
+                continue;
+              }
+              let hasChanged = false;
 
-            if (remote.companyProfile && typeof remote.companyProfile === "object") {
-              if (JSON.stringify(currentDb.companyProfile) !== JSON.stringify(remote.companyProfile)) {
-                currentDb.companyProfile = { ...currentDb.companyProfile, ...remote.companyProfile };
-                hasChanged = true;
-              }
-            }
-            if (remote.rules && typeof remote.rules === "object") {
-              if (JSON.stringify(currentDb.rules) !== JSON.stringify(remote.rules)) {
-                currentDb.rules = { ...currentDb.rules, ...remote.rules };
-                hasChanged = true;
-              }
-            }
-            if (remote.liveConfig && typeof remote.liveConfig === "object") {
-              if (JSON.stringify(currentDb.liveConfig) !== JSON.stringify(remote.liveConfig)) {
-                currentDb.liveConfig = { ...currentDb.liveConfig, ...remote.liveConfig };
-                hasChanged = true;
-              }
-            }
-            if (Array.isArray(remote.plans) && remote.plans.length > 0) {
-              if (JSON.stringify(currentDb.plans) !== JSON.stringify(remote.plans)) {
-                currentDb.plans = remote.plans;
-                hasChanged = true;
-              }
-            }
-            if (Array.isArray(remote.users) && remote.users.length > 0) {
-              const uMap = new Map<string, StoredAccount>();
-              currentDb.users.forEach((u: StoredAccount) => { if (u?.id) uMap.set(u.id, u); });
-              remote.users.forEach((ru: any) => {
-                if (ru?.id) {
-                  const exist = uMap.get(ru.id);
-                  uMap.set(ru.id, exist ? { ...exist, ...ru, passwordHash: exist.passwordHash || ru.passwordHash } : ru);
+              if (remote.companyProfile && typeof remote.companyProfile === "object") {
+                if (JSON.stringify(currentDb.companyProfile) !== JSON.stringify(remote.companyProfile)) {
+                  currentDb.companyProfile = { ...currentDb.companyProfile, ...remote.companyProfile };
+                  hasChanged = true;
                 }
-              });
-              currentDb.users = Array.from(uMap.values());
-              hasChanged = true;
-            }
-            if (remote.treasury && typeof remote.treasury === "object") {
-              currentDb.treasury = { ...currentDb.treasury, ...remote.treasury };
-              hasChanged = true;
-            }
-            if (Array.isArray(remote.treasuryLogs)) {
-              currentDb.treasuryLogs = remote.treasuryLogs;
-              hasChanged = true;
-            }
-            if (Array.isArray(remote.investments)) {
-              const peerRules = remote.rules || currentDb.rules;
-              const invMap = new Map<string, any>();
-              (currentDb.investments || []).forEach((i: any) => {
-                if (i?.id) invMap.set(i.id, clampPostResetInvestmentServer(i, peerRules));
-              });
-              remote.investments.forEach((riRaw: any) => {
-                if (!riRaw?.id) return;
-                const ri = clampPostResetInvestmentServer(riRaw, peerRules);
-                const li = invMap.get(ri.id);
-                if (!li) {
-                  invMap.set(ri.id, ri);
-                } else {
-                  const prevReset = Number(li.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
-                  const incReset = Number(ri.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
-                  if (prevReset && !incReset) {
-                    invMap.set(ri.id, clampPostResetInvestmentServer({ ...ri, ...li }, peerRules));
-                  } else if (incReset && !prevReset) {
-                    invMap.set(ri.id, clampPostResetInvestmentServer({ ...li, ...ri }, peerRules));
+              }
+              if (remote.rules && typeof remote.rules === "object") {
+                if (JSON.stringify(currentDb.rules) !== JSON.stringify(remote.rules)) {
+                  currentDb.rules = { ...currentDb.rules, ...remote.rules };
+                  hasChanged = true;
+                }
+              }
+              if (remote.liveConfig && typeof remote.liveConfig === "object") {
+                if (JSON.stringify(currentDb.liveConfig) !== JSON.stringify(remote.liveConfig)) {
+                  currentDb.liveConfig = { ...currentDb.liveConfig, ...remote.liveConfig };
+                  hasChanged = true;
+                }
+              }
+              if (Array.isArray(remote.plans) && remote.plans.length > 0) {
+                if (JSON.stringify(currentDb.plans) !== JSON.stringify(remote.plans)) {
+                  currentDb.plans = remote.plans;
+                  hasChanged = true;
+                }
+              }
+              if (Array.isArray(remote.users) && remote.users.length > 0) {
+                const uMap = new Map<string, StoredAccount>();
+                currentDb.users.forEach((u: StoredAccount) => { if (u?.id) uMap.set(u.id, u); });
+                remote.users.forEach((ru: any) => {
+                  if (ru?.id) {
+                    const exist = uMap.get(ru.id);
+                    uMap.set(ru.id, exist ? { ...exist, ...ru, passwordHash: exist.passwordHash || ru.passwordHash } : ru);
+                  }
+                });
+                currentDb.users = Array.from(uMap.values());
+                hasChanged = true;
+              }
+              if (remote.treasury && typeof remote.treasury === "object") {
+                currentDb.treasury = { ...currentDb.treasury, ...remote.treasury };
+                hasChanged = true;
+              }
+              if (Array.isArray(remote.treasuryLogs)) {
+                currentDb.treasuryLogs = remote.treasuryLogs;
+                hasChanged = true;
+              }
+              if (Array.isArray(remote.investments)) {
+                const peerRules = remote.rules || currentDb.rules;
+                const invMap = new Map<string, any>();
+                (currentDb.investments || []).forEach((i: any) => {
+                  if (i?.id) invMap.set(i.id, clampPostResetInvestmentServer(i, peerRules));
+                });
+                remote.investments.forEach((riRaw: any) => {
+                  if (!riRaw?.id) return;
+                  const ri = clampPostResetInvestmentServer(riRaw, peerRules);
+                  const li = invMap.get(ri.id);
+                  if (!li) {
+                    invMap.set(ri.id, ri);
                   } else {
-                    const maxCycles = Math.max(li.completedCyclesCount || 0, ri.completedCyclesCount || 0);
-                    const maxEarned = Math.max(li.earnedSoFar || 0, ri.earnedSoFar || 0);
-                    const maxWithdrawn = Math.max(li.totalWithdrawn || 0, ri.totalWithdrawn || 0);
-                    invMap.set(ri.id, clampPostResetInvestmentServer({ ...li, ...ri, completedCyclesCount: maxCycles, cyclesCompleted: maxCycles, earnedSoFar: maxEarned, totalEarnedSoFar: maxEarned, totalWithdrawn: maxWithdrawn }, peerRules));
+                    const prevReset = Number(li.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+                    const incReset = Number(ri.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
+                    if (prevReset && !incReset) {
+                      invMap.set(ri.id, clampPostResetInvestmentServer({ ...ri, ...li }, peerRules));
+                    } else if (incReset && !prevReset) {
+                      invMap.set(ri.id, clampPostResetInvestmentServer({ ...li, ...ri }, peerRules));
+                    } else {
+                      const maxCycles = Math.max(li.completedCyclesCount || 0, ri.completedCyclesCount || 0);
+                      const maxEarned = Math.max(li.earnedSoFar || 0, ri.earnedSoFar || 0);
+                      const maxWithdrawn = Math.max(li.totalWithdrawn || 0, ri.totalWithdrawn || 0);
+                      invMap.set(ri.id, clampPostResetInvestmentServer({ ...li, ...ri, completedCyclesCount: maxCycles, cyclesCompleted: maxCycles, earnedSoFar: maxEarned, totalEarnedSoFar: maxEarned, totalWithdrawn: maxWithdrawn }, peerRules));
+                    }
                   }
-                }
-              });
-              currentDb.investments = Array.from(invMap.values());
-              hasChanged = true;
-            }
-            if (Array.isArray(remote.transactions)) {
-              const tMap = new Map<string, any>();
-              (currentDb.transactions || []).forEach((t: any) => { if (t?.id) tMap.set(t.id, t); });
-              remote.transactions.forEach((rt: any) => {
-                if (!rt?.id) return;
-                if (rt.type === "RETURN_PAYOUT") {
-                  const idStr = String(rt.id || "");
-                  const ts = Number(rt.timestamp || (rt.date ? new Date(rt.date).getTime() : 0));
-                  if ((idStr.startsWith("txn-cyc-") && !idStr.startsWith("txn-cyc-r261206-")) || ts < EARNING_RESET_CUTOFF_MS) {
-                    return;
-                  }
-                }
-                const lt = tMap.get(rt.id);
-                if (!lt) {
-                  tMap.set(rt.id, rt);
-                } else {
-                  const lFinal = lt.status === "SUCCESS" || lt.status === "REJECTED" || lt.status === "FAILED";
-                  if (lFinal && rt.status === "PENDING") return;
-                  tMap.set(rt.id, { ...lt, ...rt });
-                }
-              });
-              currentDb.transactions = Array.from(tMap.values()).sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0));
-              hasChanged = true;
-            }
-            if (Array.isArray(remote.messages)) {
-              currentDb.messages = remote.messages;
-              hasChanged = true;
-            }
-            if (remote.wallets && typeof remote.wallets === "object") {
-              currentDb.wallets = { ...currentDb.wallets, ...remote.wallets };
-              hasChanged = true;
-            }
-
-            if (hasChanged) {
-              for (const u of currentDb.users) {
-                if (u && u.id) reconcileUserWalletOnServer(currentDb, u.id, u);
+                });
+                currentDb.investments = Array.from(invMap.values());
+                hasChanged = true;
               }
-              syncAdminWalletWithTreasury(currentDb);
-              saveDb(currentDb, false, true);
-              broadcastRealtimeEvent("wallets_updated", { wallets: currentDb.wallets, timestamp: Date.now() });
-              broadcastRealtimeEvent("investments_updated", { investments: currentDb.investments, timestamp: Date.now() });
-              broadcastRealtimeEvent("transactions_updated", { transactions: currentDb.transactions, timestamp: Date.now() });
-              console.log("[Cluster Peer Sync] Synced newer live data from peer instance!");
+              if (Array.isArray(remote.transactions)) {
+                const tMap = new Map<string, any>();
+                (currentDb.transactions || []).forEach((t: any) => { if (t?.id) tMap.set(t.id, t); });
+                remote.transactions.forEach((rt: any) => {
+                  if (!rt?.id) return;
+                  if (rt.type === "RETURN_PAYOUT") {
+                    const idStr = String(rt.id || "");
+                    const ts = Number(rt.timestamp || (rt.date ? new Date(rt.date).getTime() : 0));
+                    if ((idStr.startsWith("txn-cyc-") && !idStr.startsWith("txn-cyc-r261206-")) || ts < EARNING_RESET_CUTOFF_MS) {
+                      return;
+                    }
+                  }
+                  const lt = tMap.get(rt.id);
+                  if (!lt) {
+                    tMap.set(rt.id, rt);
+                  } else {
+                    const lFinal = lt.status === "SUCCESS" || lt.status === "REJECTED" || lt.status === "FAILED";
+                    if (lFinal && rt.status === "PENDING") return;
+                    tMap.set(rt.id, { ...lt, ...rt });
+                  }
+                });
+                currentDb.transactions = Array.from(tMap.values()).sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0));
+                hasChanged = true;
+              }
+              if (Array.isArray(remote.messages)) {
+                currentDb.messages = remote.messages;
+                hasChanged = true;
+              }
+              if (remote.wallets && typeof remote.wallets === "object") {
+                currentDb.wallets = { ...currentDb.wallets, ...remote.wallets };
+                hasChanged = true;
+              }
+
+              if (hasChanged) {
+                for (const u of currentDb.users) {
+                  if (u && u.id) reconcileUserWalletOnServer(currentDb, u.id, u);
+                }
+                syncAdminWalletWithTreasury(currentDb);
+                saveDb(currentDb, false, true);
+                broadcastRealtimeEvent("wallets_updated", { wallets: currentDb.wallets, timestamp: Date.now() });
+                broadcastRealtimeEvent("investments_updated", { investments: currentDb.investments, timestamp: Date.now() });
+                broadcastRealtimeEvent("transactions_updated", { transactions: currentDb.transactions, timestamp: Date.now() });
+                console.log("[Cluster Peer Sync] Synced newer live data from peer instance!");
+              }
+              break;
             }
-            break;
           }
+        } catch (_) {
+        } finally {
+          clearTimeout(timeoutId);
         }
-      } catch (_) {}
+      }
+    } finally {
+      isPeerSyncRunning = false;
     }
   }
 
-  setTimeout(() => { syncWithPrimaryCluster().catch(() => {}); }, 3500);
+  setTimeout(() => { syncWithPrimaryCluster().catch(() => {}); }, 4500);
   setInterval(() => {
     syncWithPrimaryCluster().catch(() => {});
-  }, 20000);
+  }, 45000);
 
   // SSE Real-time stream endpoint
   app.get("/api/realtime/stream", (req, res) => {
+    req.setTimeout(0);
+    res.setTimeout(0);
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
@@ -5474,7 +5580,7 @@ async function startServer() {
         return res.json({ success: true, translatedText: "" });
       }
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=hi&dt=t&q=${encodeURIComponent(text.trim())}`;
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: AbortSignal.timeout(6000) });
       if (response.ok) {
         const data = (await response.json()) as any;
         if (Array.isArray(data) && Array.isArray(data[0])) {
@@ -5868,7 +5974,10 @@ async function startServer() {
     if (firestore && (nowSyncTs - lastUsersFirestoreSyncTs > 30000)) {
       lastUsersFirestoreSyncTs = nowSyncTs;
       try {
-        const remoteUsersSnap = await getClientDoc(clientDoc(firestore, "gcap_database", "users"));
+        const remoteUsersSnap = await withFirestoreWriteTimeout(
+          getClientDoc(clientDoc(firestore, "gcap_database", "users")),
+          3500
+        );
         if (remoteUsersSnap.exists()) {
           const remoteUsers = remoteUsersSnap.data()?.data;
           if (Array.isArray(remoteUsers) && remoteUsers.length > 0) {
@@ -5881,7 +5990,7 @@ async function startServer() {
               }
             });
             db.users = Array.from(userMap.values());
-            fs.writeFileSync(DB_FILE, JSON.stringify(db), "utf-8");
+            scheduleDiskPersist(JSON.stringify(db));
           }
         }
       } catch (e) {
@@ -6147,9 +6256,11 @@ async function startServer() {
     res.json({ success: true });
   });
 
+  let lastHeartbeatDiskWriteAt = 0;
+
   // POST: User Heartbeat / Activity Ping - Keeps online status active while using app
   app.post("/api/auth/heartbeat", (req, res) => {
-    const { userId, loginId, phone, name } = req.body || {};
+    const { userId, loginId, phone } = req.body || {};
     if (!userId && !loginId && !phone) {
       return res.json({ success: false });
     }
@@ -6172,7 +6283,8 @@ async function startServer() {
     });
 
     if (target) {
-      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       const userAgent = String(req.headers["user-agent"] || req.body?.userAgent || "");
       let dev = target.device || "Mobile Device";
       if (/android/i.test(userAgent)) {
@@ -6196,26 +6308,23 @@ async function startServer() {
       if (!target.lastLoginAt) target.lastLoginAt = nowIso;
 
       if (wasOffline) {
+        lastHeartbeatDiskWriteAt = nowMs;
         saveDb(db, true, true);
         broadcastRealtimeEvent("user_status_changed", {
           userId: target.id,
           isOnline: true,
           lastLoginAt: target.lastLoginAt,
           lastActiveAt: nowIso,
-          timestamp: Date.now(),
+          timestamp: nowMs,
         });
         broadcastRealtimeEvent("users_updated", {
           users: db.users.map(({ passwordHash: _, ...p }) => p),
-          timestamp: Date.now(),
+          timestamp: nowMs,
         });
-      } else {
+      } else if (nowMs - lastHeartbeatDiskWriteAt > 30000) {
+        // Throttle routine active heartbeat disk persistence so normal traffic stays sub-millisecond
+        lastHeartbeatDiskWriteAt = nowMs;
         saveDb(db, false, true);
-        broadcastRealtimeEvent("user_status_changed", {
-          userId: target.id,
-          isOnline: true,
-          lastActiveAt: nowIso,
-          timestamp: Date.now(),
-        });
       }
     }
 
@@ -6369,7 +6478,8 @@ async function startServer() {
             "Authorization": `Bearer ${surepassToken}`,
             "Content-Type": "application/json"
           },
-          body: JSON.stringify({ id_number: cleanPan })
+          body: JSON.stringify({ id_number: cleanPan }),
+          signal: AbortSignal.timeout(6000),
         });
         const apiData = await apiRes.json();
         if (apiData && apiData.success && apiData.data) {
@@ -6419,7 +6529,8 @@ async function startServer() {
             "Authorization": `Bearer ${surepassToken}`,
             "Content-Type": "application/json"
           },
-          body: JSON.stringify({ id_number: cleanAadhaar })
+          body: JSON.stringify({ id_number: cleanAadhaar }),
+          signal: AbortSignal.timeout(6000),
         });
         const apiData = await apiRes.json();
         if (apiData && apiData.data && apiData.data.client_id) {
@@ -6465,7 +6576,8 @@ async function startServer() {
             "Authorization": `Bearer ${surepassToken}`,
             "Content-Type": "application/json"
           },
-          body: JSON.stringify({ client_id, otp: cleanOtp })
+          body: JSON.stringify({ client_id, otp: cleanOtp }),
+          signal: AbortSignal.timeout(6000),
         });
         const apiData = await apiRes.json();
         if (apiData && apiData.success && apiData.data) {
@@ -7057,6 +7169,7 @@ async function startServer() {
                 "User-Agent":
                   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
               },
+              signal: AbortSignal.timeout(6000),
             });
             if (!r.ok) throw new Error(`Status ${r.status}`);
             const ab = await r.arrayBuffer();
@@ -7533,11 +7646,23 @@ async function startServer() {
   const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`GCap Full-Stack Main Database Server running on port ${PORT}`);
   });
-  server.keepAliveTimeout = 120000;
-  server.headersTimeout = 125000;
+  server.requestTimeout = 30000;
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
   server.on("error", (err: any) => {
     console.log("[HTTP Server Error Prevented Server Exit]:", err);
   });
+
+  // Self-keep-alive ping for external hosts (e.g. Render) when URL is configured so the service stays warm
+  const externalKeepAliveBase = (process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || "").replace(/\/$/, "");
+  if (externalKeepAliveBase) {
+    setInterval(() => {
+      fetch(`${externalKeepAliveBase}/api/ping`, {
+        headers: { "Cache-Control": "no-cache" },
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {});
+    }, 4 * 60 * 1000);
+  }
 }
 
 startServer();

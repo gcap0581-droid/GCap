@@ -64,21 +64,19 @@ export default function App() {
 
 
   const [isWebsiteRoute, setIsWebsiteRoute] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined') return true;
     const path = window.location.pathname.toLowerCase();
     const search = window.location.search.toLowerCase();
     const hash = window.location.hash.toLowerCase();
-    if (path === '/app' || search.includes('view=app') || hash.includes('app')) {
+    if (
+      path === '/app' ||
+      path.startsWith('/app/') ||
+      search.includes('view=app') ||
+      hash.includes('app')
+    ) {
       return false;
     }
-    return (
-      path === '/website' ||
-      path === '/home' ||
-      path === '/site' ||
-      search.includes('view=website') ||
-      search.includes('page=website') ||
-      hash.includes('website')
-    );
+    return true;
   });
 
   useEffect(() => {
@@ -94,14 +92,12 @@ export default function App() {
       const path = window.location.pathname.toLowerCase();
       const search = window.location.search.toLowerCase();
       const hash = window.location.hash.toLowerCase();
-      setIsWebsiteRoute(
-        path === '/website' ||
-        path === '/home' ||
-        path === '/site' ||
-        search.includes('view=website') ||
-        search.includes('page=website') ||
-        hash.includes('website')
-      );
+      const isApp =
+        path === '/app' ||
+        path.startsWith('/app/') ||
+        search.includes('view=app') ||
+        hash.includes('app');
+      setIsWebsiteRoute(!isApp);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -148,7 +144,7 @@ export default function App() {
   const navigateToWebsite = useCallback(() => {
     if (typeof window !== 'undefined') {
       try {
-        window.history.pushState({}, '', '/website');
+        window.history.pushState({}, '', '/');
       } catch {}
     }
     setIsWebsiteRoute(true);
@@ -157,7 +153,7 @@ export default function App() {
   const navigateToApp = useCallback(() => {
     if (typeof window !== 'undefined') {
       try {
-        window.history.pushState({}, '', '/');
+        window.history.pushState({}, '', '/app');
       } catch {}
     }
     setIsWebsiteRoute(false);
@@ -243,7 +239,10 @@ export default function App() {
         onLanguageChange={setLanguage}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        onLoggedOut={() => setCurrentUser(null)}
+        onLoggedOut={() => {
+          setCurrentUser(null);
+          navigateToWebsite();
+        }}
         onNavigateToWebsite={navigateToWebsite}
       />
     </Suspense>

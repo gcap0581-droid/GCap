@@ -114,10 +114,11 @@ export const CYCLE_EPOCH_BASE_AFTER_RESET_MS = Date.UTC(2026, 11, 5, 14, 29, 0, 
  * Count how many fixed cycle slots occurred between two timestamps.
  */
 export function countElapsedFixedSlots(fromTimestamp: number, toTimestamp: number): number {
-  if (toTimestamp <= fromTimestamp) return 0;
+  if (!Number.isFinite(fromTimestamp) || !Number.isFinite(toTimestamp) || toTimestamp <= fromTimestamp) return 0;
   let count = 0;
   let cur = getNextFixedCycleTimestamp(fromTimestamp);
-  while (cur <= toTimestamp) {
+  const MAX_SLOTS = 20000;
+  while (cur <= toTimestamp && count < MAX_SLOTS) {
     count++;
     cur = getNextFixedCycleTimestamp(cur + 1000);
   }
