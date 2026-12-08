@@ -138,10 +138,14 @@ export const PlansList: React.FC<PlansListProps> = ({
           const isDailyDeposit = plan.id === 'daily-deposit';
           const isFixedDeposit = plan.id === 'fixed-deposit';
           const has6hCycle = !isDailyDeposit && !isFixedDeposit;
+          const totalMonths = Math.max(1, Math.round(plan.durationDays / 30));
+          const fdTotalGrowthPct = isFixedDeposit
+            ? (Math.pow(1 + (plan.dailyRoiPercent || 7.5) / 400, 4 * ((plan.durationDays || 1825) / 365)) - 1) * 100
+            : 0;
           const totalRoi = isFixedDeposit
-            ? (plan.dailyRoiPercent * plan.durationDays)
+            ? fdTotalGrowthPct
             : isDailyDeposit
-            ? (plan.dailyRoiPercent * ((plan.durationDays + 1) / 2))
+            ? ((plan.dailyRoiPercent / 12) * ((totalMonths + 1) / 2))
             : plan.dailyRoiPercent * plan.durationDays;
           const cycleRoi = (plan.dailyRoiPercent / 4).toFixed(3);
 
@@ -166,8 +170,8 @@ export const PlansList: React.FC<PlansListProps> = ({
                   {has6hCycle
                     ? (isHi ? 'हर 6h में रिटर्न' : '6h Auto Payout')
                     : isDailyDeposit
-                    ? (isHi ? 'दैनिक जमा योजना' : 'Daily Deposit')
-                    : (isHi ? 'परिपक्वता पर 2x' : '2x at Maturity')}
+                    ? (isHi ? '1 साल की RD (12 माह)' : '1-Year RD (12 Months)')
+                    : (isHi ? '1–5 साल FD (7.5% टॉप)' : '1–5Y FD (Up to 7.5%)')}
                 </span>
               </div>
 
@@ -188,16 +192,20 @@ export const PlansList: React.FC<PlansListProps> = ({
                     <div>
                       <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
                         {isFixedDeposit
-                          ? (isHi ? 'परिपक्वता लाभ (FD):' : 'Maturity Return:')
+                          ? (isHi ? 'FD वार्षिक ब्याज दर:' : 'FD Annual Rate:')
+                          : isDailyDeposit
+                          ? (isHi ? 'RD वार्षिक ब्याज दर:' : 'RD Annual Rate:')
                           : (isHi ? 'दैनिक ब्याज (ROI):' : 'Daily Earnings:')}
                       </div>
                       <div className="flex items-baseline gap-1 mt-0.5">
                         <span className="text-3xl sm:text-4xl font-black text-emerald-400 font-mono tracking-tight">
-                          {isFixedDeposit ? '2x' : `${plan.dailyRoiPercent}%`}
+                          {isFixedDeposit ? '6.9%–7.5%' : `${plan.dailyRoiPercent}%`}
                         </span>
                         <span className="text-xs text-slate-400 font-bold">
                           {isFixedDeposit
-                            ? (isHi ? '(डबल)' : '(Double)')
+                            ? (isHi ? '/ वार्षिक (FD)' : '/ p.a. (FD)')
+                            : isDailyDeposit
+                            ? (isHi ? '/ वार्षिक (RD)' : '/ p.a. (RD)')
                             : (isHi ? '/ प्रतिदिन' : '/ Day')}
                         </span>
                       </div>
@@ -205,10 +213,12 @@ export const PlansList: React.FC<PlansListProps> = ({
 
                     <div className="text-right">
                       <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
-                        {isHi ? 'कुल संचयी लाभ:' : 'Total Growth:'}
+                        {isFixedDeposit
+                          ? (isHi ? '5 साल कुल लाभ:' : '5Y Growth:')
+                          : (isHi ? 'कुल संचयी लाभ:' : 'Total Growth:')}
                       </div>
                       <span className="text-lg sm:text-xl font-black text-amber-400 font-mono">
-                        +{totalRoi.toFixed(1)}%
+                        +{totalRoi.toFixed(isDailyDeposit || isFixedDeposit ? 2 : 1)}%
                       </span>
                     </div>
                   </div>
@@ -220,7 +230,11 @@ export const PlansList: React.FC<PlansListProps> = ({
                         {isHi ? 'अवधि (Duration):' : 'Duration:'}
                       </span>
                       <span className="font-black text-white font-mono text-xs sm:text-sm">
-                        {plan.durationDays} {isHi ? 'दिन' : 'Days'}
+                        {isDailyDeposit
+                          ? (isHi ? `${plan.durationDays} दिन (1 साल RD)` : `${plan.durationDays} Days (1Y RD)`)
+                          : isFixedDeposit
+                          ? (isHi ? '1–5 साल (365–1825 दिन)' : '1–5 Years (365–1825d)')
+                          : `${plan.durationDays} ${isHi ? 'दिन' : 'Days'}`}
                       </span>
                     </div>
 
@@ -236,19 +250,19 @@ export const PlansList: React.FC<PlansListProps> = ({
                     ) : isDailyDeposit ? (
                       <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 shadow-sm">
                         <span className="text-[10px] text-slate-400 block font-medium">
-                          {isHi ? 'ब्याज गणना:' : 'Interest Basis:'}
+                          {isHi ? 'RD प्रणाली:' : 'RD Pooling:'}
                         </span>
                         <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
-                          {isHi ? 'कुल जमा राशि पर' : 'On Total Balance'}
+                          {isHi ? 'रोज़ जमा → 30 दिन मासिक RD किस्त' : 'Daily → 30d Monthly RD'}
                         </span>
                       </div>
                     ) : (
                       <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 shadow-sm">
                         <span className="text-[10px] text-slate-400 block font-medium">
-                          {isHi ? 'परिपक्वता रिटर्न:' : 'Maturity Payout:'}
+                          {isHi ? 'FD ब्याज दर स्लैब:' : 'FD Rate Slabs:'}
                         </span>
-                        <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
-                          2x ({isHi ? 'ठीक डबल' : 'Double'})
+                        <span className="font-black text-emerald-400 font-mono text-[11px]">
+                          1Y:6.9% • 2Y:7% • 3Y:7.1% • 5Y:7.5%
                         </span>
                       </div>
                     )}

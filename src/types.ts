@@ -23,7 +23,7 @@ export interface InvestmentPlan {
   durationDays: number;
   minAmount: number;
   maxAmount: number;
-  payoutFrequency: 'Daily' | 'Hourly' | 'At Maturity';
+  payoutFrequency: 'Daily' | 'Monthly' | 'Hourly' | 'At Maturity';
   payoutFrequencyHi: string;
   risk: RiskLevel;
   tag: string;
@@ -84,17 +84,31 @@ export interface ActiveInvestment {
   royaltyStage?: '365D_INITIAL' | '1461D_LOCK' | '1825D_ROYALTY' | 'COMPLETED';
   royaltyDaysCompleted?: number;
   principalWithdrawnAt1461D?: boolean;
-  certificateType?: 'STP_641D' | 'LTP_365D' | 'LTP_ROYALTY_MASTER' | 'DDP_180D' | 'FD_730D';
+  certificateType?: 'STP_641D' | 'LTP_365D' | 'LTP_ROYALTY_MASTER' | 'DDP_360D' | 'DDP_180D' | 'FD_FIXED' | 'FD_730D';
   earningResetAt?: number;
-  // Daily Deposit Plan (180-Day Lock) properties
+  tenureYears?: number;
+  // Daily Deposit Plan — 1-Year (360-Day / 12-Month) Recurring Deposit (RD), 6.67% p.a. simple interest on deposited principal
   dailyInstallmentAmount?: number;
+  monthlyInstallmentGoal?: number;
   depositDaysCount?: number;
   lastDepositTimestamp?: number;
   interestDaysCredited?: number;
+  interestSchedule?: 'RD_MONTHLY' | 'FD_COMPOUND' | 'MONTHLY' | 'DAILY';
+  interestMonthsCredited?: number;
   nextInterestTimestamp?: number;
   autoDailyDeposit?: boolean;
   pendingDueDays?: number;
   pendingDueAmount?: number;
+  monthlyInterestHistory?: Array<{
+    month: number;
+    day: number;
+    monthPooledDeposit?: number;
+    principalAtMonthEnd: number;
+    ratePercent: number;
+    interestAmount: number;
+    timestamp: number;
+    date: string;
+  }>;
   dailyDepositHistory?: Array<{
     day: number;
     amount: number;

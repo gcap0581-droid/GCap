@@ -94,7 +94,7 @@ const DEFAULT_VIDEOS: VideoItem[] = [
   },
   {
     id: 'gcap_all_schemes',
-    title: '365-Day रॉयल्टी (1461D), 6-Month दैनिक जमा (+4.90%) व 24-Month FD (Double 2x) गाइड',
+    title: '365-Day रॉयल्टी (1461D), 1-Year दैनिक जमा RD (₹50/दिन से ~₹18,650) व 5-Year FD (7.5% वार्षिक) गाइड',
     duration: '0:40',
     views: '24.9K',
     date: 'Schemes Guide',

@@ -207,7 +207,7 @@ export const DEFAULT_TALLY_STOCK_ITEMS: TallyStockItem[] = [
   },
   {
     id: 'stk-dd180',
-    name: 'Daily Deposit 6-Month Plan Unit',
+    name: 'Daily Deposit 1-Year RD Plan Unit',
     hsn: '997159',
     category: 'Financial & Investment Plans',
     unitId: 'unit-nos',
@@ -220,7 +220,7 @@ export const DEFAULT_TALLY_STOCK_ITEMS: TallyStockItem[] = [
   },
   {
     id: 'stk-fd24m',
-    name: 'Fixed Deposit 24M Double Plan Unit',
+    name: 'Fixed Deposit (1-5Y @ 6.9%-7.5% p.a.) Plan Unit',
     hsn: '997159',
     category: 'Financial & Investment Plans',
     unitId: 'unit-nos',

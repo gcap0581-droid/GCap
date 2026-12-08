@@ -44,6 +44,8 @@ import {
   countElapsedFixedSlots,
   reconcileAllInvestmentsWithTime,
   computeDailyDepositStatus,
+  computeFixedDepositReturn,
+  computeFixedDepositStatus,
   clampPostResetInvestment,
   EARNING_RESET_CUTOFF_MS,
 } from '../utils/cycleTiming';
@@ -3114,11 +3116,27 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     const isFixedDeposit = plan.id === 'fixed-deposit';
     const has6hCycle = !isDailyDeposit && !isFixedDeposit;
 
-    const dailyReturn = isFixedDeposit ? 0 : (amount * plan.dailyRoiPercent) / 100;
-    const totalExpected = isFixedDeposit
-      ? amount
+    const totalMonths = isDailyDeposit ? Math.max(1, Math.round(plan.durationDays / 30)) : 1;
+    const monthlyRatePercent = isDailyDeposit ? plan.dailyRoiPercent / 12 : plan.dailyRoiPercent;
+    const fdCalc = isFixedDeposit
+      ? computeFixedDepositReturn(amount, plan.durationDays, plan.dailyRoiPercent)
+      : null;
+    const dailyReturn = isFixedDeposit
+      ? (fdCalc ? Math.round((fdCalc.totalProfit / fdCalc.durationDays) * 100) / 100 : 0)
       : isDailyDeposit
-      ? Math.round((dailyReturn * ((plan.durationDays * (plan.durationDays + 1)) / 2)) * 100) / 100
+      ? Math.round(((amount * 30 * monthlyRatePercent) / 100) * 100) / 100
+      : Math.round(((amount * plan.dailyRoiPercent) / 100) * 100) / 100;
+    const rdExpected = isDailyDeposit
+      ? Math.round(
+          Array.from({ length: totalMonths }, (_, idx) =>
+            Math.round(((amount * (idx + 1) * 30 * monthlyRatePercent) / 100) * 100) / 100
+          ).reduce((s, v) => s + v, 0) * 100
+        ) / 100
+      : 0;
+    const totalExpected = isFixedDeposit
+      ? (fdCalc?.totalProfit || 0)
+      : isDailyDeposit
+      ? rdExpected
       : dailyReturn * plan.durationDays;
 
     let newCashBalance = wallet.cashBalance;
@@ -3177,7 +3195,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       planId: plan.id,
       planName: isHi ? plan.nameHi : plan.name,
       investedAmount: amount,
-      dailyRoiPercent: plan.dailyRoiPercent,
+      dailyRoiPercent: isFixedDeposit ? (fdCalc?.annualRate || plan.dailyRoiPercent) : plan.dailyRoiPercent,
       dailyReturnAmount: dailyReturn,
       totalExpectedReturn: totalExpected,
       earnedSoFar: 0,
@@ -3186,6 +3204,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       startDate: new Date().toISOString().split('T')[0],
       endDate: new Date(now + plan.durationDays * 86400000).toISOString().split('T')[0],
       durationDays: plan.durationDays,
+      tenureYears: isFixedDeposit ? (fdCalc?.years || Math.round((plan.durationDays / 365) * 10) / 10) : undefined,
       daysCompleted: 0,
       lastPayoutTimestamp: now,
       status: 'ACTIVE',
@@ -3203,18 +3222,25 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       certificateType: plan.id === 'long-term'
         ? 'LTP_365D'
         : isDailyDeposit
-        ? 'DDP_180D'
+        ? 'DDP_360D'
         : isFixedDeposit
-        ? 'FD_730D'
+        ? 'FD_FIXED'
         : 'STP_641D',
+      ...(isFixedDeposit ? {
+        interestSchedule: 'FD_COMPOUND' as const,
+      } : {}),
       ...(isDailyDeposit ? {
         dailyInstallmentAmount: amount,
+        monthlyInstallmentGoal: Math.round(amount * 30 * 100) / 100,
         depositDaysCount: 1,
         lastDepositTimestamp: now,
+        interestSchedule: 'RD_MONTHLY' as const,
         interestDaysCredited: 0,
-        nextInterestTimestamp: now + 86400 * 1000,
+        interestMonthsCredited: 0,
+        nextInterestTimestamp: now + 30 * 86400 * 1000,
         pendingDueDays: 0,
         pendingDueAmount: 0,
+        monthlyInterestHistory: [],
         dailyDepositHistory: [
           {
             day: 1,
@@ -3245,13 +3271,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       note: has6hCycle
         ? `Allocated ${amount} GP to ${plan.name} (${plan.durationDays} Days, 24h Lock + 6h Cycles)`
         : isDailyDeposit
-        ? `Started Daily Deposit Plan Day #1 with ₹${amount} (180-Day Lock • ${plan.dailyRoiPercent}% Daily Interest)`
-        : `Allocated ${amount} GP to ${plan.name} (${plan.durationDays} Days)`,
+        ? `Started 1-Year Daily RD Day #1 with ₹${amount}/day (${amount * 30}/mo RD installment • ${plan.durationDays}d term @ ${plan.dailyRoiPercent}% p.a.)`
+        : `Booked Fixed Deposit (${fdCalc?.years || 5}Y / ${plan.durationDays}d @ ${fdCalc?.annualRate || 7.5}% p.a.) with ₹${amount} → Maturity ₹${fdCalc?.maturityAmount || amount}`,
       noteHi: has6hCycle
         ? `${amount} GP से ${plan.nameHi} (${plan.durationDays} दिन, 24h लॉक + 6h चक्र) में निवेश आवंटित`
         : isDailyDeposit
-        ? `दैनिक जमा योजना दिन #1 की किश्त ₹${amount} जमा (180 दिन लॉक • कुल जमा पर रोज़ ${plan.dailyRoiPercent}% ब्याज)`
-        : `${amount} GP से ${plan.nameHi} (${plan.durationDays} दिन) में निवेश आवंटित`,
+        ? `दैनिक जमा RD (1 साल) दिन #1 की किश्त ₹${amount} जमा (मासिक RD किस्त: ₹${amount * 30}/माह • ${plan.dailyRoiPercent}% वार्षिक)`
+        : `सावधि जमा FD (${fdCalc?.years || 5} साल / ${plan.durationDays} दिन @ ${fdCalc?.annualRate || 7.5}% वार्षिक) ₹${amount} बुक → परिपक्वता ₹${fdCalc?.maturityAmount || amount}`,
     };
 
      newTxns.push(newTx);
@@ -3281,12 +3307,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     showToast(
       isDailyDeposit
-        ? (isHi ? '📅 दैनिक जमा योजना सक्रिय (180 दिन लॉक)!' : '📅 Daily Deposit Plan Activated (180-Day Lock)!')
+        ? (isHi ? '📅 दैनिक जमा RD योजना सक्रिय (1 साल / 12 माह)!' : '📅 1-Year Daily RD Plan Activated!')
+        : isFixedDeposit
+        ? (isHi ? `🔒 सावधि जमा FD (${fdCalc?.years || 5} साल @ ${fdCalc?.annualRate || 7.5}%) सक्रिय!` : `🔒 Fixed Deposit (${fdCalc?.years || 5}Y @ ${fdCalc?.annualRate || 7.5}% p.a.) Booked!`)
         : (isHi ? '⭐ निवेश सक्रिय (24 घंटे का लॉक शुरू)!' : '⭐ Investment Activated (24h Lock Started)!'),
       isDailyDeposit
         ? (isHi
-            ? `आज दिन #1 की किश्त ${formatINR(amount)} जमा हुई। हर 24 घंटे में कुल जमा राशि पर ${plan.dailyRoiPercent}% ब्याज जुड़ेगा। निकासी बटन पूरे 180 दिन बाद सक्रिय होगा।`
-            : `Day #1 deposit of ${formatINR(amount)} confirmed. ${plan.dailyRoiPercent}% daily interest accrues every 24h on total deposited principal. Withdraw button unlocks after 180 days.`)
+            ? `आज दिन #1 की किश्त ${formatINR(amount)} जमा हुई। हर 30 दिन जुड़कर ${formatINR(amount * 30)} की मासिक RD किस्त बनेगी। 1 साल में कुल ${formatINR(amount * 360)} जमा होगा → लगभग ${formatINR(Math.round(amount * 360 + rdExpected))} मिलेगा।`
+            : `Day #1 deposit of ${formatINR(amount)} confirmed (${formatINR(amount * 30)}/mo RD goal). In 1 Year (${plan.durationDays}d) total deposited ${formatINR(amount * 360)} → ~${formatINR(Math.round(amount * 360 + rdExpected))} payout.`)
+        : isFixedDeposit
+        ? (isHi
+            ? `${formatINR(amount)} की FD ${fdCalc?.years || 5} साल (${fdCalc?.annualRate || 7.5}% वार्षिक — बड़े बैंकों से अधिक) पर बुक हुई। परिपक्वता पर कुल ${formatINR(fdCalc?.maturityAmount || amount)} मिलेगा।`
+            : `Fixed Deposit of ${formatINR(amount)} booked for ${fdCalc?.years || 5} Years at ${fdCalc?.annualRate || 7.5}% p.a. (bank-beating rate). Guaranteed Maturity: ${formatINR(fdCalc?.maturityAmount || amount)}.`)
         : (isHi
             ? `${amount.toLocaleString('en-IN')} GP से ${plan.nameHi} सक्रिय हुआ। पहले 24 घंटे का लॉक टाइमर शुरू हुआ, जिसके बाद हर 6 घंटे में +${formatINR(cycleReturn)} स्वतः Total Earning में जमा होंगे।`
             : `Allocated ${amount.toLocaleString('en-IN')} GP to ${plan.name}. Initial 24h lock timer started, followed by +${formatINR(cycleReturn)} automatically added to Total Earning every 6 hours.`)
@@ -4149,17 +4181,33 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     const isDailyDepositInv = inv.planId === 'daily-deposit';
     const isFixedDepositInv = inv.planId === 'fixed-deposit';
 
-    if (isDailyDepositInv && !inv.isMatured && (inv.daysCompleted || 0) < (inv.durationDays || 180)) {
-      showToast(
-        isHi ? '🔒 निकासी अभी लॉक है' : '🔒 Withdrawal Locked',
-        isHi
-          ? 'दैनिक जमा योजना का निकासी बटन पूरे 180 दिन पूरे होने के बाद ही सक्रिय होगा।'
-          : 'Daily Deposit Withdraw button unlocks strictly after 180 days.'
-      );
-      return;
+    if (isDailyDepositInv) {
+      const ddpCheck = computeDailyDepositStatus(inv, Date.now());
+      if (!ddpCheck.isMatured && !inv.isMatured && ddpCheck.elapsedPlanDays < ddpCheck.durationDays) {
+        showToast(
+          isHi ? '🔒 निकासी अभी लॉक है' : '🔒 Withdrawal Locked',
+          isHi
+            ? `दैनिक जमा RD योजना में कुल जमा राशि व फायदा की निकासी पूरे 1 साल (${ddpCheck.durationDays} दिन / 12 माह) पूर्ण होने पर ही सक्रिय होगी।`
+            : `Daily Deposit RD withdrawal unlocks strictly after 1 Year (${ddpCheck.durationDays} days / 12 months).`
+        );
+        return;
+      }
     }
 
-    const certPrefix = isDailyDepositInv ? 'DDP180' : isFixedDepositInv ? 'FD730' : '641';
+    if (isFixedDepositInv) {
+      const fdCheck = computeFixedDepositStatus(inv, Date.now());
+      if (!fdCheck.isMatured && !inv.isMatured && fdCheck.elapsedPlanDays < fdCheck.durationDays) {
+        showToast(
+          isHi ? '🔒 FD निकासी अभी लॉक है' : '🔒 FD Withdrawal Locked',
+          isHi
+            ? `सावधि जमा (FD) में मूलधन व ${fdCheck.annualRate}% फिक्स्ड ब्याज की निकासी पूरे ${fdCheck.tenureYears} साल (${fdCheck.durationDays} दिन) पूर्ण होने पर ही सक्रिय होगी।`
+            : `Fixed Deposit payout unlocks strictly after ${fdCheck.tenureYears} Years (${fdCheck.durationDays} days).`
+        );
+        return;
+      }
+    }
+
+    const certPrefix = isDailyDepositInv ? 'DDP360' : isFixedDepositInv ? 'FD' : '641';
     const certNum = `GCAP-CERT-${certPrefix}-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const updatedInv: ActiveInvestment = {
@@ -4168,7 +4216,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       isMatured: true,
       certificateIssued: true,
       certificateNumber: certNum,
-      claimedSoFar: (inv.claimedSoFar || 0) + remainingEarnings,
+      totalWithdrawn: (isDailyDepositInv || isFixedDepositInv) ? totalEarned : (inv.totalWithdrawn || 0),
+      claimedSoFar: (isDailyDepositInv || isFixedDepositInv) ? totalEarned : ((inv.claimedSoFar || 0) + remainingEarnings),
       unclaimedEarnings: 0,
     };
 
@@ -4177,11 +4226,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     const updatedWallet: Wallet = {
       ...wallet,
       cashBalance: Math.round(((wallet.cashBalance || 0) + totalPayoutAmount) * 100) / 100,
+      totalEarned: (isDailyDepositInv || isFixedDepositInv)
+        ? Math.max(0, Math.round(((wallet.totalEarned || 0) - remainingEarnings) * 100) / 100)
+        : (wallet.totalEarned || 0),
       totalInvested: Math.max(0, Math.round(((wallet.totalInvested || 0) - inv.investedAmount) * 100) / 100),
     };
 
     const now = Date.now();
-    const termLabel = inv.durationDays || (isDailyDepositInv ? 180 : 641);
+    const termLabel = isDailyDepositInv ? 360 : (inv.durationDays || 641);
     const payoutTx: Transaction = {
       id: `txn-maturity-${now}`,
       userId: currentUser?.id,
@@ -4195,7 +4247,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       status: 'SUCCESS',
       referenceId: 'MAT' + Math.floor(10000000 + Math.random() * 90000000),
       note: `${termLabel}-Day Maturity payout of ₹${totalPayoutAmount} (Principal: ₹${inv.investedAmount} + Yield: ₹${remainingEarnings}) for ${inv.planUniqueId || inv.id}`,
-      noteHi: `${termLabel}-दिवसीय परिपक्वता भुगतान ₹${totalPayoutAmount} (कुल मूलधन: ₹${inv.investedAmount} + ब्याज: ₹${remainingEarnings}) वॉलेट कैश में प्राप्त हुआ`,
+      noteHi: `${termLabel}-दिवसीय परिपक्वता भुगतान ₹${totalPayoutAmount} (कुल जमा मूलधन: ₹${inv.investedAmount} + कुल ब्याज: ₹${remainingEarnings}) वॉलेट कैश में प्राप्त हुआ`,
     };
 
     const updatedTxns = [payoutTx, ...transactions];
@@ -4219,24 +4271,24 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     showToast(
       isHi ? '🏆 परिपक्वता भुगतान सफल!' : '🏆 Maturity Payout Success!',
       isHi
-        ? `+${formatINR(totalPayoutAmount)} (कुल मूलधन + ब्याज) आपके वॉलेट कैश में आ गए हैं और अब आप इसे कभी भी बैंक/UPI में निकाल सकते हैं!`
-        : `+${formatINR(totalPayoutAmount)} credited to your Cash Balance (withdrawable anytime) and official maturity certificate issued!`
+        ? `+${formatINR(totalPayoutAmount)} (कुल जमा + मासिक ब्याज) आपके वॉलेट कैश में आ गए हैं और अब आप इसे कभी भी बैंक/UPI में निकाल सकते हैं!`
+        : `+${formatINR(totalPayoutAmount)} (Total Principal + Monthly Interest) credited to your Cash Balance (withdrawable anytime) and certificate issued!`
     );
   };
 
-  // DAILY DEPOSIT PLAN (180-DAY LOCK) INSTALLMENT & SIMULATION HANDLERS
+  // DAILY DEPOSIT PLAN (1-YEAR / 360-DAY RECURRING DEPOSIT — 6.67% p.a.) INSTALLMENT & SIMULATION HANDLERS
   const handlePayDailyDepositInstallment = async (investmentId: string, daysToPay: number = 1) => {
     if (!wallet || !currentUser?.id) return;
     const inv = investments.find((i) => i.id === investmentId);
     if (!inv || inv.planId !== 'daily-deposit' || inv.status !== 'ACTIVE') return;
 
-    const durationDays = inv.durationDays || 180;
     const statusBefore = computeDailyDepositStatus(inv, Date.now());
+    const durationDays = statusBefore.durationDays;
     const remainingPlanDays = Math.max(0, durationDays - statusBefore.paidDaysCount);
     if (remainingPlanDays <= 0) {
       showToast(
-        isHi ? '✅ सभी 180 किश्तें पूर्ण' : '✅ All 180 Installments Complete',
-        isHi ? 'इस प्लान की सभी 180 दैनिक किश्तें पहले ही जमा हो चुकी हैं।' : 'All 180 daily deposits are already completed.'
+        isHi ? `✅ सभी ${durationDays} RD किश्तें पूर्ण` : `✅ All ${durationDays} RD Installments Complete`,
+        isHi ? `इस 1 साल की RD योजना की सभी ${durationDays} दैनिक किश्तें जमा हो चुकी हैं।` : `All ${durationDays} daily RD deposits are already completed.`
       );
       return;
     }
@@ -4284,8 +4336,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           ? `✅ ${daysCount > 1 ? `${daysCount} दिन का बकाया जमा!` : `दिन #${res.investment.depositDaysCount} किश्त जमा!`}`
           : `✅ ${daysCount > 1 ? `Cleared ${daysCount} Due Days!` : `Day #${res.investment.depositDaysCount} Deposited!`}`,
         isHi
-          ? `${formatINR(depositAmt)} जमा हुए। अब से 24 घंटे पूरे होने पर इस नई राशि पर ${statusAfter.rate}% ब्याज शुरू होगा (शेष बकाया: ${statusAfter.dueDays} दिन)।`
-          : `Deposited ${formatINR(depositAmt)}. Interest (${statusAfter.rate}%) on this new deposit starts 24 hours from now (Remaining Dues: ${statusAfter.dueDays}d).`
+          ? `${formatINR(depositAmt)} जमा मूलधन में जुड़े (कुल जमा: ${formatINR(res.investment.investedAmount)})। माह पूरा होने पर इसी जमा मूलधन पर ${statusAfter.rate}% (+${formatINR(statusAfter.projectedNextMonthInterest)}) मासिक ब्याज जुड़ेगा (शेष बकाया: ${statusAfter.dueDays} दिन)।`
+          : `Added ${formatINR(depositAmt)} to deposited principal (${formatINR(res.investment.investedAmount)}). Next 30d month-end credits ${statusAfter.rate}% (+${formatINR(statusAfter.projectedNextMonthInterest)}) strictly on deposited principal (Remaining Dues: ${statusAfter.dueDays}d).`
       );
     } else {
       showToast(
@@ -4295,14 +4347,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     }
   };
 
-  const handleSimulateDailyDepositNextDay = (investmentId: string) => {
-    const inv = investments.find((i) => i.id === investmentId);
-    if (!inv || inv.planId !== 'daily-deposit' || inv.status !== 'ACTIVE') return;
-    const now = Date.now();
-    const ONE_DAY_MS = 86400 * 1000;
+  const shiftDailyDepositByMs = (inv: ActiveInvestment, shiftMs: number, now: number): {
+    finalInv: ActiveInvestment;
+    addedInterest: number;
+    uniqueNewTxns: Transaction[];
+    statusAfter: ReturnType<typeof computeDailyDepositStatus>;
+  } => {
     const prevEarned = Number(inv.earnedSoFar || 0);
-
-    // Roll timestamps back by 24h to simulate one real day elapsing without auto-paying today's installment
     const shiftedHistory = (Array.isArray(inv.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
       ? inv.dailyDepositHistory
       : [{
@@ -4316,24 +4367,34 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         }]
     ).map((h) => ({
       ...h,
-      timestamp: Number(h.timestamp || now) - ONE_DAY_MS,
-      date: new Date(Number(h.timestamp || now) - ONE_DAY_MS).toISOString(),
+      timestamp: Number(h.timestamp || now) - shiftMs,
+      date: new Date(Number(h.timestamp || now) - shiftMs).toISOString(),
     }));
 
     const shiftedInv: ActiveInvestment = {
       ...inv,
-      activationTimestamp: Number(inv.activationTimestamp || now) - ONE_DAY_MS,
-      lastDepositTimestamp: inv.lastDepositTimestamp ? inv.lastDepositTimestamp - ONE_DAY_MS : undefined,
+      activationTimestamp: Number(inv.activationTimestamp || now) - shiftMs,
+      lastDepositTimestamp: inv.lastDepositTimestamp ? inv.lastDepositTimestamp - shiftMs : undefined,
       dailyDepositHistory: shiftedHistory,
     };
 
     const rec = reconcileAllInvestmentsWithTime([shiftedInv], rules, now);
     const finalInv = (rec.updatedInvestments[0] || shiftedInv) as ActiveInvestment;
-    const addedToday = Math.max(0, Math.round((Number(finalInv.earnedSoFar || 0) - prevEarned) * 100) / 100);
+    const addedInterest = Math.max(0, Math.round((Number(finalInv.earnedSoFar || 0) - prevEarned) * 100) / 100);
     const statusAfter = computeDailyDepositStatus(finalInv, now);
 
     const existingTxnIds = new Set(transactions.map((t) => t.id));
     const uniqueNewTxns = (rec.newTransactions || []).filter((t) => t?.id && !existingTxnIds.has(t.id));
+
+    return { finalInv, addedInterest, uniqueNewTxns, statusAfter };
+  };
+
+  const handleSimulateDailyDepositNextDay = (investmentId: string) => {
+    const inv = investments.find((i) => i.id === investmentId);
+    if (!inv || inv.planId !== 'daily-deposit' || inv.status !== 'ACTIVE') return;
+    const now = Date.now();
+    const ONE_DAY_MS = 86400 * 1000;
+    const { finalInv, addedInterest, uniqueNewTxns, statusAfter } = shiftDailyDepositByMs(inv, ONE_DAY_MS, now);
 
     const updatedInvs = investments.map((i) => (i.id === investmentId ? finalInv : i));
     const updatedTxns = uniqueNewTxns.length > 0 ? [...uniqueNewTxns, ...transactions] : transactions;
@@ -4351,9 +4412,43 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     showToast(
       isHi ? `⏳ +24 घंटे आगे (दिन #${statusAfter.elapsedPlanDays})` : `⏳ +24 Hours Elapsed (Day #${statusAfter.elapsedPlanDays})`,
+      addedInterest > 0
+        ? (isHi
+            ? `माह #${statusAfter.elapsedMonths} पूरा हुआ! कुल जमा RD मूलधन (${formatINR(finalInv.investedAmount)}) पर +${formatINR(addedInterest)} मासिक ब्याज (${statusAfter.rate}% वार्षिक) जुड़ा। बकाया: ${statusAfter.dueDays} दिन।`
+            : `Month #${statusAfter.elapsedMonths} completed! +${formatINR(addedInterest)} RD interest (${statusAfter.rate}% p.a.) credited on deposited principal ${formatINR(finalInv.investedAmount)}. Dues: ${statusAfter.dueDays}d.`)
+        : (isHi
+            ? `दिन #${statusAfter.elapsedPlanDays} (माह पूर्ण होने पर RD ब्याज जुड़ेगा, अनुमानित: +${formatINR(statusAfter.projectedNextMonthInterest)})। बकाया (Dues): ${statusAfter.dueDays} दिन (${formatINR(statusAfter.dueAmount)})।`
+            : `Day #${statusAfter.elapsedPlanDays} (RD interest credits at 30d month-end, projected: +${formatINR(statusAfter.projectedNextMonthInterest)}). Pending Dues: ${statusAfter.dueDays} day(s) (${formatINR(statusAfter.dueAmount)}).`)
+    );
+  };
+
+  const handleSimulateDailyDepositNextMonth = (investmentId: string) => {
+    const inv = investments.find((i) => i.id === investmentId);
+    if (!inv || inv.planId !== 'daily-deposit' || inv.status !== 'ACTIVE') return;
+    const now = Date.now();
+    const ONE_MONTH_MS = 30 * 86400 * 1000;
+    const { finalInv, addedInterest, uniqueNewTxns, statusAfter } = shiftDailyDepositByMs(inv, ONE_MONTH_MS, now);
+
+    const updatedInvs = investments.map((i) => (i.id === investmentId ? finalInv : i));
+    const updatedTxns = uniqueNewTxns.length > 0 ? [...uniqueNewTxns, ...transactions] : transactions;
+    setInvestments(updatedInvs);
+    setStoredInvestments(updatedInvs);
+    if (uniqueNewTxns.length > 0) {
+      setTransactions(updatedTxns);
+      setStoredTransactions(updatedTxns);
+    }
+
+    if (currentUser?.id) {
+      apiUpdateInvestment(finalInv, currentUser.id).catch(console.log);
+      uniqueNewTxns.forEach((tx) => apiCreateTransaction(tx, currentUser.id).catch(console.log));
+    }
+
+    confetti({ particleCount: 45, spread: 60 });
+    showToast(
+      isHi ? `📅 +30 दिन आगे (RD माह #${statusAfter.elapsedMonths}/12 पूर्ण!)` : `📅 +30 Days Elapsed (RD Month #${statusAfter.elapsedMonths}/12 Complete!)`,
       isHi
-        ? `पहले से जमा राशि (${formatINR(statusAfter.activeEarningPrincipal)}) पर +${formatINR(addedToday)} ब्याज जुड़ा। स्क्रीन पर बकाया (Dues): ${statusAfter.dueDays} दिन (${formatINR(statusAfter.dueAmount)})।`
-        : `+${formatINR(addedToday)} interest credited on active deposits (${formatINR(statusAfter.activeEarningPrincipal)}). Pending Dues: ${statusAfter.dueDays} day(s) (${formatINR(statusAfter.dueAmount)}).`
+        ? `जमा RD मूलधन ${formatINR(finalInv.investedAmount)} पर +${formatINR(addedInterest)} ब्याज (${statusAfter.rate}% वार्षिक आधार) अर्निंग में जुड़ा। कुल फायदा: ${formatINR(finalInv.earnedSoFar || 0)}।`
+        : `+${formatINR(addedInterest)} (${statusAfter.rate}% p.a. RD) credited strictly on deposited principal ${formatINR(finalInv.investedAmount)}. Total RD Profit: ${formatINR(finalInv.earnedSoFar || 0)}.`
     );
   };
 
@@ -4361,44 +4456,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     const inv = investments.find((i) => i.id === investmentId);
     if (!inv || inv.planId !== 'daily-deposit') return;
     const now = Date.now();
-    const durationDays = inv.durationDays || 180;
+    const durationDays = 360;
     const activation = Number(inv.activationTimestamp || now);
     const targetActivation = now - durationDays * 86400 * 1000;
     const deltaShift = Math.max(0, activation - targetActivation);
 
-    const shiftedHistory = (Array.isArray(inv.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
-      ? inv.dailyDepositHistory
-      : [{
-          day: 1,
-          daysCovered: Number(inv.depositDaysCount || 1),
-          amount: Number(inv.investedAmount || 0),
-          principalAfter: Number(inv.investedAmount || 0),
-          timestamp: activation,
-          date: new Date(activation).toISOString(),
-          interestCyclesCredited: Number(inv.interestDaysCredited ?? inv.daysCompleted ?? 0),
-        }]
-    ).map((h) => ({
-      ...h,
-      timestamp: Number(h.timestamp || activation) - deltaShift,
-      date: new Date(Number(h.timestamp || activation) - deltaShift).toISOString(),
-    }));
-
-    const shiftedInv: ActiveInvestment = {
-      ...inv,
-      activationTimestamp: targetActivation,
-      lastDepositTimestamp: inv.lastDepositTimestamp ? inv.lastDepositTimestamp - deltaShift : undefined,
-      dailyDepositHistory: shiftedHistory,
-    };
-
-    const rec = reconcileAllInvestmentsWithTime([shiftedInv], rules, now);
+    const { finalInv: reconciledInv, uniqueNewTxns } = shiftDailyDepositByMs(inv, deltaShift, now);
     const finalInv: ActiveInvestment = {
-      ...(rec.updatedInvestments[0] || shiftedInv),
+      ...reconciledInv,
+      durationDays,
       daysCompleted: durationDays,
       isMatured: true,
     };
-
-    const existingTxnIds = new Set(transactions.map((t) => t.id));
-    const uniqueNewTxns = (rec.newTransactions || []).filter((t) => t?.id && !existingTxnIds.has(t.id));
 
     const updatedInvs = investments.map((i) => (i.id === investmentId ? finalInv : i));
     const updatedTxns = uniqueNewTxns.length > 0 ? [...uniqueNewTxns, ...transactions] : transactions;
@@ -4416,10 +4485,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     confetti({ particleCount: 90, spread: 80 });
     showToast(
-      isHi ? '🟢 180 दिन पूर्ण — निकासी बटन सक्रिय!' : '🟢 180 Days Complete — Withdraw Button Active!',
+      isHi ? '🟢 1 साल (360 दिन / 12 माह RD) पूर्ण — निकासी बटन सक्रिय!' : '🟢 1 Year (360d / 12M RD) Complete — Withdraw Button Active!',
       isHi
-        ? 'अब कार्ड पर हरा "निकासी सक्रिय" बटन चालू हो गया है — आप अपना पूरा मूलधन + ब्याज निकाल सकते हैं।'
-        : 'Withdraw button is now ACTIVE on your Daily Deposit card!'
+        ? `अब कार्ड पर हरा "निकासी सक्रिय" बटन चालू हो गया है — आप अपना कुल जमा मूलधन (${formatINR(finalInv.investedAmount)}) + कुल RD फायदा (${formatINR(finalInv.earnedSoFar || 0)}) निकाल सकते हैं।`
+        : `Withdraw button is now ACTIVE! Claim total deposited (${formatINR(finalInv.investedAmount)}) + total RD profit (${formatINR(finalInv.earnedSoFar || 0)}).`
     );
   };
 
@@ -4760,8 +4829,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   </h4>
                   <p className="text-[11px] text-slate-300 mt-0.5">
                     {isHi
-                      ? 'छूटे दिन का ब्याज नहीं जुड़ता (केवल पहले से जमा राशि पर ब्याज बढ़ता है)। जमा करने के 24 घंटे बाद नई राशि पर ब्याज शुरू होगा।'
-                      : 'Missed days earn no interest (only existing deposits grow). Interest on paid dues starts 24h after deposit.'}
+                      ? 'रोज़ की जमा राशि जुड़कर महीने की RD किस्त बनती है (₹50/दिन = ₹1,500/माह)। 1 साल (360 दिन) पूर्ण होने पर कुल जमा + फायदा निकासी होती है।'
+                      : 'Daily deposits pool into monthly RD installments (₹50/day = ₹1,500/mo). Total deposited + RD profit unlock at 1-Year (360d) maturity.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
@@ -4802,6 +4871,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 onClaimMaturityClose={handleClaimMaturityClose}
                 onPayDailyDepositInstallment={handlePayDailyDepositInstallment}
                 onSimulateDailyDepositNextDay={handleSimulateDailyDepositNextDay}
+                onSimulateDailyDepositNextMonth={handleSimulateDailyDepositNextMonth}
                 onSimulateDailyDepositMaturity180Days={handleSimulateDailyDepositMaturity180Days}
                 onViewCertificate={(inv) => setSelectedCertificateInvestment(inv)}
                 onTransitionToRoyalty1461D={handleTransitionToRoyalty1461D}
@@ -4870,6 +4940,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               onClaimMaturityClose={handleClaimMaturityClose}
               onPayDailyDepositInstallment={handlePayDailyDepositInstallment}
               onSimulateDailyDepositNextDay={handleSimulateDailyDepositNextDay}
+              onSimulateDailyDepositNextMonth={handleSimulateDailyDepositNextMonth}
               onSimulateDailyDepositMaturity180Days={handleSimulateDailyDepositMaturity180Days}
               onViewCertificate={(inv) => setSelectedCertificateInvestment(inv)}
               onTransitionToRoyalty1461D={handleTransitionToRoyalty1461D}
@@ -5508,8 +5579,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                           </div>
                           <p className="text-[10px] text-slate-300">
                             {isHi
-                              ? 'बिना जमा दिन का ब्याज नहीं जुड़ेगा। बकाया जमा करने के 24h बाद उस पर ब्याज शुरू होगा।'
-                              : 'Unpaid days earn no interest. Paid dues start earning 24h after deposit.'}
+                              ? 'हर 30 दिन का रोज़ जमा जुड़कर महीने की RD किस्त बनता है; 1 साल (360 दिन) बाद कुल जमा + फायदा निकासी।'
+                              : 'Every 30 days of daily deposits pools into 1 Monthly RD installment; unlocks at 1-Year (360d) maturity.'}
                           </p>
                           <div className="flex gap-2">
                             <button
@@ -5570,6 +5641,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       onClaimMaturityClose={handleClaimMaturityClose}
                       onPayDailyDepositInstallment={handlePayDailyDepositInstallment}
                       onSimulateDailyDepositNextDay={handleSimulateDailyDepositNextDay}
+                      onSimulateDailyDepositNextMonth={handleSimulateDailyDepositNextMonth}
                       onSimulateDailyDepositMaturity180Days={handleSimulateDailyDepositMaturity180Days}
                       onViewCertificate={(inv) => setSelectedCertificateInvestment(inv)}
                       onTransitionToRoyalty1461D={handleTransitionToRoyalty1461D}
@@ -5703,13 +5775,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         )}
 
         {isWithdrawOpen && (() => {
+          const nowMs = Date.now();
           const lockedDdp = (investments || []).filter(
-            (i) => i.planId === 'daily-deposit' && i.status === 'ACTIVE' && !i.isMatured && (i.daysCompleted || 0) < (i.durationDays || 180)
+            (i) => i.planId === 'daily-deposit' && i.status === 'ACTIVE' && !i.isMatured && !computeDailyDepositStatus(i, nowMs).isMatured
           );
           const lockedDdpSummary = lockedDdp.length > 0
             ? {
                 amount: Math.round(lockedDdp.reduce((s, i) => s + Number(i.investedAmount || 0) + Number(i.earnedSoFar || 0), 0) * 100) / 100,
-                remainingDays: Math.max(...lockedDdp.map((i) => Math.max(1, (i.durationDays || 180) - (i.daysCompleted || 0)))),
+                remainingDays: Math.max(...lockedDdp.map((i) => Math.max(1, computeDailyDepositStatus(i, nowMs).durationDays - computeDailyDepositStatus(i, nowMs).elapsedPlanDays))),
               }
             : null;
           return (

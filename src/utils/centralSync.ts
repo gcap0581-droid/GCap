@@ -21,6 +21,7 @@ import {
   doesRecordBelongToUser,
   reconcileUserWallet,
 } from './storage';
+import { sanitizePlans } from './plansStorage';
 import { apiFetch, isDirectServerHost } from './apiConfig';
 import { EARNING_RESET_CUTOFF_MS, clampPostResetInvestment } from './cycleTiming';
 import { recordDeletedUserId, isUserDeleted } from './authStorage';
@@ -219,18 +220,25 @@ export function formatDatabaseToCentralResponse(
 ): CentralStateResponse | null {
   if (!fs) return null;
 
-  const clampedInvestments = (fs.investments || []).map((i: any) =>
-    clampPostResetInvestment(i, fs.rules || null)
+  const clampedInvestments = normalizeInvestmentsList(
+    (fs.investments || []).map((i: any) => clampPostResetInvestment(i, fs.rules || null))
+  );
+  const cleanPlans = Array.isArray(fs.plans) ? sanitizePlans(fs.plans).sanitized : [];
+  const cleanTxns = (fs.transactions || []).filter(
+    (t: any) =>
+      t &&
+      !/^txn-ddp-.*-t\d+-c\d+/.test(String(t.id || '')) &&
+      !/^txn-ddp-m-.*-m\d+/.test(String(t.id || ''))
   );
 
   if (role === 'ADMIN') {
     return {
       success: true,
       users: (fs.users || []).filter((u: any) => u && u.id),
-      transactions: fs.transactions || [],
+      transactions: cleanTxns,
       investments: clampedInvestments,
       wallets: fs.wallets || {},
-      plans: fs.plans || [],
+      plans: cleanPlans,
       rules: fs.rules || undefined,
       liveConfig: fs.liveConfig || undefined,
       treasury: fs.treasury || undefined,
@@ -247,15 +255,15 @@ export function formatDatabaseToCentralResponse(
       : { user: null, aliases: [] };
 
     const targetIdentity = foundUser || userId || '';
-    const userTxns = (fs.transactions || []).filter((t: any) => {
+    const userTxns = cleanTxns.filter((t: any) => {
       if (!t || !targetIdentity) return false;
       return doesRecordBelongToUser(targetIdentity, t);
     });
-    const userInvestments = normalizeInvestmentsList(
-      clampedInvestments.filter((i: any) => i && targetIdentity && doesRecordBelongToUser(targetIdentity, i))
+    const userInvestments = clampedInvestments.filter(
+      (i: any) => i && targetIdentity && doesRecordBelongToUser(targetIdentity, i)
     );
     const userWallet = userId
-      ? getWalletForUser(userId, fs.wallets || {}, fs.users || [], clampedInvestments, fs.transactions || [])
+      ? getWalletForUser(userId, fs.wallets || {}, fs.users || [], clampedInvestments, cleanTxns)
       : {
           cashBalance: 0,
           gpBalance: 0,
@@ -302,7 +310,7 @@ export function formatDatabaseToCentralResponse(
       transactions: userTxns,
       investments: userInvestments,
       wallet: userWallet,
-      plans: fs.plans || [],
+      plans: cleanPlans,
       rules: fs.rules || undefined,
       liveConfig: fs.liveConfig || undefined,
       bankDetails: userBank,
@@ -363,12 +371,13 @@ export async function fetchCentralState(
     const fsTs = fsFormatted.lastUpdated ? new Date(fsFormatted.lastUpdated).getTime() : 0;
     const preferFs = fsTs >= apiTs;
 
-    // Union transactions by id/referenceId, preferring final statuses over PENDING
+    // Union transactions by id/referenceId, preferring final statuses over PENDING and filtering out legacy daily-deposit tranche payouts
     const txnMap = new Map<string, Transaction>();
     const addTxn = (t: Transaction) => {
       if (!t) return;
       const k = t.id || t.referenceId;
       if (!k) return;
+      if (/^txn-ddp-.*-t\d+-c\d+/.test(String(k))) return;
       const prev = txnMap.get(k);
       if (!prev) {
         txnMap.set(k, t);
@@ -396,10 +405,23 @@ export async function fetchCentralState(
     const invMap = new Map<string, ActiveInvestment>();
     const addInv = (rawInv: ActiveInvestment) => {
       if (!rawInv?.id) return;
-      const inv = clampPostResetInvestment(rawInv, activeRulesForClamp);
+      const inv = rawInv.planId === 'daily-deposit'
+        ? normalizeInvestmentsList([rawInv])[0]
+        : clampPostResetInvestment(rawInv, activeRulesForClamp);
       const prev = invMap.get(inv.id);
       if (!prev) {
         invMap.set(inv.id, inv);
+      } else if (inv.planId === 'daily-deposit' || prev.planId === 'daily-deposit') {
+        const prevHistLen = Array.isArray(prev.dailyDepositHistory) ? prev.dailyDepositHistory.length : 0;
+        const incHistLen = Array.isArray(inv.dailyDepositHistory) ? inv.dailyDepositHistory.length : 0;
+        const bestBase =
+          incHistLen > prevHistLen ||
+          Number(inv.investedAmount || 0) > Number(prev.investedAmount || 0) ||
+          Number(inv.depositDaysCount || 0) > Number(prev.depositDaysCount || 0) ||
+          inv.status === 'COMPLETED'
+            ? { ...prev, ...inv }
+            : { ...inv, ...prev };
+        invMap.set(inv.id, normalizeInvestmentsList([bestBase])[0]);
       } else {
         const prevReset = Number(prev.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
         const incReset = Number(inv.earningResetAt || 0) >= EARNING_RESET_CUTOFF_MS;
@@ -453,9 +475,12 @@ export async function fetchCentralState(
     });
     const mergedMsgs = Array.from(msgMap.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
+    const rawPlans = (preferFs && fsFormatted.plans?.length) ? fsFormatted.plans : (data.plans || fsFormatted.plans || []);
+    const sanitizedMergedPlans = Array.isArray(rawPlans) && rawPlans.length > 0 ? sanitizePlans(rawPlans).sanitized : [];
+
     const merged: CentralStateResponse = {
       ...data,
-      plans: (preferFs && fsFormatted.plans?.length) ? fsFormatted.plans : (data.plans || fsFormatted.plans),
+      plans: sanitizedMergedPlans,
       rules: (preferFs && fsFormatted.rules) ? fsFormatted.rules : (data.rules || fsFormatted.rules),
       liveConfig: (preferFs && fsFormatted.liveConfig) ? fsFormatted.liveConfig : (data.liveConfig || fsFormatted.liveConfig),
       companyProfile: (preferFs && fsFormatted.companyProfile) ? fsFormatted.companyProfile : (data.companyProfile || fsFormatted.companyProfile),

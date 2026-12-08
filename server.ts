@@ -511,56 +511,56 @@ const DEFAULT_PLANS: InvestmentPlan[] = [
   },
   {
     id: "daily-deposit",
-    name: "Daily Deposit Plan (6-Month Plan)",
-    nameHi: "दैनिक जमा योजना (6-Month Daily Deposit)",
-    dailyRoiPercent: 4.90,
-    durationDays: 180,
-    minAmount: 100,
+    name: "Daily Deposit Plan (1-Year RD)",
+    nameHi: "दैनिक जमा योजना - RD (1 साल की RD)",
+    dailyRoiPercent: 6.67,
+    durationDays: 360,
+    minAmount: 50,
     maxAmount: 1000,
-    payoutFrequency: "Daily",
-    payoutFrequencyHi: "कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन लॉक",
+    payoutFrequency: "Monthly",
+    payoutFrequencyHi: "रोज़ जमा → 30 दिन की मासिक RD किस्त • 1 साल (12 माह) बाद मूलधन+फायदा निकासी",
     risk: "Low",
-    tag: "180 Days • Daily Deposit • 4.90% Daily Interest on Balance • Withdraw After 180 Days",
-    tagHi: "180 दिन • दैनिक जमा • कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन बाद निकासी",
-    badge: "📅 Daily Deposit Plan (180 Days Lock)",
-    description: "Special 180-day Daily Deposit plan. Deposit daily (₹100–₹1,000/day). Each deposited amount starts earning +4.90% daily interest every 24 hours from its deposit time. Unpaid days show as Pending Dues and earn no extra interest until deposited (existing deposits keep growing). Withdraw button unlocks only after 180 days.",
-    descriptionHi: "विशेष 180-दिवसीय दैनिक जमा योजना। प्रतिदिन ₹100 से ₹1,000 जमा करें। जिस दिन किश्त जमा नहीं होगी, उसका ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ही ब्याज बढ़ेगा) और स्क्रीन पर बकाया (Dues) दिखेगा; बाद में जमा करने के 24 घंटे बाद उस राशि पर ब्याज जुड़ने लगेगा। निकासी बटन 180 दिन बाद ही सक्रिय होगा।",
+    tag: "360 Days (1-Year RD) • Daily ₹50–₹1,000 → Monthly RD Installment • ~₹18,650 on ₹50/day",
+    tagHi: "360 दिन (1 साल RD) • रोज़ ₹50–₹1,000 जमा → महीने की RD किस्त • ₹50/दिन पर 1 साल बाद ~₹18,650",
+    badge: "📅 Daily Deposit RD (1 Year • ₹50/दिन से शुरू)",
+    description: "1-Year (360-Day / 12-Month) Recurring Deposit (RD) Plan. Deposit small amounts daily (₹50–₹1,000/day); every 30 days pools into 1 Monthly RD Installment (e.g., ₹50/day × 30 = ₹1,500/month → ₹18,000 deposited in 1 year → ~₹18,650 maturity payout = ~₹650 net profit at 6.67% p.a. RD simple interest).",
+    descriptionHi: "1 साल (360 दिन / 12 माह) की Recurring Deposit (RD) योजना। रोज़ थोड़ा-थोड़ा पैसा जमा करें (₹50–₹1,000/दिन), हर 30 दिन जुड़कर महीने की RD किस्त बनती है। उदाहरण: रोज़ ₹50 जमा → 1 महीने में ₹1,500 RD किस्त → 1 साल में ₹18,000 जमा → 1 साल बाद ~₹18,650 मिलेगा (लगभग ₹650 शुद्ध फायदा)।",
     features: [
-      "180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है",
-      "पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज",
-      "निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा",
+      "रोज़ थोड़ा-थोड़ा जमा करें (न्यूनतम ₹50/दिन – अधिकतम ₹1,000/दिन) → 30 दिन में 1 मासिक RD किस्त बनेगी",
+      "उदाहरण: ₹50/दिन → 1 माह = ₹1,500 • 1 साल (360 दिन) में जमा = ₹18,000 → मिलेगा ~₹18,650 (+₹650 फायदा)",
+      "ब्याज मासिक RD आधार (6.67% वार्षिक सरल ब्याज) पर केवल जमा मूलधन पर जुड़ता है और 1 साल पूरा होने पर कुल जमा + फायदा निकासी होता है",
     ],
     featuresHi: [
-      "180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है",
-      "पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज",
-      "निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा",
+      "रोज़ थोड़ा-थोड़ा जमा करें (न्यूनतम ₹50/दिन – अधिकतम ₹1,000/दिन) → 30 दिन में 1 मासिक RD किस्त बनेगी",
+      "उदाहरण: ₹50/दिन → 1 माह = ₹1,500 • 1 साल (360 दिन) में जमा = ₹18,000 → मिलेगा ~₹18,650 (+₹650 फायदा)",
+      "ब्याज मासिक RD आधार (6.67% वार्षिक सरल ब्याज) पर केवल जमा मूलधन पर जुड़ता है और 1 साल पूरा होने पर कुल जमा + फायदा निकासी होता है",
     ],
   },
   {
     id: "fixed-deposit",
-    name: "Fixed Deposit Plan (731-Day Daily Yield Plan)",
-    nameHi: "सावधि जमा योजना - FD (731-Day Daily Yield Plan)",
-    dailyRoiPercent: 0.137,
-    durationDays: 731,
+    name: "Fixed Deposit Plan (1–5 Year FD • Up to 7.5% p.a.)",
+    nameHi: "सावधि जमा योजना - FD (1–5 साल • 7.5% तक वार्षिक)",
+    dailyRoiPercent: 7.5,
+    durationDays: 1825,
     minAmount: 5000,
     maxAmount: 50000000,
-    payoutFrequency: "Daily",
-    payoutFrequencyHi: "हर 24 घंटे में 0.137% दैनिक ब्याज • 731 दिन बाद निकासी",
+    payoutFrequency: "At Maturity",
+    payoutFrequencyHi: "सुरक्षा + फिक्स्ड रिटर्न • 1Y (6.9%), 2Y (7.0%), 3Y (7.1%), 5Y (7.5% वार्षिक)",
     risk: "Low",
-    tag: "731 Days • Fixed Deposit • 0.137% Daily Interest on Capital • Withdraw After 731 Days",
-    tagHi: "731 दिन • सावधि जमा (FD) • जमा राशि पर रोज़ 0.137% दैनिक ब्याज • 731 दिन बाद निकासी",
-    badge: "🔒 Fixed Deposit Plan (731 Days Lock)",
-    description: "Premier 731-day Fixed Deposit plan. Deposit lump sum capital. Every 24 hours, +0.137% daily interest is added to your earnings amount. Strictly locked for 731 days; Withdraw button unlocks only after 731 days.",
-    descriptionHi: "प्रीमियम 731-दिवसीय सावधि जमा योजना। एकमुश्त राशि जमा करें। हर 24 घंटे बीतने पर जमा राशि का 0.137% दैनिक ब्याज आपकी अर्निंग राशि में जुड़ता रहेगा। निकासी का विकल्प केवल 731 दिन (2 वर्ष) पूरे होने के बाद ही सक्रिय होगा।",
+    tag: "Safety + Fixed Return • 1Y: 6.9% | 2Y: 7.0% | 3Y: 7.1% | 5Y: 7.5% p.a. (Higher than Major Banks)",
+    tagHi: "सुरक्षा + फिक्स्ड रिटर्न • 1 साल: 6.9% | 2 साल: 7.0% | 3 साल: 7.1% | 5 साल: 7.5% (बड़े बैंकों से ज़्यादा)",
+    badge: "🔒 FD Safety + Fixed Return (5Y @ 7.5% p.a.)",
+    description: "Safety + Fixed Return Fixed Deposit with bank-beating interest rates: 1 Year @ 6.9% p.a., 2 Years @ 7.0% p.a., 3 Years @ 7.1% p.a., and 5 Years @ 7.5% p.a. (higher than major banks). Quarterly bank compounding with full principal safety and guaranteed payout at maturity.",
+    descriptionHi: "सुरक्षा + फिक्स्ड रिटर्न सावधि जमा योजना (FD): यदि आप सुरक्षित और निश्चित लाभ चाहते हैं, तो हमारी FD दरें बड़े बैंकों से अधिक हैं — 1 साल: 6.9% • 2 साल: 7.0% • 3 साल: 7.1% • 5 साल: 7.5% वार्षिक। परिपक्वता पर पूरा मूलधन + निश्चित ब्याज एक साथ मिलेगा।",
     features: [
-      "731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है",
-      "प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड",
-      "निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा",
+      "1 साल @ 6.9% • 2 साल @ 7.0% • 3 साल @ 7.1% • 5 साल @ 7.5% वार्षिक (बड़े बैंकों से अधिक)",
+      "सुरक्षा + 100% फिक्स्ड गारंटीड रिटर्न — बाज़ार के उतार-चढ़ाव से पूरी तरह सुरक्षित",
+      "न्यूनतम ₹5,000 से ₹5 करोड़ तक निवेश • परिपक्वता पर पूरा मूलधन + निश्चित ब्याज निकासी",
     ],
     featuresHi: [
-      "731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है",
-      "प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड",
-      "निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा",
+      "1 साल @ 6.9% • 2 साल @ 7.0% • 3 साल @ 7.1% • 5 साल @ 7.5% वार्षिक (बड़े बैंकों से अधिक)",
+      "सुरक्षा + 100% फिक्स्ड गारंटीड रिटर्न — बाज़ार के उतार-चढ़ाव से पूरी तरह सुरक्षित",
+      "न्यूनतम ₹5,000 से ₹5 करोड़ तक निवेश • परिपक्वता पर पूरा मूलधन + निश्चित ब्याज निकासी",
     ],
   }
 ];
@@ -1802,7 +1802,12 @@ function reconcileUserWalletOnServer(
   );
   const grossNormalEarned = round2Server(
     userInvs
-      .filter((i: any) => i.royaltyStage !== "1825D_ROYALTY" && !(i.planId === "daily-deposit" && i.status === "ACTIVE" && !i.isMatured))
+      .filter(
+        (i: any) =>
+          i.royaltyStage !== "1825D_ROYALTY" &&
+          !(i.planId === "daily-deposit" && (i.status === "COMPLETED" || (i.status === "ACTIVE" && !i.isMatured))) &&
+          !(i.planId === "fixed-deposit" && (i.status === "COMPLETED" || (i.status === "ACTIVE" && !i.isMatured)))
+      )
       .reduce((sum: number, inv: any) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
   );
   const grossRoyaltyEarned = round2Server(
@@ -1822,7 +1827,8 @@ function reconcileUserWalletOnServer(
             (t.type === "RETURN_PAYOUT" &&
               !String(t.id || "").startsWith("txn-cyc-") &&
               !String(t.id || "").startsWith("txn-cyc-init-") &&
-              !String(t.id || "").startsWith("txn-ddp-")))
+              !String(t.id || "").startsWith("txn-ddp-") &&
+              !String(t.id || "").startsWith("txn-fd-")))
         );
       })
       .reduce((sum: number, t: any) => sum + (Number(t.amount) || 0), 0)
@@ -2007,14 +2013,93 @@ function processServerSideCycles(db: ServerDB): boolean {
 
   db.investments.forEach((inv) => {
     if (!inv || inv.status !== "ACTIVE") return;
-    if (inv.planId === "fixed-deposit") return;
+    if (inv.planId === "fixed-deposit") {
+      const durationDays = Number(inv.durationDays || 1825);
+      const getFdRate = (days: number) => {
+        if (days >= 1825) return 7.5;
+        if (days >= 1095) return 7.1;
+        if (days >= 730) return 7.0;
+        return 6.9;
+      };
+      const annualRate =
+        inv.interestSchedule === "FD_COMPOUND" && Number(inv.dailyRoiPercent || 0) >= 6.9
+          ? Number(inv.dailyRoiPercent)
+          : getFdRate(durationDays);
+      const tenureYears = Math.round((durationDays / 365) * 10) / 10;
+      const activation = Number(inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : now));
+      const maturityTs = activation + durationDays * 86400 * 1000;
+      const elapsedDays = Math.min(durationDays, Math.max(0, Math.floor((now - activation) / 86400000)));
+      const isNowMatured = Boolean(inv.isMatured || elapsedDays >= durationDays || now >= maturityTs);
+      const principal = Number(inv.investedAmount || 0);
+      const fullYears = durationDays / 365;
+      const maturityAmount = round2Server(principal * Math.pow(1 + annualRate / 400, 4 * fullYears));
+      const expectedProfit = round2Server(maturityAmount - principal);
+      const elapsedYears = Math.max(0, elapsedDays) / 365;
+      const accruedMaturity = round2Server(principal * Math.pow(1 + annualRate / 400, 4 * elapsedYears));
+      const accruedProfit = isNowMatured ? expectedProfit : (elapsedDays > 0 ? round2Server(accruedMaturity - principal) : 0);
+      const claimedSoFar = Number(inv.claimedSoFar || 0);
+      const unclaimed = Math.max(0, round2Server(accruedProfit - claimedSoFar));
+
+      const needsFdUpdate =
+        inv.interestSchedule !== "FD_COMPOUND" ||
+        Number(inv.dailyRoiPercent) !== annualRate ||
+        inv.daysCompleted !== elapsedDays ||
+        Boolean(inv.isMatured) !== isNowMatured ||
+        Math.abs(Number(inv.earnedSoFar || 0) - accruedProfit) > 0.01 ||
+        Math.abs(Number(inv.totalExpectedReturn || 0) - expectedProfit) > 0.01;
+
+      if (isNowMatured && !inv.isMatured) {
+        const txnId = `txn-fd-mat-${inv.id}`;
+        if (!(db.transactions || []).some((t) => t.id === txnId)) {
+          const user = findUserInDb(db, inv.userId);
+          hasChanges = true;
+          db.transactions.unshift({
+            id: txnId,
+            userId: inv.userId,
+            userLoginId: inv.userLoginId || (user ? user.loginId : ""),
+            userName: inv.userName || (user ? user.name : ""),
+            userPhone: inv.userPhone || (user ? user.phone : ""),
+            type: "RETURN_PAYOUT",
+            amount: expectedProfit,
+            date: new Date(maturityTs).toISOString(),
+            timestamp: maturityTs,
+            status: "SUCCESS",
+            referenceId: `FD${durationDays}${String(inv.id || "").slice(-6)}`,
+            note: `Fixed Deposit (${tenureYears}Y / ${durationDays}d @ ${annualRate}% p.a.) matured! Fixed return: +₹${expectedProfit} (Total payout ₹${maturityAmount})`,
+            noteHi: `सावधि जमा FD (${tenureYears} साल / ${durationDays} दिन @ ${annualRate}% वार्षिक) परिपक्व! फिक्स्ड लाभ: +₹${expectedProfit} (कुल ₹${maturityAmount})`,
+          });
+        }
+      }
+
+      if (needsFdUpdate) {
+        hasChanges = true;
+        inv.durationDays = durationDays;
+        inv.tenureYears = tenureYears;
+        inv.dailyRoiPercent = annualRate;
+        inv.dailyReturnAmount = round2Server(expectedProfit / durationDays);
+        inv.totalExpectedReturn = expectedProfit;
+        inv.daysCompleted = elapsedDays;
+        inv.earnedSoFar = accruedProfit;
+        inv.totalEarnedSoFar = accruedProfit;
+        inv.unclaimedEarnings = unclaimed;
+        inv.isMatured = isNowMatured;
+        inv.isInitialLockCompleted = true;
+        inv.interestSchedule = "FD_COMPOUND";
+        inv.certificateType = "FD_FIXED";
+      }
+      return;
+    }
 
     if (inv.planId === "daily-deposit") {
-      const durationDays = Number(inv.durationDays || 180);
+      const isNewRd = inv.interestSchedule === "RD_MONTHLY";
+      const durationDays = isNewRd ? Number(inv.durationDays || 360) : 360;
+      const totalMonths = Math.max(1, Math.round(durationDays / 30));
+      const MONTH_MS = 30 * 86400 * 1000;
       const activation = Number(inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : now));
-      const rate = Number(inv.dailyRoiPercent || 4.90);
+      const rate = isNewRd ? Number(inv.dailyRoiPercent || 6.67) : 6.67;
+      const monthlyRatePercent = rate / 12;
       const maturityTs = activation + durationDays * 86400 * 1000;
-      const dailyInstallment = Number(inv.dailyInstallmentAmount || inv.investedAmount || 100);
+      const dailyInstallment = Number(inv.dailyInstallmentAmount || inv.investedAmount || 50);
       const rawHistory = Array.isArray(inv.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
         ? inv.dailyDepositHistory.map((h: any, idx: number) => ({
             day: Number(h.day || idx + 1),
@@ -2034,7 +2119,7 @@ function processServerSideCycles(db: ServerDB): boolean {
               principalAfter: Number(inv.investedAmount || 0),
               timestamp: activation,
               date: new Date(activation).toISOString(),
-              interestCyclesCredited: Number(inv.interestDaysCredited ?? inv.daysCompleted ?? 0),
+              interestCyclesCredited: 0,
             },
           ];
 
@@ -2047,82 +2132,126 @@ function processServerSideCycles(db: ServerDB): boolean {
       const isNowMatured = elapsedDays >= durationDays || now >= maturityTs;
       const effectiveNow = Math.min(now, maturityTs);
 
-      let nextIntTs = maturityTs;
-      let addedInterest = 0;
-      let anyTrancheUpdated = false;
-      const user = findUserInDb(db, inv.userId);
+      // RD monthly interest: 6.67% p.a. (rate / 12 per month) strictly on cumulative deposited principal (no compounding of interest)
+      const elapsedMonths = isNowMatured
+        ? totalMonths
+        : Math.min(totalMonths, Math.max(0, Math.floor((effectiveNow - activation) / MONTH_MS)));
 
-      const updatedHistory = rawHistory.map((entry: any, tIdx: number) => {
-        const maxForTranche = Math.max(0, Math.floor((maturityTs - entry.timestamp) / 86400000));
-        const eligibleCycles = entry.amount > 0 && effectiveNow > entry.timestamp
-          ? Math.min(maxForTranche, Math.floor((effectiveNow - entry.timestamp) / 86400000))
-          : 0;
-        if (eligibleCycles < maxForTranche) {
-          const candTs = entry.timestamp + (eligibleCycles + 1) * 86400000;
-          if (candTs <= maturityTs && candTs < nextIntTs) nextIntTs = candTs;
-        }
-        const alreadyCredited = Number(entry.interestCyclesCredited || 0);
-        if (eligibleCycles > alreadyCredited) {
-          anyTrancheUpdated = true;
-          const trancheDailyInt = round2Server((entry.amount * rate) / 100);
-          for (let c = alreadyCredited + 1; c <= eligibleCycles; c++) {
-            addedInterest = round2Server(addedInterest + trancheDailyInt);
-            const dayTs = Math.min(now, entry.timestamp + c * 86400000);
-            const txnId = `txn-ddp-${inv.id}-t${tIdx}-c${c}`;
-            if (!(db.transactions || []).some((t) => t.id === txnId)) {
-              db.transactions.unshift({
-                id: txnId,
-                userId: inv.userId,
-                userLoginId: inv.userLoginId || (user ? user.loginId : ""),
-                userName: inv.userName || (user ? user.name : ""),
-                userPhone: inv.userPhone || (user ? user.phone : ""),
-                type: "RETURN_PAYOUT",
-                amount: trancheDailyInt,
-                date: new Date(dayTs).toISOString(),
-                timestamp: dayTs,
-                status: "SUCCESS",
-                referenceId: `DDP${String(tIdx + 1).padStart(2, "0")}${String(c).padStart(3, "0")}${String(inv.id || "").slice(-3)}`,
-                note: `Daily Deposit Tranche #${tIdx + 1} (24h Cycle #${c}, ${rate}% on ₹${entry.amount}): +₹${trancheDailyInt} (Locked until Day ${durationDays})`,
-                noteHi: `दैनिक जमा किश्त #${tIdx + 1} (24h चक्र #${c}, ₹${entry.amount} पर ${rate}%): +₹${trancheDailyInt} (${durationDays} दिन लॉक)`,
-              });
-            }
-          }
-          return { ...entry, interestCyclesCredited: eligibleCycles };
-        }
-        return entry;
-      });
+      const monthlySchedule: any[] = [];
+      for (let m = 1; m <= elapsedMonths; m++) {
+        const prevMonthEndTs = activation + (m - 1) * MONTH_MS;
+        const monthEndTs = Math.min(maturityTs, activation + m * MONTH_MS);
+        const monthPooledDeposit = round2Server(
+          rawHistory
+            .filter((entry: any) =>
+              m === 1
+                ? entry.timestamp <= monthEndTs
+                : entry.timestamp > prevMonthEndTs && entry.timestamp <= monthEndTs
+            )
+            .reduce((sum: number, entry: any) => sum + Number(entry.amount || 0), 0)
+        );
+        const principalUpToMonth = rawHistory
+          .filter((entry: any) => entry.timestamp <= monthEndTs)
+          .reduce((sum: number, entry: any) => sum + Number(entry.amount || 0), 0);
+        const roundedPrincipal = round2Server(Math.max(principalUpToMonth, 0));
+        const interestAmount = round2Server((roundedPrincipal * monthlyRatePercent) / 100);
+        monthlySchedule.push({
+          month: m,
+          day: m * 30,
+          monthPooledDeposit,
+          principalAtMonthEnd: roundedPrincipal,
+          ratePercent: rate,
+          interestAmount,
+          timestamp: monthEndTs,
+          date: new Date(monthEndTs).toISOString(),
+        });
+      }
 
+      const expectedEarned = round2Server(monthlySchedule.reduce((sum, e) => sum + e.interestAmount, 0));
       const currentPrincipal = Number(inv.investedAmount || 0);
-      const dailyInterestToday = round2Server((currentPrincipal * rate) / 100);
+      const projectedMonthlyInt = round2Server((currentPrincipal * monthlyRatePercent) / 100);
+      const nextIntTs =
+        elapsedMonths < totalMonths
+          ? Math.min(maturityTs, activation + (elapsedMonths + 1) * MONTH_MS)
+          : maturityTs;
+
+      const user = findUserInDb(db, inv.userId);
+      const prevEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0);
+      const prevCreditedMonths = Number(inv.interestMonthsCredited || 0);
+      const needsRdReset =
+        inv.interestSchedule !== "RD_MONTHLY" ||
+        inv.durationDays !== durationDays ||
+        Number(inv.dailyRoiPercent) !== rate ||
+        Math.abs(prevEarned - expectedEarned) > 0.01;
+
+      if (elapsedMonths > prevCreditedMonths || needsRdReset) {
+        const legacyPrefix1 = `txn-ddp-${inv.id}-t`;
+        const legacyPrefix2 = `txn-ddp-m-${inv.id}-`;
+        if (Array.isArray(db.transactions)) {
+          const beforeLen = db.transactions.length;
+          db.transactions = db.transactions.filter(
+            (t: any) => !String(t?.id || "").startsWith(legacyPrefix1) && !String(t?.id || "").startsWith(legacyPrefix2)
+          );
+          if (db.transactions.length !== beforeLen) hasChanges = true;
+        }
+        for (const mEntry of monthlySchedule) {
+          if (mEntry.interestAmount <= 0) continue;
+          const txnId = `txn-ddp-rd-${inv.id}-m${mEntry.month}`;
+          if (!(db.transactions || []).some((t) => t.id === txnId)) {
+            hasChanges = true;
+            db.transactions.unshift({
+              id: txnId,
+              userId: inv.userId,
+              userLoginId: inv.userLoginId || (user ? user.loginId : ""),
+              userName: inv.userName || (user ? user.name : ""),
+              userPhone: inv.userPhone || (user ? user.phone : ""),
+              type: "RETURN_PAYOUT",
+              amount: mEntry.interestAmount,
+              date: mEntry.date,
+              timestamp: mEntry.timestamp,
+              status: "SUCCESS",
+              referenceId: `DDRD${String(mEntry.month).padStart(2, "0")}${String(inv.id || "").slice(-6)}`,
+              note: `1-Year RD Month #${mEntry.month}/${totalMonths} Interest (${rate}% p.a. on ₹${mEntry.principalAtMonthEnd} cumulative RD principal): +₹${mEntry.interestAmount} (Unlocks at ${durationDays}d maturity)`,
+              noteHi: `दैनिक RD माह #${mEntry.month}/${totalMonths} ब्याज (कुल जमा ₹${mEntry.principalAtMonthEnd} पर ${rate}% वार्षिक): +₹${mEntry.interestAmount} (1 साल / ${durationDays} दिन परिपक्वता पर निकासी)`,
+            });
+          }
+        }
+      }
+
       const metaChanged =
+        needsRdReset ||
         inv.daysCompleted !== elapsedDays ||
         Boolean(inv.isMatured) !== isNowMatured ||
         inv.nextInterestTimestamp !== nextIntTs ||
-        inv.dailyReturnAmount !== dailyInterestToday ||
+        inv.dailyReturnAmount !== projectedMonthlyInt ||
         inv.pendingDueDays !== dueDays ||
         inv.pendingDueAmount !== dueAmount ||
+        Number(inv.interestMonthsCredited || 0) !== elapsedMonths ||
         !Array.isArray(inv.dailyDepositHistory);
 
-      if (anyTrancheUpdated || metaChanged) {
+      if (metaChanged) {
         hasChanges = true;
-        const prevEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0);
-        const newEarned = round2Server(prevEarned + addedInterest);
-        const prevUnclaimed = Number(inv.unclaimedEarnings ?? prevEarned);
-        const maxTrancheCycles = updatedHistory.reduce((m: number, h: any) => Math.max(m, h.interestCyclesCredited || 0), 0);
-
+        const claimedSoFar = Number(inv.claimedSoFar || 0);
+        inv.durationDays = durationDays;
+        inv.dailyRoiPercent = rate;
+        inv.monthlyInstallmentGoal = round2Server(dailyInstallment * 30);
         inv.daysCompleted = elapsedDays;
         inv.depositDaysCount = paidDaysCount;
-        inv.interestDaysCredited = Math.max(Number(inv.interestDaysCredited || 0), maxTrancheCycles);
+        inv.interestSchedule = "RD_MONTHLY";
+        inv.interestMonthsCredited = elapsedMonths;
+        inv.interestDaysCredited = elapsedMonths;
+        inv.monthlyInterestHistory = monthlySchedule;
         inv.nextInterestTimestamp = nextIntTs;
-        inv.dailyReturnAmount = dailyInterestToday;
+        inv.dailyReturnAmount = projectedMonthlyInt;
         inv.pendingDueDays = dueDays;
         inv.pendingDueAmount = dueAmount;
-        inv.earnedSoFar = newEarned;
-        inv.totalEarnedSoFar = newEarned;
-        inv.unclaimedEarnings = round2Server(prevUnclaimed + addedInterest);
+        inv.earnedSoFar = expectedEarned;
+        inv.totalEarnedSoFar = expectedEarned;
+        inv.unclaimedEarnings = Math.max(0, round2Server(expectedEarned - claimedSoFar));
         inv.isMatured = isNowMatured;
         inv.isInitialLockCompleted = true;
-        inv.dailyDepositHistory = updatedHistory;
+        inv.certificateType = "DDP_360D";
+        inv.dailyDepositHistory = rawHistory;
       }
       return;
     }
@@ -2506,14 +2635,27 @@ function ensureDb(): ServerDB {
         if (
           p &&
           p.id === "daily-deposit" &&
-          (String(p.description || "").includes("30 days") ||
-            String(p.descriptionHi || "").includes("30 दिन") ||
-            String(p.tagHi || "").includes("30 दिन") ||
-            !String(p.descriptionHi || "").includes("बकाया (Dues)"))
+          (p.durationDays !== 360 ||
+            p.minAmount !== 50 ||
+            p.dailyRoiPercent !== 6.67 ||
+            p.payoutFrequency !== "Monthly" ||
+            !String(p.descriptionHi || "").includes("18,650"))
         ) {
           needsSave = true;
           const defaultDailyPlan = DEFAULT_PLANS.find((dp) => dp.id === "daily-deposit");
           return defaultDailyPlan ? { ...defaultDailyPlan } : p;
+        }
+        if (
+          p &&
+          p.id === "fixed-deposit" &&
+          (p.durationDays !== 1825 ||
+            p.dailyRoiPercent !== 7.5 ||
+            p.payoutFrequency !== "At Maturity" ||
+            !String(p.tagHi || "").includes("7.5%"))
+        ) {
+          needsSave = true;
+          const defaultFdPlan = DEFAULT_PLANS.find((dp) => dp.id === "fixed-deposit");
+          return defaultFdPlan ? { ...defaultFdPlan } : p;
         }
         return p;
       });
@@ -3004,6 +3146,19 @@ function ensureDb(): ServerDB {
     }
 
     syncAdminWalletWithTreasury(parsed);
+
+    // Strip any legacy daily-tranche or 180-day 4.90% payout rows so no old rule data ever persists
+    if (Array.isArray(parsed.transactions)) {
+      const beforeTxnLen = parsed.transactions.length;
+      parsed.transactions = parsed.transactions.filter(
+        (t: any) =>
+          !/^txn-ddp-.*-t\d+-c\d+/.test(String(t?.id || "")) &&
+          !/^txn-ddp-m-.*-m\d+/.test(String(t?.id || ""))
+      );
+      if (parsed.transactions.length !== beforeTxnLen) {
+        needsSave = true;
+      }
+    }
 
     const cyclesUpdated = processServerSideCycles(parsed);
     if (cyclesUpdated) {
@@ -4943,13 +5098,13 @@ async function startServer() {
       return res.status(400).json({ success: false, error: "Plan is not an active Daily Deposit plan" });
     }
 
-    const durationDays = Number(inv.durationDays || 180);
+    const durationDays = inv.interestSchedule === "RD_MONTHLY" ? Number(inv.durationDays || 360) : 360;
     const activation = Number(inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : Date.now()));
-    const dailyInstallment = Number(inv.dailyInstallmentAmount || 100);
+    const dailyInstallment = Number(inv.dailyInstallmentAmount || 50);
     const currentDepositDays = Number(inv.depositDaysCount || 1);
     const remainingPlanDays = Math.max(0, durationDays - currentDepositDays);
     if (remainingPlanDays <= 0) {
-      return res.status(400).json({ success: false, error: "All 180 daily deposits are already completed" });
+      return res.status(400).json({ success: false, error: `All ${durationDays} daily RD deposits are already completed` });
     }
 
     const requestedDays = rawDaysToPay
@@ -4993,8 +5148,8 @@ async function startServer() {
 
     const newDepositDays = currentDepositDays + daysCovered;
     const newPrincipal = round2Server(Number(inv.investedAmount || 0) + depositAmount);
-    const rate = Number(inv.dailyRoiPercent || 4.90);
-    const newDailyInterest = round2Server((newPrincipal * rate) / 100);
+    const rate = inv.interestSchedule === "RD_MONTHLY" ? Number(inv.dailyRoiPercent || 6.67) : 6.67;
+    const newProjectedMonthlyInterest = round2Server((newPrincipal * (rate / 12)) / 100);
     const baseHistory = Array.isArray(inv.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
       ? [...inv.dailyDepositHistory]
       : [
@@ -5005,7 +5160,7 @@ async function startServer() {
             principalAfter: Number(inv.investedAmount || 0),
             timestamp: activation,
             date: new Date(activation).toISOString(),
-            interestCyclesCredited: Number(inv.interestDaysCredited ?? inv.daysCompleted ?? 0),
+            interestCyclesCredited: 0,
           },
         ];
     baseHistory.push({
@@ -5026,12 +5181,17 @@ async function startServer() {
 
     const updatedInv = {
       ...inv,
+      durationDays,
+      dailyRoiPercent: rate,
+      monthlyInstallmentGoal: round2Server(dailyInstallment * 30),
       investedAmount: newPrincipal,
       depositDaysCount: newDepositDays,
       lastDepositTimestamp: now,
-      dailyReturnAmount: newDailyInterest,
+      interestSchedule: "RD_MONTHLY",
+      dailyReturnAmount: newProjectedMonthlyInterest,
       pendingDueDays,
       pendingDueAmount,
+      certificateType: "DDP_360D",
       dailyDepositHistory: baseHistory,
     };
     db.investments[idx] = updatedInv;
@@ -5050,7 +5210,7 @@ async function startServer() {
       if (k) db.wallets[k] = { ...wallet };
     });
 
-    const txRef = `DDP${Math.floor(10000000 + Math.random() * 90000000)}`;
+    const txRef = `DDRD${Math.floor(10000000 + Math.random() * 90000000)}`;
     const newTx: any = {
       id: `txn-ddp-inst-${now}-${Math.floor(100 + Math.random() * 900)}`,
       userId: user?.id || effectiveUserId,
@@ -5065,11 +5225,11 @@ async function startServer() {
       method: swappedCash > 0 ? "GP + Cash Auto-Swap" : "GP Wallet",
       referenceId: txRef,
       note: daysCovered > 1
-        ? `Cleared ${daysCovered} Days Daily Deposit Dues (Paid up to Day #${newDepositDays}/${durationDays}): +₹${depositAmount}. Interest (${rate}%) starts after 24h.`
-        : `Daily Deposit Installment Day #${newDepositDays}/${durationDays}: +₹${depositAmount}. Interest (${rate}%) starts after 24h.`,
+        ? `Cleared ${daysCovered} Days 1-Year RD Dues (Paid up to Day #${newDepositDays}/${durationDays}): +₹${depositAmount}. Monthly RD pooled at ${rate}% p.a. (${round2Server(dailyInstallment * 30)}/mo goal).`
+        : `1-Year RD Daily Deposit Day #${newDepositDays}/${durationDays}: +₹${depositAmount}. Pooled into monthly RD installment (${rate}% p.a.).`,
       noteHi: daysCovered > 1
-        ? `${daysCovered} दिनों की बकाया किश्त जमा (दिन #${newDepositDays}/${durationDays}): +₹${depositAmount} — अब से 24 घंटे बाद इस पर ${rate}% ब्याज जुड़ेगा।`
-        : `दैनिक जमा किश्त दिन #${newDepositDays}/${durationDays}: +₹${depositAmount} — अब से 24 घंटे बाद इस पर ${rate}% ब्याज जुड़ेगा।`,
+        ? `${daysCovered} दिनों की बकाया RD किस्त जमा (दिन #${newDepositDays}/${durationDays}): +₹${depositAmount} — 30 दिन की मासिक RD किस्त में जुड़ा (${rate}% वार्षिक ब्याज)।`
+        : `दैनिक RD जमा दिन #${newDepositDays}/${durationDays}: +₹${depositAmount} — 30 दिन की मासिक RD किस्त में जुड़ा (${rate}% वार्षिक ब्याज)।`,
     };
     db.transactions.unshift(newTx);
 

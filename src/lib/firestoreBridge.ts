@@ -362,30 +362,71 @@ function cleanDatabaseState(state: FirestoreDatabaseState): FirestoreDatabaseSta
         if (
           p &&
           p.id === 'daily-deposit' &&
-          (String(p.description || '').includes('30 days') ||
-            String(p.descriptionHi || '').includes('30 दिन') ||
-            String(p.tagHi || '').includes('30 दिन') ||
-            !String(p.descriptionHi || '').includes('बकाया (Dues)'))
+          (p.durationDays !== 360 ||
+            p.minAmount !== 50 ||
+            p.dailyRoiPercent !== 6.67 ||
+            p.payoutFrequency !== 'Monthly' ||
+            !String(p.descriptionHi || '').includes('18,650'))
         ) {
           return {
             ...p,
-            dailyRoiPercent: 4.90,
-            durationDays: 180,
-            payoutFrequencyHi: 'कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन लॉक',
-            tag: '180 Days • Daily Deposit • 4.90% Daily Interest on Balance • Withdraw After 180 Days',
-            tagHi: '180 दिन • दैनिक जमा • कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन बाद निकासी',
-            badge: '📅 Daily Deposit Plan (180 Days Lock)',
-            description: 'Special 180-day Daily Deposit plan. Deposit daily (₹100–₹1,000/day). Each deposited amount starts earning +4.90% daily interest every 24 hours from its deposit time. Unpaid days show as Pending Dues and earn no extra interest until deposited (existing deposits keep growing). Withdraw button unlocks only after 180 days.',
-            descriptionHi: 'विशेष 180-दिवसीय दैनिक जमा योजना। प्रतिदिन ₹100 से ₹1,000 जमा करें। जिस दिन किश्त जमा नहीं होगी, उसका ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ही ब्याज बढ़ेगा) और स्क्रीन पर बकाया (Dues) दिखेगा; बाद में जमा करने के 24 घंटे बाद उस राशि पर ब्याज जुड़ने लगेगा। निकासी बटन 180 दिन बाद ही सक्रिय होगा।',
+            name: 'Daily Deposit Plan (1-Year RD)',
+            nameHi: 'दैनिक जमा योजना - RD (1 साल की RD)',
+            dailyRoiPercent: 6.67,
+            durationDays: 360,
+            minAmount: 50,
+            maxAmount: 1000,
+            payoutFrequency: 'Monthly',
+            payoutFrequencyHi: 'रोज़ जमा → 30 दिन की मासिक RD किस्त • 1 साल (12 माह) बाद मूलधन+फायदा निकासी',
+            tag: '360 Days (1-Year RD) • Daily ₹50–₹1,000 → Monthly RD Installment • ~₹18,650 on ₹50/day',
+            tagHi: '360 दिन (1 साल RD) • रोज़ ₹50–₹1,000 जमा → महीने की RD किस्त • ₹50/दिन पर 1 साल बाद ~₹18,650',
+            badge: '📅 Daily Deposit RD (1 Year • ₹50/दिन से शुरू)',
+            description: '1-Year (360-Day / 12-Month) Recurring Deposit (RD) Plan. Deposit small amounts daily (₹50–₹1,000/day); every 30 days pools into 1 Monthly RD Installment (e.g., ₹50/day × 30 = ₹1,500/month → ₹18,000 deposited in 1 year → ~₹18,650 maturity payout = ~₹650 net profit at 6.67% p.a. RD simple interest).',
+            descriptionHi: '1 साल (360 दिन / 12 माह) की Recurring Deposit (RD) योजना। रोज़ थोड़ा-थोड़ा पैसा जमा करें (₹50–₹1,000/दिन), हर 30 दिन जुड़कर महीने की RD किस्त बनती है। उदाहरण: रोज़ ₹50 जमा → 1 महीने में ₹1,500 RD किस्त → 1 साल में ₹18,000 जमा → 1 साल बाद ~₹18,650 मिलेगा (लगभग ₹650 शुद्ध फायदा)।',
             features: [
-              '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
-              'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
-              'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
+              'रोज़ थोड़ा-थोड़ा जमा करें (न्यूनतम ₹50/दिन – अधिकतम ₹1,000/दिन) → 30 दिन में 1 मासिक RD किस्त बनेगी',
+              'उदाहरण: ₹50/दिन → 1 माह = ₹1,500 • 1 साल (360 दिन) में जमा = ₹18,000 → मिलेगा ~₹18,650 (+₹650 फायदा)',
+              'ब्याज मासिक RD आधार (6.67% वार्षिक सरल ब्याज) पर केवल जमा मूलधन पर जुड़ता है और 1 साल पूरा होने पर कुल जमा + फायदा निकासी होता है',
             ],
             featuresHi: [
-              '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
-              'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
-              'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
+              'रोज़ थोड़ा-थोड़ा जमा करें (न्यूनतम ₹50/दिन – अधिकतम ₹1,000/दिन) → 30 दिन में 1 मासिक RD किस्त बनेगी',
+              'उदाहरण: ₹50/दिन → 1 माह = ₹1,500 • 1 साल (360 दिन) में जमा = ₹18,000 → मिलेगा ~₹18,650 (+₹650 फायदा)',
+              'ब्याज मासिक RD आधार (6.67% वार्षिक सरल ब्याज) पर केवल जमा मूलधन पर जुड़ता है और 1 साल पूरा होने पर कुल जमा + फायदा निकासी होता है',
+            ],
+          };
+        }
+        if (
+          p &&
+          p.id === 'fixed-deposit' &&
+          (p.durationDays !== 1825 ||
+            p.dailyRoiPercent !== 7.5 ||
+            p.payoutFrequency !== 'At Maturity' ||
+            !String(p.tagHi || '').includes('7.5%'))
+        ) {
+          return {
+            ...p,
+            name: 'Fixed Deposit Plan (1–5 Year FD • Up to 7.5% p.a.)',
+            nameHi: 'सावधि जमा योजना - FD (1–5 साल • 7.5% तक वार्षिक)',
+            dailyRoiPercent: 7.5,
+            durationDays: 1825,
+            minAmount: 5000,
+            maxAmount: 50000000,
+            payoutFrequency: 'At Maturity',
+            payoutFrequencyHi: 'सुरक्षा + फिक्स्ड रिटर्न • 1Y (6.9%), 2Y (7.0%), 3Y (7.1%), 5Y (7.5% वार्षिक)',
+            tag: 'Safety + Fixed Return • 1Y: 6.9% | 2Y: 7.0% | 3Y: 7.1% | 5Y: 7.5% p.a. (Higher than Major Banks)',
+            tagHi: 'सुरक्षा + फिक्स्ड रिटर्न • 1 साल: 6.9% | 2 साल: 7.0% | 3 साल: 7.1% | 5 साल: 7.5% (बड़े बैंकों से ज़्यादा)',
+            badge: '🔒 FD Safety + Fixed Return (5Y @ 7.5% p.a.)',
+            description: 'Safety + Fixed Return Fixed Deposit with bank-beating interest rates: 1 Year @ 6.9% p.a., 2 Years @ 7.0% p.a., 3 Years @ 7.1% p.a., and 5 Years @ 7.5% p.a. (higher than major banks).',
+            descriptionHi: 'सुरक्षा + फिक्स्ड रिटर्न सावधि जमा योजना (FD): 1 साल @ 6.9%, 2 साल @ 7.0%, 3 साल @ 7.1% और 5 साल @ 7.5% वार्षिक — बड़े बैंकों से ज़्यादा सुनिश्चित रिटर्न।',
+            features: [
+              '1 साल @ 6.9% • 2 साल @ 7.0% • 3 साल @ 7.1% • 5 साल @ 7.5% वार्षिक (बड़े बैंकों से अधिक)',
+              'सुरक्षा + 100% फिक्स्ड गारंटीड रिटर्न — बाज़ार के उतार-चढ़ाव से पूरी तरह सुरक्षित',
+              'न्यूनतम ₹5,000 से ₹5 करोड़ तक निवेश • परिपक्वता पर पूरा मूलधन + निश्चित ब्याज निकासी',
+            ],
+            featuresHi: [
+              '1 साल @ 6.9% • 2 साल @ 7.0% • 3 साल @ 7.1% • 5 साल @ 7.5% वार्षिक (बड़े बैंकों से अधिक)',
+              'सुरक्षा + 100% फिक्स्ड गारंटीड रिटर्न — बाज़ार के उतार-चढ़ाव से पूरी तरह सुरक्षित',
+              'न्यूनतम ₹5,000 से ₹5 करोड़ तक निवेश • परिपक्वता पर पूरा मूलधन + निश्चित ब्याज निकासी',
             ],
           };
         }
@@ -433,7 +474,12 @@ function cleanDatabaseState(state: FirestoreDatabaseState): FirestoreDatabaseSta
           if (t.type === 'RETURN_PAYOUT') {
             const idStr = String(t.id || '');
             const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
-            if ((idStr.startsWith('txn-cyc-') && !idStr.startsWith('txn-cyc-r261206-')) || ts < EARNING_RESET_CUTOFF_MS) {
+            if (
+              (idStr.startsWith('txn-cyc-') && !idStr.startsWith('txn-cyc-r261206-')) ||
+              /^txn-ddp-.*-t\d+-c\d+/.test(idStr) ||
+              /^txn-ddp-m-.*-m\d+/.test(idStr) ||
+              ts < EARNING_RESET_CUTOFF_MS
+            ) {
               return false;
             }
           }

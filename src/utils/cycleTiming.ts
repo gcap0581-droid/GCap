@@ -132,12 +132,29 @@ export interface ReconcileResult {
   newTransactions: any[];
 }
 
+export const DAILY_DEPOSIT_MONTH_MS = 30 * 86400 * 1000;
+
+export interface DailyDepositMonthlyEntry {
+  month: number;
+  day: number;
+  monthPooledDeposit?: number;
+  principalAtMonthEnd: number;
+  ratePercent: number;
+  interestAmount: number;
+  timestamp: number;
+  date: string;
+}
+
 export interface DailyDepositComputedStatus {
   durationDays: number;
+  totalMonths: number;
+  elapsedMonths: number;
   activation: number;
   maturityTs: number;
   rate: number;
   dailyInstallment: number;
+  monthlyInstallmentGoal: number;
+  yearlyPrincipalGoal: number;
   paidDaysCount: number;
   elapsedPlanDays: number;
   expectedScheduleDays: number;
@@ -147,6 +164,9 @@ export interface DailyDepositComputedStatus {
   waiting24hPrincipal: number;
   activeDailyInterest: number;
   scheduledDailyInterest: number;
+  projectedNextMonthInterest: number;
+  completedMonthsInterest: number;
+  monthlySchedule: DailyDepositMonthlyEntry[];
   nextInterestTimestamp: number;
   nextWaiting24hTimestamp: number | null;
   isMatured: boolean;
@@ -163,11 +183,15 @@ export interface DailyDepositComputedStatus {
 }
 
 export function computeDailyDepositStatus(inv: any, now: number = Date.now()): DailyDepositComputedStatus {
-  const durationDays = Number(inv?.durationDays || 180);
+  const isNewRd = inv?.interestSchedule === 'RD_MONTHLY';
+  const durationDays = isNewRd ? Number(inv?.durationDays || 360) : 360;
+  const totalMonths = Math.max(1, Math.round(durationDays / 30));
   const activation = Number(inv?.activationTimestamp || (inv?.startDate ? new Date(inv.startDate).getTime() : now));
   const maturityTs = activation + durationDays * 86400 * 1000;
-  const rate = Number(inv?.dailyRoiPercent || 4.90);
-  const dailyInstallment = Number(inv?.dailyInstallmentAmount || inv?.investedAmount || 100);
+  const rate = isNewRd ? Number(inv?.dailyRoiPercent || 6.67) : 6.67;
+  const dailyInstallment = Number(inv?.dailyInstallmentAmount || inv?.investedAmount || 50);
+  const monthlyInstallmentGoal = Math.round(dailyInstallment * 30 * 100) / 100;
+  const yearlyPrincipalGoal = Math.round(dailyInstallment * durationDays * 100) / 100;
 
   const normalizedHistory = Array.isArray(inv?.dailyDepositHistory) && inv.dailyDepositHistory.length > 0
     ? inv.dailyDepositHistory.map((h: any, idx: number) => ({
@@ -201,56 +225,193 @@ export function computeDailyDepositStatus(inv: any, now: number = Date.now()): D
   const isMatured = Boolean(inv?.isMatured || elapsedPlanDays >= durationDays || now >= maturityTs);
   const effectiveNow = Math.min(now, maturityTs);
 
-  let activeEarningPrincipal = 0;
-  let waiting24hPrincipal = 0;
-  let nextInterestTimestamp = maturityTs;
-  let nextWaiting24hTimestamp: number | null = null;
+  // RD Rule: Daily deposits over each 30-day cycle pool into a Monthly RD Installment.
+  // Interest is credited monthly at (annualRate / 12)% on cumulative deposited principal ONLY (never compounding prior interest).
+  // For 6.67% p.a. and ₹50/day (₹1,500/month), 12 months sum to ₹650.34 profit -> ₹18,650.34 (~₹18,650) maturity.
+  const elapsedMonths = isMatured
+    ? totalMonths
+    : Math.min(totalMonths, Math.max(0, Math.floor((effectiveNow - activation) / DAILY_DEPOSIT_MONTH_MS)));
 
-  for (const entry of normalizedHistory) {
-    const elapsedForTranche = effectiveNow - entry.timestamp;
-    const maxForTranche = Math.max(0, Math.floor((maturityTs - entry.timestamp) / 86400000));
-    const eligibleForTranche = elapsedForTranche >= 0 ? Math.min(maxForTranche, Math.floor(elapsedForTranche / 86400000)) : 0;
-
-    if (now - entry.timestamp >= 86400000) {
-      activeEarningPrincipal = Math.round((activeEarningPrincipal + entry.amount) * 100) / 100;
-    } else if (entry.amount > 0) {
-      waiting24hPrincipal = Math.round((waiting24hPrincipal + entry.amount) * 100) / 100;
-      const waitEnd = entry.timestamp + 86400000;
-      if (nextWaiting24hTimestamp === null || waitEnd < nextWaiting24hTimestamp) {
-        nextWaiting24hTimestamp = waitEnd;
-      }
-    }
-
-    if (eligibleForTranche < maxForTranche) {
-      const candidateTick = entry.timestamp + (eligibleForTranche + 1) * 86400000;
-      if (candidateTick <= maturityTs && candidateTick < nextInterestTimestamp) {
-        nextInterestTimestamp = candidateTick;
-      }
-    }
+  const monthlyRatePercent = rate / 12;
+  const monthlySchedule: DailyDepositMonthlyEntry[] = [];
+  for (let m = 1; m <= elapsedMonths; m++) {
+    const prevMonthEndTs = activation + (m - 1) * DAILY_DEPOSIT_MONTH_MS;
+    const monthEndTs = Math.min(maturityTs, activation + m * DAILY_DEPOSIT_MONTH_MS);
+    const monthPooledDeposit = Math.round(
+      normalizedHistory
+        .filter((entry) =>
+          m === 1
+            ? entry.timestamp <= monthEndTs
+            : entry.timestamp > prevMonthEndTs && entry.timestamp <= monthEndTs
+        )
+        .reduce((sum, entry) => sum + Number(entry.amount || 0), 0) * 100
+    ) / 100;
+    const principalUpToMonth = normalizedHistory
+      .filter((entry) => entry.timestamp <= monthEndTs)
+      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+    const roundedPrincipal = Math.round(Math.max(principalUpToMonth, 0) * 100) / 100;
+    const interestAmount = Math.round(((roundedPrincipal * monthlyRatePercent) / 100) * 100) / 100;
+    monthlySchedule.push({
+      month: m,
+      day: m * 30,
+      monthPooledDeposit,
+      principalAtMonthEnd: roundedPrincipal,
+      ratePercent: rate,
+      interestAmount,
+      timestamp: monthEndTs,
+      date: new Date(monthEndTs).toISOString(),
+    });
   }
 
-  const activeDailyInterest = Math.round(((activeEarningPrincipal * rate) / 100) * 100) / 100;
-  const scheduledDailyInterest = Math.round(((Number(inv?.investedAmount || 0) * rate) / 100) * 100) / 100;
+  const completedMonthsInterest = Math.round(
+    monthlySchedule.reduce((sum, entry) => sum + entry.interestAmount, 0) * 100
+  ) / 100;
+
+  const totalDepositedPrincipal = Math.round(
+    Math.max(
+      Number(inv?.investedAmount || 0),
+      normalizedHistory.reduce((sum, entry) => sum + Number(entry.amount || 0), 0)
+    ) * 100
+  ) / 100;
+
+  const projectedNextMonthInterest = Math.round(((totalDepositedPrincipal * monthlyRatePercent) / 100) * 100) / 100;
+  const nextInterestTimestamp =
+    elapsedMonths < totalMonths
+      ? Math.min(maturityTs, activation + (elapsedMonths + 1) * DAILY_DEPOSIT_MONTH_MS)
+      : maturityTs;
 
   return {
     durationDays,
+    totalMonths,
+    elapsedMonths,
     activation,
     maturityTs,
     rate,
     dailyInstallment,
+    monthlyInstallmentGoal,
+    yearlyPrincipalGoal,
     paidDaysCount,
     elapsedPlanDays,
     expectedScheduleDays,
     dueDays,
     dueAmount,
-    activeEarningPrincipal,
-    waiting24hPrincipal,
-    activeDailyInterest,
-    scheduledDailyInterest,
+    activeEarningPrincipal: totalDepositedPrincipal,
+    waiting24hPrincipal: 0,
+    activeDailyInterest: projectedNextMonthInterest,
+    scheduledDailyInterest: projectedNextMonthInterest,
+    projectedNextMonthInterest,
+    completedMonthsInterest,
+    monthlySchedule,
     nextInterestTimestamp,
-    nextWaiting24hTimestamp,
+    nextWaiting24hTimestamp: null,
     isMatured,
     normalizedHistory,
+  };
+}
+
+export interface FdTenureTier {
+  years: number;
+  days: number;
+  rate: number;
+  labelHi: string;
+  labelEn: string;
+  isRecommended?: boolean;
+}
+
+export const FD_TENURE_TIERS: FdTenureTier[] = [
+  { years: 1, days: 365, rate: 6.9, labelHi: '1 साल', labelEn: '1 Year' },
+  { years: 2, days: 730, rate: 7.0, labelHi: '2 साल', labelEn: '2 Years' },
+  { years: 3, days: 1095, rate: 7.1, labelHi: '3 साल', labelEn: '3 Years' },
+  { years: 5, days: 1825, rate: 7.5, labelHi: '5 साल', labelEn: '5 Years', isRecommended: true },
+];
+
+export function getFdRateForDuration(durationDays: number): number {
+  const days = Math.max(1, Number(durationDays || 1825));
+  if (days >= 1825) return 7.5;
+  if (days >= 1095) return 7.1;
+  if (days >= 730) return 7.0;
+  return 6.9;
+}
+
+export function computeFixedDepositReturn(
+  principal: number,
+  durationDays: number = 1825,
+  explicitRate?: number
+) {
+  const safePrincipal = Math.max(0, Number(principal || 0));
+  const safeDays = Math.max(1, Number(durationDays || 1825));
+  const years = safeDays / 365;
+  const annualRate =
+    explicitRate && explicitRate >= 6.9 && explicitRate <= 15
+      ? explicitRate
+      : getFdRateForDuration(safeDays);
+  const maturityAmount =
+    Math.round(safePrincipal * Math.pow(1 + annualRate / 400, 4 * years) * 100) / 100;
+  const totalProfit = Math.round((maturityAmount - safePrincipal) * 100) / 100;
+
+  const fullYears = Math.max(1, Math.ceil(years));
+  const yearlySchedule = Array.from({ length: fullYears }, (_, idx) => {
+    const yr = idx + 1;
+    const yrFraction = yr <= years ? yr : years;
+    const endBal =
+      Math.round(safePrincipal * Math.pow(1 + annualRate / 400, 4 * yrFraction) * 100) / 100;
+    const prevBal =
+      idx === 0
+        ? safePrincipal
+        : Math.round(safePrincipal * Math.pow(1 + annualRate / 400, 4 * idx) * 100) / 100;
+    const yearProfit = Math.round((endBal - prevBal) * 100) / 100;
+    const cumProfit = Math.round((endBal - safePrincipal) * 100) / 100;
+    return {
+      year: yr,
+      days: Math.min(safeDays, yr * 365),
+      yearProfit,
+      cumProfit,
+      endBalance: endBal,
+    };
+  });
+
+  return {
+    years,
+    durationDays: safeDays,
+    annualRate,
+    maturityAmount,
+    totalProfit,
+    yearlySchedule,
+  };
+}
+
+export function computeFixedDepositStatus(inv: any, now: number = Date.now()) {
+  const durationDays = Number(inv?.durationDays || 1825);
+  const annualRate =
+    inv?.interestSchedule === 'FD_COMPOUND' && inv?.dailyRoiPercent >= 6.9
+      ? Number(inv.dailyRoiPercent)
+      : getFdRateForDuration(durationDays);
+  const activation = Number(
+    inv?.activationTimestamp || (inv?.startDate ? new Date(inv.startDate).getTime() : now)
+  );
+  const maturityTs = activation + durationDays * 86400 * 1000;
+  const elapsedPlanDays = Math.min(durationDays, Math.max(0, Math.floor((now - activation) / 86400000)));
+  const remainingDays = Math.max(0, durationDays - elapsedPlanDays);
+  const isMatured = Boolean(inv?.isMatured || elapsedPlanDays >= durationDays || now >= maturityTs);
+  const principal = Number(inv?.investedAmount || 0);
+  const fullCalc = computeFixedDepositReturn(principal, durationDays, annualRate);
+  const elapsedCalc = isMatured
+    ? fullCalc
+    : computeFixedDepositReturn(principal, Math.max(0, elapsedPlanDays), annualRate);
+  const accruedProfit = isMatured ? fullCalc.totalProfit : (elapsedPlanDays > 0 ? elapsedCalc.totalProfit : 0);
+
+  return {
+    durationDays,
+    tenureYears: Math.round((durationDays / 365) * 10) / 10,
+    annualRate,
+    activation,
+    maturityTs,
+    elapsedPlanDays,
+    remainingDays,
+    isMatured,
+    maturityAmount: fullCalc.maturityAmount,
+    expectedProfit: fullCalc.totalProfit,
+    accruedProfit,
   };
 }
 
@@ -337,27 +498,76 @@ export function reconcileAllInvestmentsWithTime(
 
   const updatedInvestments = investments.map((inv) => {
     if (!inv || inv.status !== 'ACTIVE') return inv;
-    if (inv.planId === 'fixed-deposit') return inv;
+    if (inv.planId === 'fixed-deposit') {
+      const fdStatus = computeFixedDepositStatus(inv, now);
+      const earned = fdStatus.isMatured ? fdStatus.expectedProfit : fdStatus.accruedProfit;
+      const claimedSoFar = Number(inv.claimedSoFar || 0);
+      const unclaimed = Math.max(0, Math.round((earned - claimedSoFar) * 100) / 100);
+      const needsFdUpdate =
+        inv.interestSchedule !== 'FD_COMPOUND' ||
+        Number(inv.dailyRoiPercent) !== fdStatus.annualRate ||
+        inv.daysCompleted !== fdStatus.elapsedPlanDays ||
+        Boolean(inv.isMatured) !== fdStatus.isMatured ||
+        Math.abs(Number(inv.earnedSoFar || 0) - earned) > 0.01 ||
+        Math.abs(Number(inv.totalExpectedReturn || 0) - fdStatus.expectedProfit) > 0.01;
+
+      if (fdStatus.isMatured && !inv.isMatured) {
+        const txnId = `txn-fd-mat-${inv.id}`;
+        newTransactions.push({
+          id: txnId,
+          userId: inv.userId,
+          userLoginId: inv.userLoginId,
+          userName: inv.userName,
+          userPhone: inv.userPhone,
+          type: 'RETURN_PAYOUT',
+          amount: fdStatus.expectedProfit,
+          date: new Date(fdStatus.maturityTs).toISOString(),
+          timestamp: fdStatus.maturityTs,
+          status: 'SUCCESS',
+          referenceId: `FD${fdStatus.durationDays}${String(inv.id || '').slice(-6)}`,
+          note: `Fixed Deposit (${fdStatus.tenureYears}Y / ${fdStatus.durationDays}d @ ${fdStatus.annualRate}% p.a.) matured! Fixed return: +₹${fdStatus.expectedProfit} (Total payout ₹${fdStatus.maturityAmount})`,
+          noteHi: `सावधि जमा FD (${fdStatus.tenureYears} साल / ${fdStatus.durationDays} दिन @ ${fdStatus.annualRate}% वार्षिक) परिपक्व! फिक्स्ड लाभ: +₹${fdStatus.expectedProfit} (कुल ₹${fdStatus.maturityAmount})`,
+        });
+      }
+
+      if (needsFdUpdate) {
+        hasChanges = true;
+        return {
+          ...inv,
+          durationDays: fdStatus.durationDays,
+          tenureYears: fdStatus.tenureYears,
+          dailyRoiPercent: fdStatus.annualRate,
+          dailyReturnAmount: Math.round((fdStatus.expectedProfit / fdStatus.durationDays) * 100) / 100,
+          totalExpectedReturn: fdStatus.expectedProfit,
+          daysCompleted: fdStatus.elapsedPlanDays,
+          earnedSoFar: earned,
+          totalEarnedSoFar: earned,
+          unclaimedEarnings: unclaimed,
+          isMatured: fdStatus.isMatured,
+          isInitialLockCompleted: true,
+          interestSchedule: 'FD_COMPOUND',
+          certificateType: 'FD_FIXED',
+        };
+      }
+      return inv;
+    }
 
     if (inv.planId === 'daily-deposit') {
       const status = computeDailyDepositStatus(inv, now);
-      const effectiveNow = Math.min(now, status.maturityTs);
-      let addedInterest = 0;
-      let anyTrancheUpdated = false;
+      const expectedEarned = status.completedMonthsInterest;
+      const prevEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0);
+      const prevCreditedMonths = Number(inv.interestMonthsCredited || 0);
+      const needsRdReset =
+        inv.interestSchedule !== 'RD_MONTHLY' ||
+        inv.durationDays !== status.durationDays ||
+        Number(inv.dailyRoiPercent) !== status.rate ||
+        Math.abs(prevEarned - expectedEarned) > 0.01;
 
-      const updatedHistory = status.normalizedHistory.map((entry, tIdx) => {
-        const maxForTranche = Math.max(0, Math.floor((status.maturityTs - entry.timestamp) / 86400000));
-        const eligibleCycles = entry.amount > 0 && effectiveNow > entry.timestamp
-          ? Math.min(maxForTranche, Math.floor((effectiveNow - entry.timestamp) / 86400000))
-          : 0;
-        const alreadyCredited = Number(entry.interestCyclesCredited || 0);
-        if (eligibleCycles > alreadyCredited) {
-          anyTrancheUpdated = true;
-          const trancheDailyInt = Math.round(((entry.amount * status.rate) / 100) * 100) / 100;
-          for (let c = alreadyCredited + 1; c <= eligibleCycles; c++) {
-            addedInterest = Math.round((addedInterest + trancheDailyInt) * 100) / 100;
-            const dayTs = Math.min(now, entry.timestamp + c * 86400000);
-            const txnId = `txn-ddp-${inv.id}-t${tIdx}-c${c}`;
+      if (status.elapsedMonths > prevCreditedMonths || needsRdReset) {
+        for (const mEntry of status.monthlySchedule) {
+          if (mEntry.interestAmount <= 0) continue;
+          if (mEntry.month > prevCreditedMonths || needsRdReset) {
+            const txnId = `txn-ddp-rd-${inv.id}-m${mEntry.month}`;
             newTransactions.push({
               id: txnId,
               userId: inv.userId,
@@ -365,51 +575,55 @@ export function reconcileAllInvestmentsWithTime(
               userName: inv.userName,
               userPhone: inv.userPhone,
               type: 'RETURN_PAYOUT',
-              amount: trancheDailyInt,
-              date: new Date(dayTs).toISOString(),
-              timestamp: dayTs,
+              amount: mEntry.interestAmount,
+              date: mEntry.date,
+              timestamp: mEntry.timestamp,
               status: 'SUCCESS',
-              referenceId: `DDP${String(tIdx + 1).padStart(2, '0')}${String(c).padStart(3, '0')}${String(inv.id || '').slice(-3)}`,
-              note: `Daily Deposit Tranche #${tIdx + 1} (24h Cycle #${c}, ${status.rate}% on ₹${entry.amount}): +₹${trancheDailyInt} (Locked until Day ${status.durationDays})`,
-              noteHi: `दैनिक जमा किश्त #${tIdx + 1} (24h चक्र #${c}, ₹${entry.amount} पर ${status.rate}%): +₹${trancheDailyInt} (${status.durationDays} दिन लॉक)`,
+              referenceId: `DDRD${String(mEntry.month).padStart(2, '0')}${String(inv.id || '').slice(-6)}`,
+              note: `1-Year RD Month #${mEntry.month} Interest (${status.rate}% p.a. on ₹${mEntry.principalAtMonthEnd} cumulative RD principal): +₹${mEntry.interestAmount} (Unlocks at 360d maturity)`,
+              noteHi: `दैनिक RD माह #${mEntry.month}/12 ब्याज (कुल जमा ₹${mEntry.principalAtMonthEnd} पर ${status.rate}% वार्षिक): +₹${mEntry.interestAmount} (1 साल / 360 दिन परिपक्वता पर निकासी)`,
             });
           }
-          return { ...entry, interestCyclesCredited: eligibleCycles };
         }
-        return entry;
-      });
+      }
 
       const metaChanged =
+        needsRdReset ||
         inv.daysCompleted !== status.elapsedPlanDays ||
         Boolean(inv.isMatured) !== status.isMatured ||
         inv.nextInterestTimestamp !== status.nextInterestTimestamp ||
-        inv.dailyReturnAmount !== status.scheduledDailyInterest ||
+        inv.dailyReturnAmount !== status.projectedNextMonthInterest ||
         inv.pendingDueDays !== status.dueDays ||
         inv.pendingDueAmount !== status.dueAmount ||
+        Number(inv.interestMonthsCredited || 0) !== status.elapsedMonths ||
         !Array.isArray(inv.dailyDepositHistory);
 
-      if (anyTrancheUpdated || metaChanged) {
+      if (metaChanged) {
         hasChanges = true;
-        const prevEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0);
-        const newEarned = Math.round((prevEarned + addedInterest) * 100) / 100;
-        const prevUnclaimed = Number(inv.unclaimedEarnings ?? prevEarned);
-        const maxTrancheCycles = updatedHistory.reduce((m, h) => Math.max(m, h.interestCyclesCredited || 0), 0);
-
+        const claimedSoFar = Number(inv.claimedSoFar || 0);
+        const unclaimed = Math.max(0, Math.round((expectedEarned - claimedSoFar) * 100) / 100);
         return {
           ...inv,
+          durationDays: status.durationDays,
+          dailyRoiPercent: status.rate,
+          monthlyInstallmentGoal: status.monthlyInstallmentGoal,
           daysCompleted: status.elapsedPlanDays,
           depositDaysCount: status.paidDaysCount,
-          interestDaysCredited: Math.max(Number(inv.interestDaysCredited || 0), maxTrancheCycles),
+          interestSchedule: 'RD_MONTHLY',
+          interestMonthsCredited: status.elapsedMonths,
+          interestDaysCredited: status.elapsedMonths,
+          monthlyInterestHistory: status.monthlySchedule,
           nextInterestTimestamp: status.nextInterestTimestamp,
-          dailyReturnAmount: status.scheduledDailyInterest,
+          dailyReturnAmount: status.projectedNextMonthInterest,
           pendingDueDays: status.dueDays,
           pendingDueAmount: status.dueAmount,
-          earnedSoFar: newEarned,
-          totalEarnedSoFar: newEarned,
-          unclaimedEarnings: Math.round((prevUnclaimed + addedInterest) * 100) / 100,
+          earnedSoFar: expectedEarned,
+          totalEarnedSoFar: expectedEarned,
+          unclaimedEarnings: unclaimed,
           isMatured: status.isMatured,
           isInitialLockCompleted: true,
-          dailyDepositHistory: updatedHistory,
+          certificateType: 'DDP_360D',
+          dailyDepositHistory: status.normalizedHistory,
         };
       }
       return inv;

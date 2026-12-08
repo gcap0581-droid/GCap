@@ -6,6 +6,7 @@ import {
   CYCLE_EPOCH_BASE_AFTER_RESET_MS,
   getNextFixedCycleTimestamp,
   countElapsedFixedSlots,
+  computeFixedDepositStatus,
 } from './cycleTiming';
 import { getStoredRules } from './rulesStorage';
 
@@ -189,7 +190,12 @@ export function reconcileUserWallet(
   );
   const grossNormalEarned = round2(
     userInvs
-      .filter((i) => i.royaltyStage !== '1825D_ROYALTY' && !(i.planId === 'daily-deposit' && i.status === 'ACTIVE' && !i.isMatured))
+      .filter(
+        (i) =>
+          i.royaltyStage !== '1825D_ROYALTY' &&
+          !(i.planId === 'daily-deposit' && (i.status === 'COMPLETED' || (i.status === 'ACTIVE' && !i.isMatured))) &&
+          !(i.planId === 'fixed-deposit' && (i.status === 'COMPLETED' || (i.status === 'ACTIVE' && !i.isMatured)))
+      )
       .reduce((sum, inv) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
   );
   const grossRoyaltyEarned = round2(
@@ -198,7 +204,7 @@ export function reconcileUserWallet(
       .reduce((sum, inv) => sum + (Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0), 0)
   );
 
-  // Admin manual earning credits / referral bonuses (exclude cycle & daily-deposit payouts already tracked on plans)
+  // Admin manual earning credits / referral bonuses (exclude cycle, daily-deposit, & FD maturity payouts already tracked on plans)
   const adminBonusEarned = round2(
     userTxns
       .filter((t) => {
@@ -210,7 +216,8 @@ export function reconcileUserWallet(
             (t.type === 'RETURN_PAYOUT' &&
               !String(t.id || '').startsWith('txn-cyc-') &&
               !String(t.id || '').startsWith('txn-cyc-init-') &&
-              !String(t.id || '').startsWith('txn-ddp-')))
+              !String(t.id || '').startsWith('txn-ddp-') &&
+              !String(t.id || '').startsWith('txn-fd-')))
         );
       })
       .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
@@ -349,14 +356,16 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
   return list.map((inv) => {
     let item = { ...inv };
 
-    // Preserve Daily Deposit and Fixed Deposit plans intact without Short/Long Term overrides
+    // Preserve Daily Deposit (1-Year RD) and Fixed Deposit plans intact without Short/Long Term overrides
     if (item.planId === 'daily-deposit') {
+      const isNewRd = item.interestSchedule === 'RD_MONTHLY';
       const activation = item.activationTimestamp || (item.startDate ? new Date(item.startDate).getTime() : Date.now());
-      const duration = item.durationDays || 180;
-      const rate = item.dailyRoiPercent || 4.90;
+      const duration = isNewRd ? Number(item.durationDays || 360) : 360;
+      const totalMonths = Math.max(1, Math.round(duration / 30));
+      const rate = isNewRd ? Number(item.dailyRoiPercent || 6.67) : 6.67;
+      const monthlyRatePercent = rate / 12;
       const maturityTs = activation + duration * 86400 * 1000;
       const isMatured = Boolean(item.isMatured || (item.daysCompleted || 0) >= duration || Date.now() >= maturityTs);
-      const earned = Math.round(Number(item.earnedSoFar ?? item.totalEarnedSoFar ?? 0) * 100) / 100;
       const rawHistory = Array.isArray(item.dailyDepositHistory) && item.dailyDepositHistory.length > 0
         ? item.dailyDepositHistory.map((h, idx) => ({
             ...h,
@@ -376,39 +385,94 @@ export function normalizeInvestmentsList(list: ActiveInvestment[]): ActiveInvest
               principalAfter: Number(item.investedAmount || 0),
               timestamp: activation,
               date: new Date(activation).toISOString(),
-              interestCyclesCredited: Number(item.interestDaysCredited ?? item.daysCompleted ?? 0),
+              interestCyclesCredited: 0,
             },
           ];
       const totalPaidDays = rawHistory.reduce((sum, h) => sum + Number(h.daysCovered || 1), 0);
+      const MONTH_MS = 30 * 86400 * 1000;
+      const effectiveNow = Math.min(Date.now(), maturityTs);
+      const elapsedMonths = isMatured
+        ? totalMonths
+        : Math.min(totalMonths, Math.max(0, Math.floor((effectiveNow - activation) / MONTH_MS)));
+      const monthlySchedule = [];
+      for (let m = 1; m <= elapsedMonths; m++) {
+        const prevMonthEndTs = activation + (m - 1) * MONTH_MS;
+        const monthEndTs = Math.min(maturityTs, activation + m * MONTH_MS);
+        const monthPooledDeposit = Math.round(
+          rawHistory
+            .filter((entry) =>
+              m === 1
+                ? entry.timestamp <= monthEndTs
+                : entry.timestamp > prevMonthEndTs && entry.timestamp <= monthEndTs
+            )
+            .reduce((sum, entry) => sum + Number(entry.amount || 0), 0) * 100
+        ) / 100;
+        const principalUpToMonth = rawHistory
+          .filter((entry) => entry.timestamp <= monthEndTs)
+          .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+        const roundedPrincipal = Math.round(Math.max(principalUpToMonth, 0) * 100) / 100;
+        const interestAmount = Math.round(((roundedPrincipal * monthlyRatePercent) / 100) * 100) / 100;
+        monthlySchedule.push({
+          month: m,
+          day: m * 30,
+          monthPooledDeposit,
+          principalAtMonthEnd: roundedPrincipal,
+          ratePercent: rate,
+          interestAmount,
+          timestamp: monthEndTs,
+          date: new Date(monthEndTs).toISOString(),
+        });
+      }
+      const earned = Math.round(monthlySchedule.reduce((s, e) => s + e.interestAmount, 0) * 100) / 100;
+      const nextInterestTs =
+        elapsedMonths < totalMonths
+          ? Math.min(maturityTs, activation + (elapsedMonths + 1) * MONTH_MS)
+          : maturityTs;
+      const dailyAmt = item.dailyInstallmentAmount || item.investedAmount || 50;
+
       return {
         ...item,
         durationDays: duration,
         dailyRoiPercent: rate,
-        dailyInstallmentAmount: item.dailyInstallmentAmount || item.investedAmount,
+        dailyInstallmentAmount: dailyAmt,
+        monthlyInstallmentGoal: Math.round(dailyAmt * 30 * 100) / 100,
         depositDaysCount: Math.max(Number(item.depositDaysCount || 0), totalPaidDays, 1),
-        interestDaysCredited: item.interestDaysCredited ?? item.daysCompleted ?? 0,
-        nextInterestTimestamp: item.nextInterestTimestamp || (activation + ((item.interestDaysCredited ?? item.daysCompleted ?? 0) + 1) * 86400 * 1000),
-        dailyReturnAmount: Math.round(((item.investedAmount * rate) / 100) * 100) / 100,
+        interestSchedule: 'RD_MONTHLY',
+        interestMonthsCredited: elapsedMonths,
+        interestDaysCredited: elapsedMonths,
+        monthlyInterestHistory: monthlySchedule,
+        nextInterestTimestamp: nextInterestTs,
+        dailyReturnAmount: Math.round(((item.investedAmount * monthlyRatePercent) / 100) * 100) / 100,
         earnedSoFar: earned,
         totalEarnedSoFar: earned,
-        unclaimedEarnings: typeof item.unclaimedEarnings === 'number' ? item.unclaimedEarnings : earned,
+        unclaimedEarnings: Math.max(0, Math.round((earned - Number(item.claimedSoFar || 0)) * 100) / 100),
         activationTimestamp: activation,
         isInitialLockCompleted: true,
         isMatured,
-        certificateType: item.certificateType || 'DDP_180D',
+        certificateType: 'DDP_360D',
         dailyDepositHistory: rawHistory,
       };
     }
 
     if (item.planId === 'fixed-deposit') {
-      const activation = item.activationTimestamp || (item.startDate ? new Date(item.startDate).getTime() : Date.now());
-      const duration = item.durationDays || 730;
+      const fdStatus = computeFixedDepositStatus(item);
+      const earned = fdStatus.isMatured ? fdStatus.expectedProfit : fdStatus.accruedProfit;
       return {
         ...item,
-        durationDays: duration,
-        activationTimestamp: activation,
+        durationDays: fdStatus.durationDays,
+        tenureYears: fdStatus.tenureYears,
+        dailyRoiPercent: fdStatus.annualRate,
+        dailyReturnAmount: Math.round((fdStatus.expectedProfit / fdStatus.durationDays) * 100) / 100,
+        totalExpectedReturn: fdStatus.expectedProfit,
+        daysCompleted: fdStatus.elapsedPlanDays,
+        earnedSoFar: earned,
+        totalEarnedSoFar: earned,
+        unclaimedEarnings: Math.max(0, Math.round((earned - Number(item.claimedSoFar || 0)) * 100) / 100),
+        activationTimestamp: fdStatus.activation,
         isInitialLockCompleted: true,
-        certificateType: item.certificateType || 'FD_730D',
+        isMatured: fdStatus.isMatured,
+        interestSchedule: 'FD_COMPOUND',
+        certificateType: 'FD_FIXED',
       };
     }
     
@@ -611,24 +675,36 @@ export function getStoredTransactions(): Transaction[] {
     const parsed: Transaction[] = JSON.parse(raw);
     if (!Array.isArray(parsed)) return INITIAL_TRANSACTIONS;
     let modified = false;
-    const sanitized = parsed.map(t => {
-      let uLogin = t.userLoginId;
-      let note = t.note;
-      let noteHi = t.noteHi;
-      if (uLogin === '917808056040') {
-        uLogin = '7808056040';
-        modified = true;
-      }
-      if (note && note.includes('917808056040')) {
-        note = note.replaceAll('917808056040', '7808056040');
-        modified = true;
-      }
-      if (noteHi && noteHi.includes('917808056040')) {
-        noteHi = noteHi.replaceAll('917808056040', '7808056040');
-        modified = true;
-      }
-      return { ...t, userLoginId: uLogin, note, noteHi };
-    });
+    const sanitized = parsed
+      .filter((t) => {
+        if (!t) return false;
+        if (
+          /^txn-ddp-.*-t\d+-c\d+/.test(String(t.id || '')) ||
+          /^txn-ddp-m-.*-m\d+/.test(String(t.id || ''))
+        ) {
+          modified = true;
+          return false;
+        }
+        return true;
+      })
+      .map((t) => {
+        let uLogin = t.userLoginId;
+        let note = t.note;
+        let noteHi = t.noteHi;
+        if (uLogin === '917808056040') {
+          uLogin = '7808056040';
+          modified = true;
+        }
+        if (note && note.includes('917808056040')) {
+          note = note.replaceAll('917808056040', '7808056040');
+          modified = true;
+        }
+        if (noteHi && noteHi.includes('917808056040')) {
+          noteHi = noteHi.replaceAll('917808056040', '7808056040');
+          modified = true;
+        }
+        return { ...t, userLoginId: uLogin, note, noteHi };
+      });
     if (modified) {
       setStoredTransactions(sanitized);
     }

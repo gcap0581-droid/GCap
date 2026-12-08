@@ -88,14 +88,14 @@ const COMMERCIAL_CHAPTERS: CommercialChapter[] = [
     durationSec: 40,
     timeLabel: '1:09',
     badge: '03 • ROYALTY, DAILY DEPOSIT & FD',
-    titleHi: 'लॉन्ग टर्म रॉयल्टी (365D), दैनिक जमा (6M) व FD (24M)',
-    titleEn: 'Long Term Royalty (365D), Daily Deposit (6M) & FD (24M)',
+    titleHi: 'लॉन्ग टर्म रॉयल्टी (365D), दैनिक जमा RD (1 साल) व FD (1–5 साल)',
+    titleEn: 'Long Term Royalty (365D), Daily Deposit RD (1-Year) & FD (1–5Y)',
     summaryHi:
-      '1) 365D+1461D रॉयल्टी: ₹10,000–₹1,00,000 (0.033%/6h) • 2) दैनिक जमा 6 माह: ₹100–₹1,000/दिन (+4.90% लाभ) • 3) फिक्स्ड डिपॉजिट 24 माह: ₹5,000+ पर ठीक डबल (2x) रिटर्न।',
+      '1) 365D+1461D रॉयल्टी: ₹10,000–₹1,00,000 (0.033%/6h) • 2) दैनिक जमा RD (1 साल / 360 दिन): ₹50–₹1,000/दिन (हर 30 दिन की किस्त + 6.67%/वर्ष RD ब्याज; ₹50/दिन पर ₹18,000 → ~₹18,650) • 3) FD सुरक्षा + फिक्स्ड रिटर्न: 1Y 6.9%, 2Y 7.0%, 3Y 7.1%, 5Y 7.5% वार्षिक।',
     summaryEn:
-      '1) 365D+1461D Royalty: ₹10k–₹1L (0.033%/6h) • 2) 6M Daily Deposit: ₹100–₹1,000/day (+4.90%) • 3) 24M FD: ₹5,000+ exact Double (2x) return.',
+      '1) 365D+1461D Royalty: ₹10k–₹1L (0.033%/6h) • 2) 1-Year Daily Deposit RD (360d): ₹50–₹1,000/day (30d monthly RD pool + 6.67% p.a. RD interest; ₹50/d -> ₹18,000 to ~₹18,650) • 3) Fixed Deposit (Safety + Fixed Return): 1Y 6.9% | 2Y 7.0% | 3Y 7.1% | 5Y 7.5% p.a.',
     voiceText:
-      '365-दिन लॉन्ग टर्म और 1461-दिन रॉयल्टी, 6 माह दैनिक जमा योजना में +4.90% लाभ, और 24 माह फिक्स्ड डिपॉजिट FD में ठीक डबल यानी 2x गारंटीड रिटर्न।',
+      '365-दिन लॉन्ग टर्म और 1461-दिन रॉयल्टी, 1 साल की दैनिक जमा RD योजना (न्यूनतम ₹50 रोज़ = ₹1,500 माह = 1 साल में ₹18,000 से ~₹18,650 वापसी), और फिक्स्ड डिपॉजिट FD में 1 से 5 साल तक 6.9% से 7.5% वार्षिक (बड़े बैंकों से अधिक) गारंटीड रिटर्न।',
     imageUrl: '/assets/commercial/scene3_investor.jpg',
     audioUrl: '/assets/audio/scene_3.wav',
   },
@@ -286,7 +286,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
 
   const handleCopyShareText = () => {
     const shareText = isHi
-      ? `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) - आधिकारिक Full HD (1080p) कंपनी वीडियो देखें:\n• 641-Day Short Term (0.164%/day)\n• 365-Day Royalty + 1461D\n• 6M Daily Deposit (+4.90%)\n• 24M Fixed Deposit (2x Return)\nWebsite: ${prof.websiteUrl || 'https://www.gcapopc.com'}\nVideo: ${window.location.origin}/api/download-promo-mp4`
+      ? `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) - आधिकारिक Full HD (1080p) कंपनी वीडियो देखें:\n• 641-Day Short Term (0.164%/day)\n• 365-Day Royalty + 1461D\n• 1-Year Daily Deposit RD (₹50–₹1,000/दिन • 6.67%/वर्ष RD ब्याज)\n• Fixed Deposit (1–5Y • 6.9%–7.5% p.a.)\nWebsite: ${prof.websiteUrl || 'https://www.gcapopc.com'}\nVideo: ${window.location.origin}/api/download-promo-mp4`
       : `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) Full HD Official Film:\n${window.location.origin}/api/download-promo-mp4`;
     navigator.clipboard?.writeText(shareText);
     setCopiedLink(true);
@@ -755,8 +755,8 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                       <ul className="space-y-1.5 text-[11px] text-slate-400">
                         <li>• Short Term (641-Day): 0.164%/day (₹164 / ₹1L), Maturity ₹2,05,124*</li>
                         <li>• Long Term & Royalty (365D + 1461D): 0.033% / 6h + Royalty</li>
-                        <li>• Daily Deposit (6-Month): ₹100–₹1,000/day, +4.90% per deposit</li>
-                        <li>• Fixed Deposit (24-Month): ₹5,000+, Guaranteed 2× Return</li>
+                        <li>• Daily Deposit (1-Year RD): ₹50–₹1,000/day, 30-day monthly RD pooling, 6.67% p.a. RD interest (₹50/day → ₹18,000 to ~₹18,650)</li>
+                        <li>• Fixed Deposit (1–5 Years): ₹5,000+, 1Y 6.9% • 2Y 7.0% • 3Y 7.1% • 5Y 7.5% p.a.</li>
                         <li>• 0% Withdrawal Fee • 1st–5th Earnings, 6th–10th Royalty</li>
                       </ul>
                     </div>

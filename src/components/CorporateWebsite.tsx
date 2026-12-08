@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   TrendingUp,
@@ -55,6 +55,7 @@ import { formatINR } from '../utils/storage';
 import { getStoredRules } from '../utils/rulesStorage';
 import { downloadMp4WithProgress } from '../utils/downloadVideo';
 import { YouTubeNativeActionBar } from './YouTubeNativeActionBar';
+import { RoiCalculator } from './RoiCalculator';
 
 export type WebTabId = 'home' | 'about' | 'plans' | 'calculator' | 'legal' | 'contact';
 
@@ -204,8 +205,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     return () => window.removeEventListener('popstate', handlePop);
   }, []);
 
-  // Calculator State
-  const [calcAmount, setCalcAmount] = useState<number>(50000);
+  // Calculator & Page Sub-State
   const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id || 'short-term');
   const [faqOpenIndex, setFaqOpenIndex] = useState<number | null>(0);
   const [activeLegalSubTab, setActiveLegalSubTab] = useState<'MCA' | 'STARTUP' | 'SEAL'>('MCA');
@@ -218,28 +218,6 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
   const [contactMessage, setContactMessage] = useState('');
   const [contactSubmitting, setContactSubmitting] = useState(false);
   const [contactSubmitted, setContactSubmitted] = useState(false);
-
-  // Selected plan calculation
-  const activePlan = useMemo(() => {
-    return plans.find((p) => p.id === selectedPlanId) || plans[0] || {
-      id: 'short-term',
-      name: 'Short Term Plan (641-Day)',
-      nameHi: 'शॉर्ट टर्म प्लान (641-दिन)',
-      dailyRoiPercent: 0.164,
-      durationDays: 641,
-      minAmount: 100000,
-      maxAmount: 1000000000,
-    };
-  }, [plans, selectedPlanId]);
-
-  const perCycleRoiPercent = activePlan.dailyRoiPercent / 4;
-  const perCycleReturn = Math.round((calcAmount * perCycleRoiPercent) / 100);
-  const dailyReturn = perCycleReturn * 4;
-  const weeklyReturn = dailyReturn * 7;
-  const monthlyReturn = dailyReturn * 30;
-  const totalMaturityReturn = Math.round(dailyReturn * (activePlan.durationDays || 365));
-  const totalGrossAmount = calcAmount + totalMaturityReturn;
-  const totalGainPercent = calcAmount > 0 ? ((totalMaturityReturn / calcAmount) * 100).toFixed(1) : '0';
 
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -869,11 +847,23 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
                       <div className="py-2.5 border-y border-slate-800 space-y-0.5">
                         <div className="flex items-baseline gap-1">
-                          <span className="text-2xl font-extrabold font-mono text-emerald-400">{p.dailyRoiPercent}%</span>
-                          <span className="text-xs text-slate-400">/ {isHi ? 'दिन' : 'day'}</span>
+                          <span className="text-2xl font-extrabold font-mono text-emerald-400">
+                            {p.id === 'fixed-deposit' ? '6.9%–7.5%' : `${p.dailyRoiPercent}%`}
+                          </span>
+                          <span className="text-xs text-slate-400">
+                            {p.id === 'fixed-deposit'
+                              ? (isHi ? '/ वार्षिक (FD)' : '/ p.a. (FD)')
+                              : (p.payoutFrequency === 'Monthly' || p.id === 'daily-deposit')
+                              ? `/ ${isHi ? 'वार्षिक (RD)' : 'p.a. (RD)'}`
+                              : `/ ${isHi ? 'दिन' : 'day'}`}
+                          </span>
                         </div>
                         <span className="text-xs text-amber-400 font-mono block">
-                          {isHi ? p.payoutFrequencyHi || 'हर 6 घंटे में 0.041% GP' : `${(p.dailyRoiPercent / 4).toFixed(3)}% every 6 hours`}
+                          {(p.payoutFrequency === 'Monthly' || p.id === 'daily-deposit')
+                            ? (isHi ? p.payoutFrequencyHi || 'रोज़ जमा → 30 दिन की मासिक RD किस्त (₹50/दिन पर 1 साल बाद ~₹18,650)' : 'Daily → 30d Monthly RD (₹50/day → ~₹18,650 in 1Y)')
+                            : p.id === 'fixed-deposit'
+                            ? (isHi ? '1Y: 6.9% • 2Y: 7.0% • 3Y: 7.1% • 5Y: 7.5% (बैंकों से ज़्यादा)' : '1Y: 6.9% • 2Y: 7.0% • 3Y: 7.1% • 5Y: 7.5% p.a.')
+                            : (isHi ? p.payoutFrequencyHi || 'हर 6 घंटे में 0.041% GP' : `${(p.dailyRoiPercent / 4).toFixed(3)}% every 6 hours`)}
                         </span>
                       </div>
 
@@ -884,15 +874,31 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400 font-sans">{isHi ? 'अवधि:' : 'Duration:'}</span>
-                          <span className="font-bold text-white">{p.durationDays} {isHi ? 'दिन' : 'Days'}</span>
+                          <span className="font-bold text-white">
+                            {p.id === 'fixed-deposit'
+                              ? (isHi ? '1–5 साल (1825 दिन तक)' : '1–5 Years (Up to 1825d)')
+                              : `${p.durationDays} ${isHi ? 'दिन' : 'Days'}`}
+                          </span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400 font-sans">{isHi ? 'शुरुआती लॉक:' : 'Lock Interval:'}</span>
-                          <span className="font-bold text-amber-400">{isHi ? 'पहले 24 घंटे' : 'First 24 Hours'}</span>
+                          <span className="font-bold text-amber-400">
+                            {p.id === 'daily-deposit'
+                              ? (isHi ? '360 दिन (1 साल / 12 माह RD)' : '360 Days (1-Year RD)')
+                              : p.id === 'fixed-deposit'
+                              ? (isHi ? '1 / 2 / 3 / 5 साल फिक्स्ड लॉक' : '1 / 2 / 3 / 5Y Fixed Lock')
+                              : (isHi ? 'पहले 24 घंटे' : 'First 24 Hours')}
+                          </span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400 font-sans">{isHi ? 'निकासी विंडो:' : 'Withdrawal Window:'}</span>
-                          <span className="font-bold text-emerald-400">{isHi ? '1 से 5 तारीख' : '1st to 5th Monthly'}</span>
+                          <span className="font-bold text-emerald-400">
+                            {p.id === 'daily-deposit'
+                              ? (isHi ? '1 साल पूर्ण होने पर जमा + फायदा' : 'Principal + RD Profit at 1Y')
+                              : p.id === 'fixed-deposit'
+                              ? (isHi ? 'परिपक्वता पर मूलधन + फिक्स्ड ब्याज' : 'Principal + Fixed Return')
+                              : (isHi ? '1 से 5 तारीख' : '1st to 5th Monthly')}
+                          </span>
                         </div>
                       </div>
 
@@ -995,126 +1001,13 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               </p>
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <div className="lg:col-span-7 space-y-4">
-                  {/* Select Plan */}
-                  <div>
-                    <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                      {isHi ? 'योजना (Scheme) चुनें:' : 'Select Scheme:'}
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {plans.map((p) => {
-                        const isSel = p.id === selectedPlanId;
-                        return (
-                          <button
-                            key={p.id}
-                            onClick={() => setSelectedPlanId(p.id)}
-                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                              isSel
-                                ? 'bg-amber-500/10 border-amber-500 text-white shadow-md'
-                                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                            }`}
-                          >
-                            <div className="flex justify-between items-center">
-                              <span className="text-xs font-bold">{isHi ? p.nameHi || p.name : p.name}</span>
-                              {isSel && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
-                            </div>
-                            <span className="text-[11px] font-mono text-emerald-400 block mt-0.5">
-                              {p.dailyRoiPercent}% / {isHi ? 'दिन' : 'day'} · {p.durationDays} {isHi ? 'दिन' : 'days'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Slider */}
-                  <div>
-                    <div className="flex justify-between items-center mb-1.5">
-                      <label className="text-xs font-semibold uppercase text-slate-400">
-                        {isHi ? 'निवेश राशि चुनें (INR):' : 'Select Amount (INR):'}
-                      </label>
-                      <span className="text-xl font-bold font-mono text-emerald-400">{formatINR(calcAmount)}</span>
-                    </div>
-
-                    <input
-                      type="range"
-                      min="10000"
-                      max="1000000"
-                      step="5000"
-                      value={calcAmount}
-                      onChange={(e) => setCalcAmount(Number(e.target.value))}
-                      className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-400"
-                    />
-
-                    <div className="flex flex-wrap gap-1.5 mt-3">
-                      {[10000, 25000, 50000, 100000, 200000, 500000, 1000000].map((amt) => (
-                        <button
-                          key={amt}
-                          onClick={() => setCalcAmount(amt)}
-                          className={`text-xs px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer ${
-                            calcAmount === amt
-                              ? 'bg-amber-400 text-slate-950 font-bold border-amber-400'
-                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                          }`}
-                        >
-                          {formatINR(amt)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Calculation Output Box */}
-                <div className="lg:col-span-5 bg-slate-950 border border-amber-500/40 rounded-xl p-4 sm:p-5 space-y-3.5">
-                  <div className="flex justify-between items-center pb-2.5 border-b border-slate-800">
-                    <span className="text-xs uppercase font-bold text-slate-400">{isHi ? 'प्रत्याशित रिटर्न विवरण' : 'Projected Yield'}</span>
-                    <span className="text-xs font-mono font-bold text-amber-400">+{totalGainPercent}% ROI</span>
-                  </div>
-
-                  <div className="space-y-2 font-mono text-xs sm:text-sm">
-                    <div className="flex justify-between text-slate-300">
-                      <span className="font-sans text-xs text-slate-400">{isHi ? 'प्रति 6-घंटे चक्र लाभ:' : 'Per 6h Cycle:'}</span>
-                      <span className="font-bold text-emerald-400">+{formatINR(perCycleReturn)}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-300">
-                      <span className="font-sans text-xs text-slate-400">{isHi ? 'दैनिक (24h) कुल लाभ:' : 'Daily (24h) Payout:'}</span>
-                      <span className="font-bold text-emerald-400">+{formatINR(dailyReturn)}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-300">
-                      <span className="font-sans text-xs text-slate-400">{isHi ? 'साप्ताहिक लाभ (7 दिन):' : 'Weekly (7d):'}</span>
-                      <span className="font-bold text-emerald-400">+{formatINR(weeklyReturn)}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-300">
-                      <span className="font-sans text-xs text-slate-400">{isHi ? 'मासिक लाभ (30 दिन):' : 'Monthly (30d):'}</span>
-                      <span className="font-bold text-emerald-400">+{formatINR(monthlyReturn)}</span>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-800 flex justify-between items-center">
-                      <div>
-                        <span className="font-sans text-xs text-slate-400 block">{isHi ? 'कुल परिपक्वता लाभ:' : 'Maturity Profit:'}</span>
-                        <span className="font-sans text-[10px] text-slate-500">({activePlan.durationDays} {isHi ? 'दिन' : 'days'})</span>
-                      </div>
-                      <span className="text-lg font-extrabold text-amber-400">+{formatINR(totalMaturityReturn)}</span>
-                    </div>
-
-                    <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center">
-                      <span className="font-sans text-xs text-slate-400">{isHi ? 'कुल देय राशि (मूलधन + लाभ):' : 'Total Payout:'}</span>
-                      <span className="text-sm font-bold text-white">{formatINR(totalGrossAmount)}</span>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={onOpenLogin}
-                    className="w-full py-3 text-center font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>{isHi ? 'लॉगिन करके निवेश शुरू करें' : 'Login to Start Investing'}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+            <RoiCalculator
+              language={lang}
+              plans={plans}
+              initialPlanId={selectedPlanId}
+              ctaMode="LOGIN"
+              onSelectPlanAndAmount={() => onOpenLogin()}
+            />
           </div>
         )}
 

@@ -3,7 +3,14 @@ import { Clock, TrendingUp, CheckCircle, Sparkles, Lock, ArrowRight, Zap, Refres
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { ActiveInvestment, Language, AppRules, Wallet, Transaction } from '../types';
 import { formatINR } from '../utils/storage';
-import { formatFixedSlotTime, FIXED_SLAB_LABELS, EARNING_RESET_CUTOFF_MS, computeDailyDepositStatus } from '../utils/cycleTiming';
+import {
+  formatFixedSlotTime,
+  FIXED_SLAB_LABELS,
+  EARNING_RESET_CUTOFF_MS,
+  computeDailyDepositStatus,
+  computeFixedDepositReturn,
+  computeFixedDepositStatus,
+} from '../utils/cycleTiming';
 
 interface ActiveInvestmentsProps {
   investments: ActiveInvestment[];
@@ -20,9 +27,10 @@ interface ActiveInvestmentsProps {
   onClaimMaturityClose?: (investmentId: string) => void;
   onViewCertificate?: (investment: ActiveInvestment) => void;
 
-  // Daily Deposit Plan (180-Day Lock) Props
+  // Daily Deposit Plan (1-Year / 360-Day Recurring Deposit — 6.67% p.a.) Props
   onPayDailyDepositInstallment?: (investmentId: string, daysToPay?: number) => void;
   onSimulateDailyDepositNextDay?: (investmentId: string) => void;
+  onSimulateDailyDepositNextMonth?: (investmentId: string) => void;
   onSimulateDailyDepositMaturity180Days?: (investmentId: string) => void;
 
   // Long Term Plan & Royalty Props
@@ -84,6 +92,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
   onViewCertificate,
   onPayDailyDepositInstallment,
   onSimulateDailyDepositNextDay,
+  onSimulateDailyDepositNextMonth,
   onSimulateDailyDepositMaturity180Days,
   onTransitionToRoyalty1461D,
   onClaim1461DAndEnterRoyalty1825D,
@@ -315,13 +324,13 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
               <div>
                 <h4 className="text-xs sm:text-sm font-black text-rose-200">
                   {isHi
-                    ? `⚠️ दैनिक जमा बकाया (Pending Dues): ${totalDueDays} दिन • ${formatINR(totalDueAmt)}`
-                    : `⚠️ Pending Daily Deposit Dues: ${totalDueDays} Day(s) • ${formatINR(totalDueAmt)}`}
+                    ? `⚠️ दैनिक जमा (RD) बकाया (Pending Dues): ${totalDueDays} दिन • ${formatINR(totalDueAmt)}`
+                    : `⚠️ Pending Daily RD Dues: ${totalDueDays} Day(s) • ${formatINR(totalDueAmt)}`}
                 </h4>
                 <p className="text-[11px] text-slate-300 mt-0.5">
                   {isHi
-                    ? 'बिना जमा वाले दिन का ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ब्याज बढ़ रहा है)। बकाया जमा करने के 24 घंटे बाद उस नई राशि पर ब्याज शुरू होगा।'
-                    : 'Unpaid days earn no interest (only previously deposited funds grow). Interest on cleared dues starts 24 hours after payment.'}
+                    ? 'हर 30 दिन का रोज़ जमा जुड़कर महीने की RD किस्त बनता है (मासिक लक्ष्य: ' + formatINR(ddpDuesList[0].status.monthlyInstallmentGoal) + '/माह)। 1 साल (360 दिन) पूरा होने पर कुल जमा + पूरा फायदा निकासी होता है।'
+                    : `Every 30 days of daily deposits pools into 1 Monthly RD installment (${formatINR(ddpDuesList[0].status.monthlyInstallmentGoal)}/mo goal). Principal + RD profit unlock after 1 Year (360d).`}
                 </p>
               </div>
             </div>
@@ -378,12 +387,13 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
             const cyclePercentStr = `${current6hRate.toFixed(3)}%`;
             const cycleReturn = has6hCycle ? Math.round(((inv.investedAmount * current6hRate) / 100) * 100) / 100 : 0;
             const durationDays = isDailyDeposit
-              ? (inv.durationDays || 180)
+              ? (inv.interestSchedule === 'RD_MONTHLY' ? (inv.durationDays || 360) : 360)
               : isFixedDeposit
-              ? (inv.durationDays || 730)
+              ? (inv.durationDays || 1825)
               : isLongTerm
               ? 365
               : 641;
+            const fdStatus = isFixedDeposit ? computeFixedDepositStatus(inv, now) : null;
             let planUniqueCode = inv.planUniqueId || (
               isDailyDeposit
                 ? `DDP-${durationDays}D-${inv.id.slice(-5)}`
@@ -402,6 +412,8 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
             const ddpMaturityTs = (inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : now)) + durationDays * 86400 * 1000;
             const isMatured = isDailyDeposit
               ? Boolean(inv.isMatured || (inv.daysCompleted || 0) >= durationDays || now >= ddpMaturityTs)
+              : isFixedDeposit
+              ? Boolean(inv.isMatured || fdStatus?.isMatured || (inv.daysCompleted || 0) >= durationDays)
               : (inv.royaltyStage === '1825D_ROYALTY' ? (inv.royaltyDaysCompleted || 0) >= 1825 : (inv.daysCompleted || 0) >= durationDays) || inv.isMatured;
             const isCompleted = inv.status === 'COMPLETED';
 
@@ -501,8 +513,8 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                           <ShieldCheck className="w-3 h-3 text-emerald-400" />
                           <span>
                             {isDailyDeposit
-                              ? (isHi ? 'दैनिक जमा सक्रिय' : 'Daily Deposit Active')
-                              : (isHi ? 'FD लॉक सक्रिय (2x)' : 'FD Lock Active (2x)')}
+                              ? (isHi ? '1 साल RD प्लान (सक्रिय)' : '1-Year RD Active')
+                              : (isHi ? `FD लॉक सक्रिय (${fdStatus?.tenureYears || 5} साल @ ${fdStatus?.annualRate || 7.5}%)` : `FD Lock Active (${fdStatus?.tenureYears || 5}Y @ ${fdStatus?.annualRate || 7.5}%)`)}
                           </span>
                         </span>
                       ) : (
@@ -518,11 +530,11 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                         </div>
                       ) : isDailyDeposit ? (
                         <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
-                          +{inv.dailyRoiPercent || 4.9}% / दिन ({isHi ? 'कुल जमा पर' : 'on total'})
+                          {inv.dailyRoiPercent || 6.67}% / {isHi ? 'वार्षिक (RD)' : 'p.a. (RD)'}
                         </div>
                       ) : (
                         <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
-                          2x {isHi ? 'परिपक्वता' : 'Maturity'}: {formatINR(inv.investedAmount * 2)}
+                          {fdStatus?.annualRate || 7.5}% {isHi ? 'वार्षिक • परिपक्वता:' : 'p.a. • Maturity:'} {formatINR(fdStatus?.maturityAmount || inv.investedAmount)}
                         </div>
                       )}
                     </div>
@@ -541,7 +553,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                             : isDailyDeposit
                             ? (isHi ? `🎉 ${durationDays} दिन दैनिक जमा योजना पूर्ण!` : `🎉 ${durationDays} Days Daily Deposit Matured!`)
                             : isFixedDeposit
-                            ? (isHi ? `🎉 ${durationDays} दिन FD (2x डबल) पूर्ण!` : `🎉 ${durationDays} Days FD (2x) Matured!`)
+                            ? (isHi ? `🎉 ${fdStatus?.tenureYears || 5} साल FD (${fdStatus?.annualRate || 7.5}% वार्षिक) पूर्ण!` : `🎉 ${fdStatus?.tenureYears || 5}-Year FD (${fdStatus?.annualRate || 7.5}% p.a.) Matured!`)
                             : isLongTerm
                             ? (isHi ? '🎉 365 दिन पूर्ण! विकल्प चुनें' : '🎉 365 Days Matured! Select Option')
                             : (isHi ? '🎉 641 दिन पूर्ण! परिपक्वता विकल्प चुनें' : '🎉 641 Days Matured! Select Action')}
@@ -557,6 +569,14 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                           ? (isHi
                               ? `आपका 1461-दिवसीय कार्यकाल पूर्ण हो गया है! आप अपना पूरा मूलधन (${formatINR(inv.investedAmount)}) + अर्निंग निकालकर 1825-दिवसीय लाइफटाइम रॉयल्टी में प्रवेश कर सकते हैं।`
                               : `1461 days lock complete! Claim full principal (${formatINR(inv.investedAmount)}) + yield and enter 1825-Day Lifetime Royalty Reward phase.`)
+                          : isDailyDeposit
+                          ? (isHi
+                              ? `आपकी 1 साल (${durationDays} दिन / 12 माह) की RD अवधि पूर्ण हो चुकी है! अब आपका कुल जमा मूलधन (${formatINR(inv.investedAmount)}) + कुल RD फायदा (${formatINR(planNetEarnings)}) = ${formatINR(inv.investedAmount + planNetEarnings)} निकासी के लिए अनलॉक हो गया है।`
+                              : `Your 1-Year (${durationDays}-day / 12-month) RD term is complete! Total deposited principal (${formatINR(inv.investedAmount)}) + RD net profit (${formatINR(planNetEarnings)}) = ${formatINR(inv.investedAmount + planNetEarnings)} is unlocked for withdrawal.`)
+                          : isFixedDeposit
+                          ? (isHi
+                              ? `आपकी ${fdStatus?.tenureYears || 5} साल (${durationDays} दिन @ ${fdStatus?.annualRate || 7.5}% वार्षिक) की FD अवधि पूर्ण हो चुकी है। मूलधन (${formatINR(inv.investedAmount)}) + फिक्स्ड ब्याज (${formatINR(fdStatus?.expectedProfit || planNetEarnings)}) = ${formatINR(fdStatus?.maturityAmount || (inv.investedAmount + planNetEarnings))} निकालें और प्रमाणपत्र प्राप्त करें।`
+                              : `Your ${fdStatus?.tenureYears || 5}-Year (${durationDays}d @ ${fdStatus?.annualRate || 7.5}% p.a.) Fixed Deposit term is complete. Claim Principal (${formatINR(inv.investedAmount)}) + Fixed Return (${formatINR(fdStatus?.expectedProfit || planNetEarnings)}) = ${formatINR(fdStatus?.maturityAmount || (inv.investedAmount + planNetEarnings))} and certificate.`)
                           : !has6hCycle
                           ? (isHi
                               ? `आपकी ${durationDays} दिनों की अवधि पूर्ण हो चुकी है। अब आप अपनी परिपक्वता राशि निकालकर प्रमाणपत्र प्राप्त कर सकते हैं।`
@@ -645,7 +665,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                                 <Award className="w-4 h-4 text-amber-300" />
                                 <span>
                                   {isDailyDeposit
-                                    ? (isHi ? '🟢 निकासी सक्रिय — पूरा मूलधन + ब्याज निकालें' : '🟢 Withdraw Active — Claim Principal + Interest')
+                                    ? (isHi ? `🟢 निकासी सक्रिय — कुल जमा (${formatINR(inv.investedAmount)}) + ब्याज (${formatINR(planNetEarnings)}) निकालें` : `🟢 Withdraw Active — Claim Principal + Interest`)
                                     : (isHi ? '🎁 पूरा मूलधन निकालें व प्रमाणपत्र पाएं' : '🎁 Claim & Get Certificate')}
                                 </span>
                               </button>
@@ -656,11 +676,13 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                     </div>
                   )}
 
-                  {/* MATURITY & WITHDRAW UNLOCKED BANNER FOR COMPLETED 180D DAILY DEPOSIT */}
+                  {/* MATURITY & WITHDRAW UNLOCKED BANNER FOR COMPLETED 1-YEAR (360D) RD DAILY DEPOSIT */}
                   {isDailyDeposit && isMatured && !isCompleted && onClaimMaturityClose && (
                     <div className="my-2 p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex items-center justify-between gap-2 text-xs">
                       <span className="text-emerald-300 font-bold">
-                        {isHi ? '🟢 180 दिन पूरे हो गए! निकासी बटन सक्रिय है' : '🟢 180 Days Complete! Withdraw Active'}
+                        {isHi
+                          ? `🟢 1 साल (${durationDays} दिन) RD पूर्ण! कुल जमा ${formatINR(inv.investedAmount)} + फायदा ${formatINR(planNetEarnings)} निकासी सक्रिय`
+                          : `🟢 1-Year (${durationDays}d) RD Complete! Withdraw Principal + Profit Active`}
                       </span>
                       <span className="font-mono font-black text-white">
                         {formatINR(inv.investedAmount + planNetEarnings)}
@@ -677,22 +699,24 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                       const ddpRemainingMs = Math.max(0, ddpMaturityTs - now);
                       const ddpClock = formatDaysCountdown(ddpRemainingMs);
                       const nextIntMs = Math.max(0, ddpStatus.nextInterestTimestamp - now);
-                      const nextIntClock = formatCountdown(nextIntMs);
-                      const wait24hClock = ddpStatus.nextWaiting24hTimestamp
-                        ? formatCountdown(Math.max(0, ddpStatus.nextWaiting24hTimestamp - now))
-                        : null;
+                      const nextIntClock = formatDaysCountdown(nextIntMs);
                       const canDepositMore = depositCount < durationDays;
 
                       return (
                         <div className="my-3.5 p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/35 space-y-3 text-xs">
-                          <div className="flex items-center justify-between font-bold text-emerald-300">
+                          <div className="flex items-center justify-between gap-2 flex-wrap font-bold text-emerald-300">
                             <span className="flex items-center gap-1.5">
                               <Lock className="w-3.5 h-3.5 text-amber-400" />
-                              <span>{isHi ? 'दैनिक जमा प्लान (180 दिन लॉक)' : 'Daily Deposit Plan (180-Day Lock)'}</span>
+                              <span>{isHi ? `दैनिक जमा RD (1 साल / ${ddpStatus.totalMonths} माह • ${ddpStatus.rate}% वार्षिक)` : `Daily Deposit RD (1Y / ${ddpStatus.totalMonths}M • ${ddpStatus.rate}% p.a.)`}</span>
                             </span>
-                            <span className="font-mono text-amber-300 text-[11px] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
-                              {isHi ? `जमा: ${depositCount}/${durationDays} दिन` : `Paid: ${depositCount}/${durationDays}d`}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-emerald-300 text-[11px] bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                                {isHi ? `माह: ${ddpStatus.elapsedMonths}/${ddpStatus.totalMonths}` : `Mo: ${ddpStatus.elapsedMonths}/${ddpStatus.totalMonths}`}
+                              </span>
+                              <span className="font-mono text-amber-300 text-[11px] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
+                                {isHi ? `जमा: ${depositCount}/${durationDays} दिन` : `Paid: ${depositCount}/${durationDays}d`}
+                              </span>
+                            </div>
                           </div>
 
                           {/* PENDING DUES STATUS BOX */}
@@ -709,8 +733,8 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                               </div>
                               <p className="text-[10px] text-rose-200/80">
                                 {isHi
-                                  ? `दिन #${ddpStatus.expectedScheduleDays} तक ${ddpStatus.paidDaysCount} दिन जमा हुए हैं। छूटे दिनों का ब्याज नहीं जुड़ेगा — केवल पहले से जमा ${formatINR(inv.investedAmount)} पर ब्याज बढ़ रहा है। बकाया जमा करने के 24 घंटे बाद उस पर ब्याज शुरू होगा।`
-                                  : `${ddpStatus.paidDaysCount} of ${ddpStatus.expectedScheduleDays} days paid so far. Unpaid days earn zero interest; interest on cleared dues starts 24h after deposit.`}
+                                  ? `दिन #${ddpStatus.expectedScheduleDays} तक ${ddpStatus.paidDaysCount} दिन जमा हुए हैं। हर 30 दिन जुड़कर ${formatINR(ddpStatus.monthlyInstallmentGoal)} की मासिक RD किस्त बनती है (${ddpStatus.rate}% वार्षिक सरल ब्याज केवल जमा मूलधन पर)।`
+                                  : `${ddpStatus.paidDaysCount} of ${ddpStatus.expectedScheduleDays} days paid. Every 30 days pools into ${formatINR(ddpStatus.monthlyInstallmentGoal)}/mo RD installment (${ddpStatus.rate}% p.a. simple interest on deposited principal).`}
                               </p>
                             </div>
                           ) : (
@@ -726,47 +750,63 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                           <div className="grid grid-cols-2 gap-2 text-[11px]">
                             <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800">
                               <span className="text-slate-400 block text-[10px]">
-                                {isHi ? 'दैनिक किश्त / कुल जमा:' : 'Daily Installment / Principal:'}
+                                {isHi ? 'दैनिक किश्त / मासिक RD किस्त:' : 'Daily / Monthly RD Goal:'}
                               </span>
                               <span className="font-mono font-bold text-white">
-                                {formatINR(dailyAmt)}/दिन • {formatINR(inv.investedAmount)}
+                                {formatINR(dailyAmt)}/दिन → {formatINR(ddpStatus.monthlyInstallmentGoal)}/माह
                               </span>
                             </div>
                             <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800">
                               <span className="text-slate-400 block text-[10px]">
-                                {isHi ? `सक्रिय दैनिक ब्याज (${ddpStatus.rate}%):` : `Active Daily Interest (${ddpStatus.rate}%):`}
+                                {isHi ? `कुल जमा / अगला मासिक ब्याज:` : `Deposited / Next Mo Interest:`}
                               </span>
                               <span className="font-mono font-bold text-emerald-400">
-                                +{formatINR(ddpStatus.activeEarningPrincipal > 0 ? ddpStatus.activeDailyInterest : ddpStatus.scheduledDailyInterest)} / दिन
+                                {formatINR(inv.investedAmount)} • +{formatINR(ddpStatus.projectedNextMonthInterest)}
                               </span>
                             </div>
                           </div>
 
-                          {ddpStatus.waiting24hPrincipal > 0 && wait24hClock && (
-                            <div className="bg-indigo-950/40 p-2.5 rounded-xl border border-indigo-500/30 flex items-center justify-between text-[11px]">
-                              <span className="text-indigo-200">
-                                {isHi
-                                  ? `⏳ नया जमा ${formatINR(ddpStatus.waiting24hPrincipal)} (24h बाद ब्याज शुरू):`
-                                  : `⏳ New Deposit ${formatINR(ddpStatus.waiting24hPrincipal)} (Starts in):`}
-                              </span>
-                              <span className="font-mono font-bold text-indigo-300">
-                                {wait24hClock.hours}:{wait24hClock.minutes}:{wait24hClock.seconds}
-                              </span>
+                          <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between text-[11px]">
+                            <span className="text-slate-400">
+                              {isHi ? 'अर्जित कुल RD फायदा (केवल जमा मूलधन पर):' : 'Earned RD Profit (On Deposited Principal):'}
+                            </span>
+                            <span className="font-mono font-black text-amber-300">
+                              +{formatINR(planNetEarnings)}
+                            </span>
+                          </div>
+
+                          {ddpStatus.monthlySchedule.length > 0 && (
+                            <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                              <div className="text-[10px] font-bold text-slate-400">
+                                {isHi ? `पूर्ण माह का मासिक RD रिकॉर्ड (${ddpStatus.rate}% वार्षिक / 12 माह):` : `Completed Monthly RD Ledger (${ddpStatus.rate}% p.a. / 12):`}
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {ddpStatus.monthlySchedule.map((entry) => (
+                                  <span
+                                    key={entry.month}
+                                    className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                                  >
+                                    {isHi ? `माह ${entry.month}` : `M${entry.month}`} ({formatINR(entry.principalAtMonthEnd)}): +{formatINR(entry.interestAmount)}
+                                  </span>
+                                ))}
+                              </div>
                             </div>
                           )}
 
                           <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between text-[11px]">
                             <span className="text-slate-400">
-                              {isHi ? `अगला 24h ब्याज क्रेडिट:` : `Next 24h Interest Credit:`}
+                              {isHi
+                                ? `अगला मासिक (30-दिन) ब्याज क्रेडिट (माह #${Math.min(ddpStatus.totalMonths, ddpStatus.elapsedMonths + 1)}):`
+                                : `Next Monthly (30-Day) Interest Credit:`}
                             </span>
                             <span className="font-mono font-bold text-emerald-300">
-                              {nextIntClock.hours}:{nextIntClock.minutes}:{nextIntClock.seconds}
+                              {nextIntClock.days}d {nextIntClock.hours}:{nextIntClock.minutes}:{nextIntClock.seconds}
                             </span>
                           </div>
 
                           <div className="bg-amber-950/25 p-2.5 rounded-xl border border-amber-500/30 flex items-center justify-between text-[11px]">
                             <span className="text-amber-200 font-semibold">
-                              {isHi ? '⏳ 180-दिन निकासी अनलॉक टाइमर:' : '⏳ 180-Day Withdraw Unlock:'}
+                              {isHi ? `⏳ 1 साल (${durationDays}-दिन) RD परिपक्वता अनलॉक:` : `⏳ 1-Year (${durationDays}-Day) RD Maturity Unlock:`}
                             </span>
                             <span className="font-mono font-black text-amber-300">
                               {ddpClock.days}d {ddpClock.hours}:{ddpClock.minutes}:{ddpClock.seconds}
@@ -817,7 +857,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                                     <DollarSign className="w-3.5 h-3.5" />
                                     <span>
                                       {isHi
-                                        ? `➕ दिन #${depositCount + 1} की किश्त जमा करें (${formatINR(dailyAmt)})`
+                                        ? `➕ दिन #${depositCount + 1} की RD किश्त जमा करें (${formatINR(dailyAmt)})`
                                         : `➕ Pay Day #${depositCount + 1} (${formatINR(dailyAmt)})`}
                                     </span>
                                   </button>
@@ -834,13 +874,13 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                               <Lock className="w-3.5 h-3.5 text-amber-400" />
                               <span>
                                 {isHi
-                                  ? `🔒 निकासी बटन 180 दिन बाद सक्रिय (${Math.max(1, durationDays - ddpStatus.elapsedPlanDays)} दिन शेष)`
-                                  : `🔒 Withdraw Active After 180d (${Math.max(1, durationDays - ddpStatus.elapsedPlanDays)}d left)`}
+                                  ? `🔒 निकासी बटन 1 साल (${durationDays} दिन) बाद सक्रिय (${Math.max(1, durationDays - ddpStatus.elapsedPlanDays)} दिन शेष)`
+                                  : `🔒 Withdraw Active After ${durationDays}d (${Math.max(1, durationDays - ddpStatus.elapsedPlanDays)}d left)`}
                               </span>
                             </button>
                           </div>
 
-                          {(onSimulateDailyDepositNextDay || onSimulateDailyDepositMaturity180Days) && (
+                          {(onSimulateDailyDepositNextDay || onSimulateDailyDepositNextMonth || onSimulateDailyDepositMaturity180Days) && (
                             <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap items-center justify-center gap-2">
                               {onSimulateDailyDepositNextDay && (
                                 <button
@@ -850,7 +890,18 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                                   className="py-1 px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold border border-emerald-500/40 inline-flex items-center gap-1 cursor-pointer transition-all"
                                 >
                                   <Zap className="w-3 h-3 text-emerald-400" />
-                                  <span>{isHi ? '⚡ टेस्ट: +24h आगे बढ़ाएं (+1 दिन)' : '⚡ Test: Advance +24h (+1 Day)'}</span>
+                                  <span>{isHi ? '⚡ टेस्ट: +24h (+1 दिन)' : '⚡ Test: +24h (+1 Day)'}</span>
+                                </button>
+                              )}
+                              {onSimulateDailyDepositNextMonth && (
+                                <button
+                                  id={`btn-sim-ddp-month-${inv.id}`}
+                                  type="button"
+                                  onClick={() => onSimulateDailyDepositNextMonth(inv.id)}
+                                  className="py-1 px-2.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 text-[10px] font-bold border border-cyan-500/40 inline-flex items-center gap-1 cursor-pointer transition-all"
+                                >
+                                  <Clock className="w-3 h-3 text-cyan-400" />
+                                  <span>{isHi ? '⚡ टेस्ट: +30 दिन (+1 माह RD)' : '⚡ Test: +30d (+1 Mo RD)'}</span>
                                 </button>
                               )}
                               {onSimulateDailyDepositMaturity180Days && (
@@ -861,7 +912,7 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                                   className="py-1 px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold border border-amber-500/40 inline-flex items-center gap-1 cursor-pointer transition-all"
                                 >
                                   <Award className="w-3 h-3 text-amber-400" />
-                                  <span>{isHi ? '⚡ टेस्ट: 180 दिन पूरे करें (निकासी खोलें)' : '⚡ Test: Complete 180d & Unlock Withdraw'}</span>
+                                  <span>{isHi ? `⚡ टेस्ट: ${durationDays} दिन (1 साल RD पूरा करें)` : `⚡ Test: Complete ${durationDays}d (1Y RD)`}</span>
                                 </button>
                               )}
                             </div>
@@ -870,21 +921,55 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                       );
                     }
 
+                    const fdClock = fdStatus ? formatDaysCountdown(Math.max(0, fdStatus.maturityTs - now)) : { days: 0, hours: '00', minutes: '00', seconds: '00' };
                     return (
-                      <div className="my-3.5 p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/30 space-y-2 text-xs">
-                        <div className="flex items-center justify-between font-bold text-emerald-300">
+                      <div className="my-3.5 p-4 rounded-2xl bg-emerald-950/25 border border-emerald-500/35 space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 flex-wrap font-bold text-emerald-300">
                           <span className="flex items-center gap-1.5">
-                            <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>{isHi ? 'सावधि जमा (FD) 2x लॉक स्थिति' : 'Fixed Deposit (FD) 2x Lock Status'}</span>
+                            <Lock className="w-3.5 h-3.5 text-amber-400" />
+                            <span>
+                              {isHi
+                                ? `सावधि जमा (FD) • ${fdStatus?.tenureYears || 5} साल (${fdStatus?.annualRate || 7.5}% वार्षिक)`
+                                : `Fixed Deposit (FD) • ${fdStatus?.tenureYears || 5}Y (${fdStatus?.annualRate || 7.5}% p.a.)`}
+                            </span>
                           </span>
-                          <span className="font-mono text-amber-300 text-[11px]">
-                            {durationDays} {isHi ? 'दिन' : 'Days'}
+                          <span className="font-mono text-amber-300 text-[11px] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
+                            {fdStatus?.annualRate || 7.5}% p.a. • {durationDays} {isHi ? 'दिन' : 'd'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-300">
+
+                        <div className="grid grid-cols-2 gap-2 text-[11px]">
+                          <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800">
+                            <span className="text-slate-400 block text-[10px]">
+                              {isHi ? 'गारंटीड परिपक्वता राशि:' : 'Guaranteed Maturity:'}
+                            </span>
+                            <span className="font-mono font-black text-emerald-400">
+                              {formatINR(fdStatus?.maturityAmount || inv.investedAmount)}
+                            </span>
+                          </div>
+                          <div className="bg-slate-950/75 p-2.5 rounded-xl border border-slate-800">
+                            <span className="text-slate-400 block text-[10px]">
+                              {isHi ? 'कुल फिक्स्ड फायदा:' : 'Fixed Return Profit:'}
+                            </span>
+                            <span className="font-mono font-black text-amber-300">
+                              +{formatINR(fdStatus?.expectedProfit || 0)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="bg-amber-950/25 p-2.5 rounded-xl border border-amber-500/30 flex items-center justify-between text-[11px]">
+                          <span className="text-amber-200 font-semibold">
+                            {isHi ? `⏳ FD परिपक्वता अनलॉक (${fdStatus?.tenureYears || 5} साल):` : `⏳ FD Maturity Unlock (${fdStatus?.tenureYears || 5}Y):`}
+                          </span>
+                          <span className="font-mono font-black text-amber-300">
+                            {fdClock.days}d {fdClock.hours}:{fdClock.minutes}:{fdClock.seconds}
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
                           {isHi
-                            ? `आपका ${formatINR(inv.investedAmount)} का FD निवेश सुरक्षित है। ${durationDays} दिनों के बाद ठीक डबल ${formatINR(inv.investedAmount * 2)} मिलेगा।`
-                            : `Your ${formatINR(inv.investedAmount)} FD is locked safely and matures at exact 2x (${formatINR(inv.investedAmount * 2)}) after ${durationDays} days.`}
+                            ? `सुरक्षा + फिक्स्ड रिटर्न: ${formatINR(inv.investedAmount)} पर ${fdStatus?.annualRate || 7.5}% वार्षिक (बड़े बैंकों से अधिक) दर से ${fdStatus?.tenureYears || 5} साल बाद कुल ${formatINR(fdStatus?.maturityAmount || inv.investedAmount)} निकासी अनलॉक होगी।`
+                            : `Safety + Fixed Return: Locked at ${fdStatus?.annualRate || 7.5}% p.a. (higher than major banks). Unlocks ${formatINR(fdStatus?.maturityAmount || inv.investedAmount)} after ${fdStatus?.tenureYears || 5} years.`}
                         </p>
                       </div>
                     );
@@ -1156,9 +1241,19 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                   {/* USER FUTURE RETURN SCENARIO CALCULATOR (Req #8) */}
                   {(() => {
                     const ratePct = inv.dailyRoiPercent || (isLongTerm ? 0.132 : 0.164);
+                    const rdAnnualRate = isDailyDeposit
+                      ? (inv.interestSchedule === 'RD_MONTHLY' ? (inv.dailyRoiPercent || 6.67) : 6.67)
+                      : ratePct;
                     const dailyUnit = inv.dailyInstallmentAmount || inv.investedAmount;
-                    const calcDailyDepositProfit = (days: number) =>
-                      Math.round((((dailyUnit * ratePct) / 100) * ((days * (days + 1)) / 2)) * 100) / 100;
+                    const calcDailyDepositProfit = (days: number) => {
+                      const months = Math.floor(Math.max(0, days) / 30);
+                      let totalInterest = 0;
+                      for (let m = 1; m <= months; m++) {
+                        const cumPrincipal = dailyUnit * 30 * m;
+                        totalInterest += Math.round(((cumPrincipal * (rdAnnualRate / 12)) / 100) * 100) / 100;
+                      }
+                      return Math.round(totalInterest * 100) / 100;
+                    };
                     const calcDailyDepositTotal = (days: number) =>
                       Math.round(((dailyUnit * days) + calcDailyDepositProfit(days)) * 100) / 100;
 
@@ -1171,25 +1266,27 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                     const proj30d = isDailyDeposit
                       ? calcDailyDepositProfit(30)
                       : isFixedDeposit
-                      ? Math.round((inv.investedAmount * (30 / durationDays)) * 100) / 100
+                      ? computeFixedDepositReturn(inv.investedAmount, 30, fdStatus?.annualRate).totalProfit
                       : dailyRet * 30;
                     const proj90d = isDailyDeposit
                       ? calcDailyDepositProfit(90)
                       : isFixedDeposit
-                      ? Math.round((inv.investedAmount * (90 / durationDays)) * 100) / 100
+                      ? computeFixedDepositReturn(inv.investedAmount, 90, fdStatus?.annualRate).totalProfit
                       : dailyRet * 90;
                     const proj180d = isDailyDeposit
                       ? calcDailyDepositProfit(180)
                       : isFixedDeposit
-                      ? Math.round((inv.investedAmount * (180 / durationDays)) * 100) / 100
+                      ? computeFixedDepositReturn(inv.investedAmount, 180, fdStatus?.annualRate).totalProfit
                       : dailyRet * 180;
                     const projMaturity = isDailyDeposit
                       ? calcDailyDepositProfit(durationDays)
                       : isFixedDeposit
-                      ? inv.investedAmount
+                      ? (fdStatus?.expectedProfit || computeFixedDepositReturn(inv.investedAmount, durationDays, fdStatus?.annualRate).totalProfit)
                       : dailyRet * durationDays;
                     const projTotalMaturityAmount = isDailyDeposit
                       ? calcDailyDepositTotal(durationDays)
+                      : isFixedDeposit
+                      ? (fdStatus?.maturityAmount || (inv.investedAmount + projMaturity))
                       : inv.investedAmount + projMaturity;
                     const isScenarioOpen = !!scenarioOpenMap[inv.id];
 
@@ -1231,7 +1328,11 @@ export const ActiveInvestments: React.FC<ActiveInvestmentsProps> = ({
                                 <span className="font-mono font-bold text-emerald-400">+{formatINR(proj90d)} GP</span>
                               </div>
                               <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
-                                <span className="text-[10px] text-slate-400 block">{isHi ? '6 महीने (180 दिन) बाद:' : 'After 6 Months (180d):'}</span>
+                                <span className="text-[10px] text-slate-400 block">
+                                  {isDailyDeposit
+                                    ? (isHi ? '6 माह RD (मध्यावधि):' : 'Month 6 RD (Half-Year):')
+                                    : (isHi ? '6 महीने (180 दिन) बाद:' : 'After 6 Months (180d):')}
+                                </span>
                                 <span className="font-mono font-bold text-emerald-400">+{formatINR(proj180d)} GP</span>
                               </div>
                               <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">

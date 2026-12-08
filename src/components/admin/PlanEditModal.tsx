@@ -27,7 +27,7 @@ export const PlanEditModal: React.FC<PlanEditModalProps> = ({
   const [durationDays, setDurationDays] = useState<number>(15);
   const [minAmount, setMinAmount] = useState<number>(1000);
   const [maxAmount, setMaxAmount] = useState<number>(50000);
-  const [payoutFrequency, setPayoutFrequency] = useState<'Daily' | 'Hourly' | 'At Maturity'>('Daily');
+  const [payoutFrequency, setPayoutFrequency] = useState<'Daily' | 'Monthly' | 'Hourly' | 'At Maturity'>('Daily');
   const [risk, setRisk] = useState<RiskLevel>('Low');
   const [tag, setTag] = useState('Popular');
   const [tagHi, setTagHi] = useState('लोकप्रिय');
@@ -121,7 +121,11 @@ export const PlanEditModal: React.FC<PlanEditModalProps> = ({
       minAmount: Number(minAmount),
       maxAmount: Number(maxAmount),
       payoutFrequency,
-      payoutFrequencyHi: payoutFrequency === 'Daily' ? 'दैनिक (Daily)' : 'परिपक्वता पर (At Maturity)',
+      payoutFrequencyHi: payoutFrequency === 'Monthly'
+        ? 'मासिक — हर 30 दिन जमा राशि पर (Monthly)'
+        : payoutFrequency === 'Daily'
+        ? 'दैनिक (Daily)'
+        : 'परिपक्वता पर (At Maturity)',
       risk,
       tag: tag.trim(),
       tagHi: tagHi.trim() || tag.trim(),

@@ -5,6 +5,7 @@ import { formatINR } from '../utils/storage';
 import { printDocument, downloadDocumentAsHtml } from '../utils/printHelper';
 import { getStoredCompanyProfile } from '../utils/companyStorage';
 import { getStoredRules } from '../utils/rulesStorage';
+import { getFdRateForDuration } from '../utils/cycleTiming';
 import { OfficialCorporateSealBadge } from './OfficialCorporateSealBadge';
 import { sendWhatsAppAlert, createMaturityCertificateWhatsAppAlert } from '../utils/whatsappHelper';
 
@@ -30,15 +31,43 @@ export const MaturityCertificateModal: React.FC<MaturityCertificateModalProps> =
   const profile = propCompanyProfile || getStoredCompanyProfile();
   const isHi = language === 'hi';
   const isRoyaltyMaster = investment.certificateType === 'LTP_ROYALTY_MASTER' || investment.royaltyStage === 'COMPLETED';
+  const isDailyDeposit = investment.planId === 'daily-deposit';
+  const isFixedDeposit = investment.planId === 'fixed-deposit';
   const isShortTerm = investment.planId === 'short-term' || investment.planId === 'SHORT_TERM_641D';
-  const isLtp365 = !isShortTerm && !isRoyaltyMaster;
+  const isLtp365 = !isShortTerm && !isRoyaltyMaster && !isDailyDeposit && !isFixedDeposit;
 
-  const defaultCertPrefix = isRoyaltyMaster ? 'GCAP-ROYAL-1825' : isLtp365 ? 'GCAP-LTP-365' : 'GCAP-STP-641';
+  const fdDays = investment.durationDays || 1825;
+  const fdYears = Math.round((fdDays / 365) * 10) / 10;
+  const fdAnnualRate = investment.dailyRoiPercent && investment.dailyRoiPercent >= 6.9
+    ? investment.dailyRoiPercent
+    : getFdRateForDuration(fdDays);
+
+  const defaultCertPrefix = isRoyaltyMaster
+    ? 'GCAP-ROYAL-1825'
+    : isDailyDeposit
+    ? 'GCAP-RD-360'
+    : isFixedDeposit
+    ? 'GCAP-FD'
+    : isLtp365
+    ? 'GCAP-LTP-365'
+    : 'GCAP-STP-641';
   const certNumber = investment.certificateNumber || `${defaultCertPrefix}-${investment.id.slice(-6).toUpperCase()}`;
-  const planCode = investment.planUniqueId || (isLtp365 ? `LTP-365D-${investment.id.slice(-5)}` : `STP-641D-${investment.id.slice(-5)}`);
+  const planCode =
+    investment.planUniqueId ||
+    (isDailyDeposit
+      ? `DDP-360D-${investment.id.slice(-5)}`
+      : isFixedDeposit
+      ? `FD-${fdDays}D-${investment.id.slice(-5)}`
+      : isLtp365
+      ? `LTP-365D-${investment.id.slice(-5)}`
+      : `STP-641D-${investment.id.slice(-5)}`);
   const userName = user?.name || user?.email?.split('@')[0] || 'Valued Investor';
 
-  const totalCycles = investment.completedCyclesCount || (investment.durationDays * 4);
+  const totalCycles = isDailyDeposit
+    ? (investment.interestMonthsCredited || 12)
+    : isFixedDeposit
+    ? fdDays
+    : (investment.completedCyclesCount || (investment.durationDays * 4));
   const totalEarned = investment.earnedSoFar || 0;
   const totalWithdrawn = investment.totalWithdrawn || 0;
   const netEarningsRemaining = Math.max(0, totalEarned - totalWithdrawn);
@@ -46,18 +75,34 @@ export const MaturityCertificateModal: React.FC<MaturityCertificateModalProps> =
 
   const certBadgeText = isRoyaltyMaster
     ? (isHi ? '👑 ग्रैंड रॉयल्टी मास्टर प्रमाण पत्र' : '👑 GRAND ROYALTY MASTER CERTIFICATE')
+    : isDailyDeposit
+    ? (isHi ? '📅 1-वर्षीय (360-दिन) दैनिक जमा RD प्रमाण पत्र' : '📅 1-YEAR (360-DAY) DAILY RD MATURITY CERTIFICATE')
+    : isFixedDeposit
+    ? (isHi ? `🔒 ${fdYears}-वर्षीय सावधि जमा (FD @ ${fdAnnualRate}%) प्रमाण पत्र` : `🔒 ${fdYears}-YEAR FIXED DEPOSIT (FD @ ${fdAnnualRate}% p.a.) CERTIFICATE`)
     : isLtp365
     ? (isHi ? '👑 365-दिवसीय लॉन्ग टर्म परिपक्वता प्रमाण पत्र' : '👑 365-DAY LONG TERM MATURITY CERTIFICATE')
     : (isHi ? '⚡ 641-दिवसीय परिपक्वता प्रमाण पत्र' : '⚡ 641-DAY SHORT TERM MATURITY CERTIFICATE');
 
   const certTitleText = isRoyaltyMaster
     ? (isHi ? '5-वर्षीय लाइफटाइम रॉयल्टी पूर्णता प्रमाण पत्र' : '5-YEAR LIFETIME ROYALTY COMPLETION CERTIFICATE')
+    : isDailyDeposit
+    ? (isHi ? 'दैनिक जमा RD (1 वर्ष) परिपक्वता प्रमाण पत्र' : 'RECURRING DEPOSIT (1-YEAR RD) MATURITY CERTIFICATE')
+    : isFixedDeposit
+    ? (isHi ? `सावधि जमा FD (${fdYears} साल) परिपक्वता प्रमाण पत्र` : `FIXED DEPOSIT (${fdYears}-YEAR FD) MATURITY CERTIFICATE`)
     : (isHi ? 'निवेश परिपक्वता एवं सम्मान प्रमाण पत्र' : 'CERTIFICATE OF INVESTMENT COMPLETION');
 
   const certDescriptionText = isRoyaltyMaster
     ? (isHi
         ? `यह प्रमाणित किया जाता है कि निवेशक ${userName} ने ${profile.tradeName || profile.companyName} की 5-वर्षीय (1825-दिवसीय) लाइफटाइम रॉयल्टी योजना को शत-प्रतिशत सफलता के साथ पूर्ण कर लिया है।`
         : `This is to officially certify that ${userName} has successfully completed the 5-Year (1825-Day) Lifetime Royalty Master Term with full distinction.`)
+    : isDailyDeposit
+    ? (isHi
+        ? `यह प्रमाणित किया जाता है कि निवेशक ${userName} ने ${profile.tradeName || profile.companyName} की 1-वर्षीय (${investment.durationDays || 360}-दिवसीय / 12 माह) दैनिक जमा (Recurring Deposit - RD) योजना को पूर्ण निष्ठा के साथ संपन्न किया है।`
+        : `This is to officially certify that ${userName} has successfully completed the 1-Year (${investment.durationDays || 360}-Day / 12-Month) Daily Recurring Deposit (RD) plan.`)
+    : isFixedDeposit
+    ? (isHi
+        ? `यह प्रमाणित किया जाता है कि निवेशक ${userName} ने ${profile.tradeName || profile.companyName} की ${fdYears}-वर्षीय (${fdDays}-दिवसीय) फिक्स्ड डिपॉज़िट (FD @ ${fdAnnualRate}% वार्षिक) योजना को शत-प्रतिशत सुरक्षा व निश्चित लाभ के साथ पूर्ण कर लिया है।`
+        : `This is to officially certify that ${userName} has successfully completed the ${fdYears}-Year (${fdDays}-Day) Fixed Deposit Plan at ${fdAnnualRate}% p.a. with full principal safety and fixed return.`)
     : isLtp365
     ? (isHi
         ? `यह प्रमाणित किया जाता है कि निवेशक ${userName} ने ${profile.tradeName || profile.companyName} की 365-दिवसीय लॉन्ग टर्म निवेश योजना को पूर्ण निष्ठा के साथ संपन्न किया है।`
@@ -241,9 +286,19 @@ export const MaturityCertificateModal: React.FC<MaturityCertificateModalProps> =
                 <span className="font-mono font-bold text-emerald-400 print:text-emerald-800">{formatINR(investment.investedAmount)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60 print:border-slate-200">
-                <span className="text-slate-300 print:text-slate-700">{isHi ? 'कुल पूर्ण चक्र (6h Cycles Completed):' : 'Total 6h Cycles:'}</span>
+                <span className="text-slate-300 print:text-slate-700">
+                  {isDailyDeposit
+                    ? (isHi ? 'पूर्ण मासिक RD किस्तें (Months Completed):' : 'Monthly RD Installments Completed:')
+                    : isFixedDeposit
+                    ? (isHi ? 'FD अवधि एवं वार्षिक ब्याज दर (Tenure & Rate):' : 'FD Tenure & Annual Rate:')
+                    : (isHi ? 'कुल पूर्ण चक्र (6h Cycles Completed):' : 'Total 6h Cycles:')}
+                </span>
                 <span className="font-mono font-bold text-slate-200 print:text-slate-900">
-                  {totalCycles} {isHi ? `चक्र (${investment.planId === 'long-term' ? `${(getStoredRules().longTerm6hRate ?? 0.033)}%` : `${(getStoredRules().shortTerm6hRate ?? 0.041)}%`} GP/चक्र)` : 'Cycles'}
+                  {isDailyDeposit
+                    ? `${totalCycles} ${isHi ? `माह (${investment.dailyRoiPercent || 6.67}% वार्षिक RD)` : `Months (${investment.dailyRoiPercent || 6.67}% p.a. RD)`}`
+                    : isFixedDeposit
+                    ? `${fdYears} ${isHi ? `साल (${fdDays} दिन)` : `Years (${fdDays}d)`} • ${fdAnnualRate}% ${isHi ? 'वार्षिक (Fixed)' : 'p.a. (Fixed)'}`
+                    : `${totalCycles} ${isHi ? `चक्र (${investment.planId === 'long-term' ? `${(getStoredRules().longTerm6hRate ?? 0.033)}%` : `${(getStoredRules().shortTerm6hRate ?? 0.041)}%`} GP/चक्र)` : 'Cycles'}`}
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60 print:border-slate-200">

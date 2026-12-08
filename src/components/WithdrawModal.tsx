@@ -768,13 +768,13 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               <div className="space-y-1">
                 <span className="font-bold text-white block">
                   {isHi
-                    ? `🔒 दैनिक जमा योजना (180 दिन लॉक): ${formatINR(lockedDailyDepositSummary.amount)}`
-                    : `🔒 Daily Deposit Plan (180-Day Lock): ${formatINR(lockedDailyDepositSummary.amount)}`}
+                    ? `🔒 दैनिक जमा RD योजना (1 साल / 360 दिन लॉक): ${formatINR(lockedDailyDepositSummary.amount)}`
+                    : `🔒 Daily Deposit RD Plan (1-Year / 360-Day Lock): ${formatINR(lockedDailyDepositSummary.amount)}`}
                 </span>
                 <p className="text-[11px] text-amber-200/90 leading-relaxed">
                   {isHi
-                    ? `इस योजना का निकासी बटन पूरे 180 दिन बाद ही सक्रिय होगा (${lockedDailyDepositSummary.remainingDays} दिन शेष)। 180 दिन पूरे होने पर पूरा मूलधन व ब्याज सीधे निकासी योग्य कैश में अनलॉक होगा।`
-                    : `Withdraw button for Daily Deposit unlocks strictly after 180 days (${lockedDailyDepositSummary.remainingDays} days remaining).`}
+                    ? `इस RD योजना में रोज़ की जमा राशि जुड़कर महीने की RD किस्त बनती है और निकासी बटन पूरे 1 साल (360 दिन / 12 माह) बाद सक्रिय होगा (${lockedDailyDepositSummary.remainingDays} दिन शेष)। परिपक्वता पर कुल जमा राशि व फायदा दोनों निकासी योग्य होंगे।`
+                    : `Daily deposits pool into monthly RD installments, and withdrawal unlocks strictly after 1 Year (360 days / 12 months; ${lockedDailyDepositSummary.remainingDays} days remaining) for both total deposited principal and RD profit.`}
                 </p>
               </div>
             </div>

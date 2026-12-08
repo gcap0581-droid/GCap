@@ -63,56 +63,56 @@ export const INVESTMENT_PLANS: InvestmentPlan[] = [
   },
   {
     id: 'daily-deposit',
-    name: 'Daily Deposit Plan (6-Month Plan)',
-    nameHi: 'दैनिक जमा योजना (6-Month Daily Deposit)',
-    dailyRoiPercent: 4.90,
-    durationDays: 180,
-    minAmount: 100,
+    name: 'Daily Deposit Plan (1-Year RD)',
+    nameHi: 'दैनिक जमा योजना - RD (1 साल की RD)',
+    dailyRoiPercent: 6.67,
+    durationDays: 360,
+    minAmount: 50,
     maxAmount: 1000,
-    payoutFrequency: 'Daily',
-    payoutFrequencyHi: 'कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन लॉक',
+    payoutFrequency: 'Monthly',
+    payoutFrequencyHi: 'रोज़ जमा → 30 दिन की मासिक RD किस्त • 1 साल (12 माह) बाद मूलधन+फायदा निकासी',
     risk: 'Low',
-    tag: '180 Days • Daily Deposit • 4.90% Daily Interest on Balance • Withdraw After 180 Days',
-    tagHi: '180 दिन • दैनिक जमा • कुल जमा पर रोज़ 4.90% ब्याज • 180 दिन बाद निकासी',
-    badge: '📅 Daily Deposit Plan (180 Days Lock)',
-    description: 'Special 180-day Daily Deposit plan. Deposit daily (₹100–₹1,000/day). Each deposited amount starts earning +4.90% daily interest every 24 hours from its deposit time. Unpaid days show as Pending Dues and earn no extra interest until deposited (existing deposits keep growing). Withdraw button unlocks only after 180 days.',
-    descriptionHi: 'विशेष 180-दिवसीय दैनिक जमा योजना। प्रतिदिन ₹100 से ₹1,000 जमा करें। जिस दिन किश्त जमा नहीं होगी, उसका ब्याज नहीं जुड़ेगा (केवल पहले से जमा राशि पर ही ब्याज बढ़ेगा) और स्क्रीन पर बकाया (Dues) दिखेगा; बाद में जमा करने के 24 घंटे बाद उस राशि पर ब्याज जुड़ने लगेगा। निकासी बटन 180 दिन बाद ही सक्रिय होगा।',
+    tag: '360 Days (1-Year RD) • Daily ₹50–₹1,000 → Monthly RD Installment • ~₹18,650 on ₹50/day',
+    tagHi: '360 दिन (1 साल RD) • रोज़ ₹50–₹1,000 जमा → महीने की RD किस्त • ₹50/दिन पर 1 साल बाद ~₹18,650',
+    badge: '📅 Daily Deposit RD (1 Year • ₹50/दिन से शुरू)',
+    description: '1-Year (360-Day / 12-Month) Recurring Deposit (RD) Plan. Deposit small amounts daily (₹50–₹1,000/day); every 30 days pools into 1 Monthly RD Installment (e.g., ₹50/day × 30 = ₹1,500/month → ₹18,000 deposited in 1 year → ~₹18,650 maturity payout = ~₹650 net profit at 6.67% p.a. RD simple interest).',
+    descriptionHi: '1 साल (360 दिन / 12 माह) की Recurring Deposit (RD) योजना। रोज़ थोड़ा-थोड़ा पैसा जमा करें (₹50–₹1,000/दिन), हर 30 दिन जुड़कर महीने की RD किस्त बनती है। उदाहरण: रोज़ ₹50 जमा → 1 महीने में ₹1,500 RD किस्त → 1 साल में ₹18,000 जमा → 1 साल बाद ~₹18,650 मिलेगा (लगभग ₹650 शुद्ध फायदा)।',
     features: [
-      '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
-      'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
-      'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
+      'रोज़ थोड़ा-थोड़ा जमा करें (न्यूनतम ₹50/दिन – अधिकतम ₹1,000/दिन) → 30 दिन में 1 मासिक RD किस्त बनेगी',
+      'उदाहरण: ₹50/दिन → 1 माह = ₹1,500 • 1 साल (360 दिन) में जमा = ₹18,000 → मिलेगा ~₹18,650 (+₹650 फायदा)',
+      'ब्याज मासिक RD आधार (6.67% वार्षिक सरल ब्याज) पर केवल जमा मूलधन पर जुड़ता है और 1 साल पूरा होने पर कुल जमा + फायदा निकासी होता है',
     ],
     featuresHi: [
-      '180 दिन तक दैनिक जमा — बिना जमा दिन पर नया ब्याज नहीं जुड़ता, बकाया (Dues) दिखता है',
-      'पहले से जमा राशि पर रोज़ 4.90% ब्याज जारी रहता है; बकाया जमा के 24h बाद उस पर भी ब्याज',
-      'निकासी बटन केवल 180 दिन पूरे होने के बाद सक्रिय होगा',
+      'रोज़ थोड़ा-थोड़ा जमा करें (न्यूनतम ₹50/दिन – अधिकतम ₹1,000/दिन) → 30 दिन में 1 मासिक RD किस्त बनेगी',
+      'उदाहरण: ₹50/दिन → 1 माह = ₹1,500 • 1 साल (360 दिन) में जमा = ₹18,000 → मिलेगा ~₹18,650 (+₹650 फायदा)',
+      'ब्याज मासिक RD आधार (6.67% वार्षिक सरल ब्याज) पर केवल जमा मूलधन पर जुड़ता है और 1 साल पूरा होने पर कुल जमा + फायदा निकासी होता है',
     ],
   },
   {
     id: 'fixed-deposit',
-    name: 'Fixed Deposit Plan (731-Day Daily Yield Plan)',
-    nameHi: 'सावधि जमा योजना - FD (731-Day Daily Yield Plan)',
-    dailyRoiPercent: 0.137,
-    durationDays: 731,
+    name: 'Fixed Deposit Plan (FD • 6.9%–7.5% p.a.)',
+    nameHi: 'सावधि जमा योजना - FD (6.9%–7.5% वार्षिक)',
+    dailyRoiPercent: 7.5,
+    durationDays: 1825,
     minAmount: 5000,
     maxAmount: 50000000,
-    payoutFrequency: 'Daily',
-    payoutFrequencyHi: 'हर 24 घंटे में 0.137% दैनिक ब्याज • 731 दिन बाद निकासी',
+    payoutFrequency: 'At Maturity',
+    payoutFrequencyHi: '1 साल: 6.9% • 2 साल: 7.0% • 3 साल: 7.1% • 5 साल: 7.5% वार्षिक (बड़े बैंकों से ज़्यादा)',
     risk: 'Low',
-    tag: '731 Days • Fixed Deposit • 0.137% Daily Interest on Capital • Withdraw After 731 Days',
-    tagHi: '731 दिन • सावधि जमा (FD) • जमा राशि पर रोज़ 0.137% दैनिक ब्याज • 731 दिन बाद निकासी',
-    badge: '🔒 Fixed Deposit Plan (731 Days Lock)',
-    description: 'Premier 731-day Fixed Deposit plan. Deposit lump sum capital. Every 24 hours, +0.137% daily interest is added to your earnings amount. Strictly locked for 731 days; Withdraw button unlocks only after 731 days.',
-    descriptionHi: 'प्रीमियम 731-दिवसीय सावधि जमा योजना। एकमुश्त राशि जमा करें। हर 24 घंटे बीतने पर जमा राशि का 0.137% दैनिक ब्याज आपकी अर्निंग राशि में जुड़ता रहेगा। निकासी का विकल्प केवल 731 दिन (2 वर्ष) पूरे होने के बाद ही सक्रिय होगा।',
+    tag: '1–5 Years FD • 1Y: 6.9% | 2Y: 7.0% | 3Y: 7.1% | 5Y: 7.5% p.a. • Safety + Fixed Return',
+    tagHi: '1–5 साल FD • 1 साल: 6.9% | 2 साल: 7.0% | 3 साल: 7.1% | 5 साल: 7.5% वार्षिक • सुरक्षित फिक्स्ड रिटर्न',
+    badge: '🔒 Fixed Deposit FD (5 साल @ 7.5% • बैंकों से ज़्यादा)',
+    description: 'Safety + Fixed Return Fixed Deposit (FD) Plan with guaranteed bank-beating interest tiers: 1 Year (6.9% p.a.), 2 Years (7.0% p.a.), 3 Years (7.1% p.a.), and 5 Years (7.5% p.a. — higher than major banks). 100% principal protection with full principal + fixed return unlocked at maturity.',
+    descriptionHi: 'सुरक्षा + फिक्स्ड रिटर्न (Safety + Fixed Return) सावधि जमा (FD) योजना। अवधि चुनें: 1 साल (6.9%), 2 साल (7.0%), 3 साल (7.1%) या 5 साल (7.5% वार्षिक — बड़े बैंकों से ज़्यादा ब्याज)। 100% सुरक्षित मूलधन और परिपक्वता पर पूरा मूलधन + फिक्स्ड ब्याज निकासी।',
     features: [
-      '731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है',
-      'प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड',
-      'निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा',
+      'अवधि के अनुसार गारंटीड ब्याज: 1 साल = 6.9% | 2 साल = 7.0% | 3 साल = 7.1% | 5 साल = 7.5% वार्षिक',
+      'Safety + Fixed Return: 5 साल के लिए 7.5% ब्याज बड़े बैंकों की FD से अधिक सुरक्षित रिटर्न',
+      'न्यूनतम जमा ₹5,000 • अवधि पूर्ण होने पर 100% मूलधन + पूरा फिक्स्ड ब्याज निकासी योग्य',
     ],
     featuresHi: [
-      '731 दिन (2 वर्ष) की अवधि • हर 24 घंटे में 0.137% दैनिक ब्याज अर्निंग में जुड़ता है',
-      'प्रत्येक नए प्लान में 24 घंटे का लॉन्चिंग/एक्टिवेशन पीरियड',
-      'निकासी का विकल्प केवल 731 दिन पूरे होने के बाद ही सक्रिय होगा',
+      'अवधि के अनुसार गारंटीड ब्याज: 1 साल = 6.9% | 2 साल = 7.0% | 3 साल = 7.1% | 5 साल = 7.5% वार्षिक',
+      'Safety + Fixed Return: 5 साल के लिए 7.5% ब्याज बड़े बैंकों की FD से अधिक सुरक्षित रिटर्न',
+      'न्यूनतम जमा ₹5,000 • अवधि पूर्ण होने पर 100% मूलधन + पूरा फिक्स्ड ब्याज निकासी योग्य',
     ],
   }
 ];
@@ -121,7 +121,7 @@ export const DEFAULT_PLANS = INVESTMENT_PLANS;
 export const FALLBACK_INVESTMENT_PLANS = INVESTMENT_PLANS;
 
 
-const PLANS_STORAGE_KEY = 'gcap_investment_plans_v5_roi040_033';
+const PLANS_STORAGE_KEY = 'gcap_investment_plans_v8_fd_tiers';
 
 export function sanitizePlans(plans: InvestmentPlan[]): { sanitized: InvestmentPlan[]; changed: boolean } {
   let changed = false;
@@ -159,15 +159,26 @@ export function sanitizePlans(plans: InvestmentPlan[]): { sanitized: InvestmentP
     }
     if (
       plan.id === 'daily-deposit' &&
-      (plan.description?.includes('30 days') ||
-        plan.descriptionHi?.includes('30 दिन') ||
-        plan.tagHi?.includes('30 दिन') ||
-        plan.payoutFrequencyHi?.includes('30 दिन') ||
-        !plan.descriptionHi?.includes('बकाया (Dues)'))
+      (plan.durationDays !== 360 ||
+        plan.minAmount !== 50 ||
+        plan.dailyRoiPercent !== 6.67 ||
+        plan.payoutFrequency !== 'Monthly' ||
+        !plan.descriptionHi?.includes('18,650'))
     ) {
       changed = true;
       const defaultDaily = DEFAULT_PLANS.find((p) => p.id === 'daily-deposit') || plan;
       return { ...defaultDaily };
+    }
+    if (
+      plan.id === 'fixed-deposit' &&
+      (plan.durationDays !== 1825 ||
+        plan.dailyRoiPercent !== 7.5 ||
+        plan.payoutFrequency !== 'At Maturity' ||
+        !plan.tagHi?.includes('7.5%'))
+    ) {
+      changed = true;
+      const defaultFd = DEFAULT_PLANS.find((p) => p.id === 'fixed-deposit') || plan;
+      return { ...defaultFd };
     }
     return plan;
   });
