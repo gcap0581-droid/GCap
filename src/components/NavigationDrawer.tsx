@@ -80,6 +80,7 @@ interface NavigationDrawerProps {
   onOpenSocialHub?: () => void;
   onOpenYouTubeChannel?: () => void;
   onOpenWebsite?: () => void;
+  onOpenEbook?: () => void;
 }
 
 export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
@@ -113,6 +114,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   onOpenSocialHub,
   onOpenYouTubeChannel,
   onOpenWebsite,
+  onOpenEbook,
 }) => {
   const isHi = language === 'hi';
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF';
@@ -559,6 +561,27 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                   </div>
                   <span className="text-[11px] bg-emerald-500/20 text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-emerald-500/30">
                     SOP
+                  </span>
+                </button>
+
+                <button
+                  id="btn-drawer-gcap-ebook"
+                  onClick={() => {
+                    onClose();
+                    if (onOpenEbook) {
+                      onOpenEbook();
+                    } else {
+                      onSelectTab('ebook');
+                    }
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 transition-colors font-bold cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-amber-400" />
+                    <span>{isHi ? '📘 GCap कॉरपोरेट ई-बुक (Live PDF)' : '📘 GCap Corporate E-Book (Live PDF)'}</span>
+                  </div>
+                  <span className="text-[11px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded font-mono">
+                    PDF
                   </span>
                 </button>
 

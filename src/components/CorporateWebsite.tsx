@@ -45,7 +45,8 @@ import {
   Share2,
   Download,
   Film,
-  Tv
+  Tv,
+  BookOpen,
 } from 'lucide-react';
 import { CompanyProfile, InvestmentPlan, Language, AppRules } from '../types';
 import { DEFAULT_COMPANY_PROFILE } from '../utils/companyStorage';
@@ -56,8 +57,9 @@ import { getStoredRules } from '../utils/rulesStorage';
 import { downloadMp4WithProgress } from '../utils/downloadVideo';
 import { YouTubeNativeActionBar } from './YouTubeNativeActionBar';
 import { RoiCalculator } from './RoiCalculator';
+import { GCapEbookReader } from './GCapEbookReader';
 
-export type WebTabId = 'home' | 'about' | 'plans' | 'calculator' | 'legal' | 'contact';
+export type WebTabId = 'home' | 'about' | 'plans' | 'calculator' | 'legal' | 'contact' | 'ebook';
 
 interface CorporateWebsiteProps {
   companyProfile?: CompanyProfile;
@@ -169,7 +171,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab')?.toLowerCase() || params.get('page')?.toLowerCase();
-      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'contact') {
+      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'contact' || tab === 'ebook') {
         return tab as WebTabId;
       }
     }
@@ -195,7 +197,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     const handlePop = () => {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab')?.toLowerCase() || params.get('page')?.toLowerCase();
-      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'contact') {
+      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'contact' || tab === 'ebook') {
         setActiveTab(tab as WebTabId);
       } else {
         setActiveTab('home');
@@ -255,6 +257,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     { id: 'plans', labelHi: '📈 निवेश योजनाएं', labelEn: '📈 Investment Schemes', icon: TrendingUp, descHi: '641D व 365D स्कीम्स', descEn: '641D & 365D ROI' },
     { id: 'calculator', labelHi: '🧮 रिटर्न कैलकुलेटर', labelEn: '🧮 Yield Calculator', icon: Calculator, descHi: 'लाइव लाभ की गणना', descEn: 'Calculate Returns' },
     { id: 'legal', labelHi: '📜 वैधानिक वॉल्ट (MCA)', labelEn: '📜 Legal & MCA', icon: ShieldCheck, descHi: 'MCA व DPIIT सर्टिफिकेट', descEn: 'Govt Certificates' },
+    { id: 'ebook', labelHi: '📘 कॉरपोरेट ई-बुक (PDF)', labelEn: '📘 Corporate E-Book', icon: BookOpen, descHi: 'आधिकारिक प्रोस्पेक्टस', descEn: 'Live Prospectus' },
     { id: 'contact', labelHi: '📞 संपर्क व सहायता', labelEn: '📞 Contact Us', icon: Phone, descHi: 'सासाराम ऑफिस व हेल्प', descEn: 'Office & Helpline' },
   ];
 
@@ -692,6 +695,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                   { tab: 'plans', titleHi: '📈 641-दिन व 365-दिन स्कीम्स', titleEn: 'Investment Schemes', descHi: 'शॉर्ट-टर्म व लॉन्ग-टर्म रिटर्न, लॉक अवधि और निकासी नियमों की तालिका।' },
                   { tab: 'calculator', titleHi: '🧮 लाइव रिटर्न कैलकुलेटर', titleEn: 'Yield Calculator', descHi: 'अपनी राशि डालकर प्रति चक्र, दैनिक व मासिक लाभ का सीधा हिसाब देखें।' },
                   { tab: 'legal', titleHi: '📜 वैधानिक वॉल्ट व प्रमाण पत्र', titleEn: 'Legal & MCA Vault', descHi: 'MCA निगमन, DPIIT स्टार्टअप इंडिया 10-वर्षीय सर्टिफिकेट, पैन व टैन।' },
+                  { tab: 'ebook', titleHi: '📘 GCap कॉरपोरेट ई-बुक (PDF)', titleEn: 'Corporate E-Book & PDF', descHi: 'कंपनी का संपूर्ण डिजिटल प्रोस्पेक्टस, 1-क्लिक PDF डाउनलोड व लाइव सिंक।' },
                   { tab: 'contact', titleHi: '📞 संपर्क व सहायता केंद्र', titleEn: 'Contact & Support', descHi: 'सासाराम ऑफिस का पता, कस्टमर केयर, व्हाट्सएप व ऑनलाइन इन्क्वायरी।' },
                 ].map((s) => (
                   <button
@@ -1399,6 +1403,37 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 })}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB 7: 📘 GCap Corporate E-Book & PDF - ONLY EBOOK MATTER */}
+        {/* ========================================================================= */}
+        {activeTab === 'ebook' && (
+          <div className="py-4 sm:py-6 px-3 sm:px-6 max-w-7xl mx-auto space-y-5 animate-in fade-in-50 duration-200">
+            <div className="space-y-1.5 max-w-3xl">
+              <div className="inline-block px-2.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[11px] font-mono font-bold uppercase">
+                TAB 7: CORPORATE E-BOOK & LIVE PDF
+              </div>
+              <h1 className="text-xl sm:text-3xl font-extrabold text-white">
+                {isHi ? 'जीकैप आधिकारिक कॉरपोरेट ई-बुक एवं प्रोस्पेक्टस' : 'GCap Official Corporate E-Book & Prospectus'}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {isHi ? (
+                  'कंपनी के सभी नियमों, योजनाओं, बैंक विवरण और वैधानिक रिकॉर्ड्स को इस डिजिटल ई-बुक में पढ़ें या सीधे A4 मल्टी-पेज PDF के रूप में डाउनलोड करें।'
+                ) : (
+                  'Read the complete corporate prospectus online or download the publication-grade A4 PDF instantly.'
+                )}
+              </p>
+            </div>
+
+            <GCapEbookReader
+              variant="panel"
+              language={lang}
+              companyProfile={activeProfile}
+              plans={plans}
+              rules={activeRules}
+            />
           </div>
         )}
       </main>

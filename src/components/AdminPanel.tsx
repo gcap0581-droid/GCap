@@ -110,6 +110,7 @@ import { AdminRejectReasonModal } from './admin/AdminRejectReasonModal';
 import { ChangeTxPasswordModal } from './admin/ChangeTxPasswordModal';
 import { UserAgreementModal } from './UserAgreementModal';
 import { RoiCalculator } from './RoiCalculator';
+import { GCapEbookReader } from './GCapEbookReader';
 import { audioAnnouncer } from '../utils/audioAnnouncer';
 import { ActiveInvestment } from '../types';
 import { fetchCentralState, apiAdminAdjustUserWallet, getWalletForUser } from '../utils/centralSync';
@@ -158,8 +159,8 @@ interface AdminPanelProps {
   onSendMessage?: (msg: Partial<AdminMessage>) => Promise<boolean>;
   onDeleteMessage?: (msgId: string) => Promise<boolean>;
   onRefreshMessages?: () => void;
-  externalActiveSubTab?: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS';
-  onExternalActiveSubTabChange?: (tab: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS') => void;
+  externalActiveSubTab?: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS' | 'EBOOK';
+  onExternalActiveSubTabChange?: (tab: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS' | 'EBOOK') => void;
   onConvertAdminFeeGpToRupees?: (gpAmount: number, destination: 'TREASURY' | 'ADMIN_WALLET') => void;
   companyProfile?: CompanyProfile;
   onSaveCompanyProfile?: (profile: CompanyProfile) => void;
@@ -222,7 +223,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 }) => {
   const isHi = language === 'hi';
   const [internalActiveSubTab, setInternalActiveSubTab] = useState<
-    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'WHATSAPP_HUB' | 'SMS_SETTINGS' | 'ROI_CALCULATOR'
+    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'WHATSAPP_HUB' | 'SMS_SETTINGS' | 'ROI_CALCULATOR' | 'EBOOK'
   >('OVERVIEW');
 
   const activeSubTab = externalActiveSubTab || internalActiveSubTab;
@@ -930,6 +931,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <span>{isHi ? '🔑 ट्रांजेक्शन पासवर्ड बदलें' : '🔑 Change Tx Password'}</span>
                 </button>
 
+                <button
+                  id="btn-admin-open-ebook-master"
+                  onClick={() => setActiveSubTab('EBOOK')}
+                  className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40 text-xs font-bold transition-all cursor-pointer shadow-md"
+                >
+                  <BookOpen className="w-4 h-4 text-amber-400" />
+                  <span>{isHi ? '📘 GCap कॉरपोरेट ई-बुक (PDF)' : '📘 GCap E-Book (Live PDF)'}</span>
+                </button>
+
                 {onOpenYouTubeStudio && (
                   <button
                     id="btn-admin-youtube-studio-master"
@@ -970,7 +980,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   { id: 'ROI_CALCULATOR', icon: Calculator, label: isHi ? 'ROI कैलकुलेटर' : 'ROI Calculator', desc: isHi ? 'सभी प्लान्स का रिटर्न कैलकुलेट करें' : 'Calculate All Plans ROI', badge: 'CALC' },
                   { id: 'MESSAGES', icon: Bell, label: isHi ? 'ब्रॉडकास्ट' : 'Messages', desc: isHi ? 'मैसेज भेजें' : 'Send Messages', badge: 'NOTIFY' },
                   { id: 'WHATSAPP_HUB', icon: MessageCircle, label: isHi ? 'WhatsApp हब' : 'WhatsApp Hub', desc: isHi ? 'अलर्ट व रिकॉर्ड' : 'Samples & Logs', badge: 'WHATSAPP' },
-                  { id: 'SMS_SETTINGS', icon: Smartphone, label: isHi ? 'SMS सेटिंग्स' : 'SMS Settings', desc: isHi ? 'OTP व अलर्ट' : 'OTP & Alerts', badge: 'SMS' },
+
                   { 
                     id: 'TREASURY', 
                     icon: Building2, 
@@ -993,7 +1003,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   },
                   { id: 'BACKUP', icon: Database, label: isHi ? 'बैकअप' : 'Backup', desc: isHi ? 'मैन्युअल स्नैपशॉट' : 'Snapshots', badge: 'CLONES' },
                   { id: 'DEDUCTIONS', icon: ShieldAlert, label: isHi ? 'कटौती व शुल्क' : 'Deductions', desc: isHi ? 'चार्ज, TDS व फीस' : 'Admin & TDS Fees', badge: 'AUDIT' },
-                  { id: 'USER_MANUAL', icon: BookOpen, label: isHi ? 'यूज़र गाइड' : 'Manual', desc: isHi ? 'प्रशिक्षण गाइड' : 'Admin Guide', badge: 'DOCS' },
+                  { id: 'EBOOK', icon: BookOpen, label: isHi ? 'कंपनी ई-बुक' : 'GCap E-Book', desc: isHi ? 'लाइव प्रोस्पेक्टस व PDF' : 'Live Company PDF', badge: 'PDF' },
                   ...(adminUser?.role === 'ADMIN'
                     ? [{ id: 'CURRENT_ACTIVITY', icon: FileSpreadsheet, label: isHi ? 'टैली प्राइम ERP' : 'TallyPrime ERP', desc: isHi ? 'लेजर, वाउचर व रिपोर्ट्स' : 'Ledgers, Vouchers & Reports', badge: 'TALLY' }]
                     : []),
@@ -1887,6 +1897,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           rules={rules}
           plans={plans}
           onBackToHub={() => setActiveSubTab('OVERVIEW')}
+        />
+      )}
+
+      {/* TAB 11B: GCAP OFFICIAL LIVE CORPORATE E-BOOK & PDF */}
+      {activeSubTab === 'EBOOK' && (
+        <GCapEbookReader
+          variant="panel"
+          language={language}
+          companyProfile={companyProfile}
+          plans={plans}
+          rules={rules}
+          liveConfig={liveConfig}
+          treasury={treasury}
         />
       )}
 

@@ -29,6 +29,7 @@ import {
   Globe,
   User,
   Bot,
+  BookOpen,
 } from 'lucide-react';
 import { Language, UserProfile, Wallet, DesktopCategoryTab, CompanyTreasury, ActiveInvestment } from '../types';
 import { formatINR } from '../utils/storage';
@@ -57,6 +58,7 @@ interface AndroidFrameProps {
   onOpenProfile?: () => void;
   onLanguageChange?: (lang: Language) => void;
   onGoHome?: () => void;
+  onOpenEbook?: () => void;
 }
 
 export const AndroidFrame: React.FC<AndroidFrameProps> = ({
@@ -83,6 +85,7 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
   onOpenProfile,
   onLanguageChange,
   onGoHome,
+  onOpenEbook,
 }) => {
   const isHi = language === 'hi';
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF';
@@ -544,6 +547,23 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                     <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                   </button>
 
+                  {/* 11. GCap Corporate E-Book */}
+                  <button
+                    onClick={() => {
+                      onTabChange('EBOOK');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
+                      activeTab === 'EBOOK' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 border border-amber-500/30'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                      <span>{isHi ? '• GCap कॉरपोरेट ई-बुक (PDF)' : '• GCap E-Book (Live PDF)'}</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-amber-400" />
+                  </button>
+
                   {/* Switch to Investor Mode button inside Drawer for Admins */}
                   {onToggleAdminHub && !isAdmin && (
                     <div className="pt-4 mt-4 border-t border-slate-800">
@@ -682,6 +702,27 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                         <span>{isHi ? '• मुनाफा कैलकुलेटर (Calculator)' : '• ROI Calculator'}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                    </button>
+
+                    {/* GCap Corporate E-Book mobile menu item */}
+                    <button
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        if (onOpenEbook) {
+                          onOpenEbook();
+                        } else {
+                          onTabChange('ebook');
+                        }
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
+                        activeTab === 'ebook' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 border border-amber-500/30'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                        <span>{isHi ? '• GCap कॉरपोरेट ई-बुक (PDF)' : '• GCap Corporate E-Book (PDF)'}</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-amber-400" />
                     </button>
                   </div>
 

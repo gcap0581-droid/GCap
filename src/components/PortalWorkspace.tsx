@@ -166,6 +166,7 @@ const SuspendedUserModal = lazy(() => import('./SuspendedUserModal').then((m) =>
 const YouTubePromoStudioModal = lazy(() => import('./YouTubePromoStudioModal').then((m) => ({ default: m.YouTubePromoStudioModal })));
 const SocialMediaHubModal = lazy(() => import('./SocialMediaHubModal').then((m) => ({ default: m.SocialMediaHubModal })));
 const YouTubeChannelModal = lazy(() => import('./YouTubeChannelModal').then((m) => ({ default: m.YouTubeChannelModal })));
+const GCapEbookReader = lazy(() => import('./GCapEbookReader').then((m) => ({ default: m.GCapEbookReader })));
 
 const PageLoader = () => (
   <div className="min-h-screen bg-[#020617] flex flex-col items-center justify-center gap-3 text-slate-400">
@@ -461,7 +462,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [selectedCertificateInvestment, setSelectedCertificateInvestment] = useState<ActiveInvestment | null>(null);
   const [mobileTab, setMobileTab] = useState<string>('dashboard');
   const [adminMobileTab, setAdminMobileTab] = useState<
-    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS'
+    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS' | 'EBOOK'
   >('OVERVIEW');
   const [desktopTab, setDesktopTab] = useState<DesktopCategoryTab>('dashboard');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -469,6 +470,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
   const [isAgreementOpen, setIsAgreementOpen] = useState<boolean>(false);
   const [isUserManualOpen, setIsUserManualOpen] = useState<boolean>(false);
+  const [isEbookOpen, setIsEbookOpen] = useState<boolean>(false);
   const [isSocialHubOpen, setIsSocialHubOpen] = useState<boolean>(false);
   const [isYouTubeChannelOpen, setIsYouTubeChannelOpen] = useState<boolean>(false);
   const [messages, setMessages] = useState<AdminMessage[]>(() => {
@@ -5101,6 +5103,23 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         </div>
       )}
 
+      {/* Category 7: Official Live Corporate E-Book & PDF */}
+      {desktopTab === 'ebook' && (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <Suspense fallback={<PageLoader />}>
+            <GCapEbookReader
+              variant="panel"
+              language={language}
+              companyProfile={companyProfile}
+              plans={plans}
+              rules={rules}
+              liveConfig={liveConfig}
+              treasury={treasury}
+            />
+          </Suspense>
+        </div>
+      )}
+
       {/* Architecture Explainer Card */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 text-xs text-slate-400">
         <div className="flex items-center gap-2.5 text-slate-200 font-bold text-sm mb-2">
@@ -5314,6 +5333,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           onOpenSocialHub={() => setIsSocialHubOpen(true)}
         onOpenYouTubeChannel={() => setIsYouTubeChannelOpen(true)}
         onOpenWebsite={navigateToWebsite}
+        onOpenEbook={() => setIsEbookOpen(true)}
       />
 
       {/* Main Viewport */}
@@ -5480,6 +5500,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             onOpenNotifications={() => setIsNotificationsOpen(true)}
             onOpenProfile={() => setIsProfileOpen(true)}
             onGoHome={handleGoHome}
+            onOpenEbook={() => setIsEbookOpen(true)}
           >
             {!impersonatedByAdmin && currentUser.role === 'ADMIN' ? (
               <Suspense fallback={<PageLoader />}>
@@ -5756,6 +5777,20 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                     user={currentUser}
                   />
                 )}
+
+                {mobileTab === 'ebook' && (
+                  <Suspense fallback={<PageLoader />}>
+                    <GCapEbookReader
+                      variant="panel"
+                      language={language}
+                      companyProfile={companyProfile}
+                      plans={plans}
+                      rules={rules}
+                      liveConfig={liveConfig}
+                      treasury={treasury}
+                    />
+                  </Suspense>
+                )}
               </>
             )}
           </AndroidFrame>
@@ -5901,6 +5936,20 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             language={language}
             rules={rules}
             plans={plans}
+          />
+        )}
+
+        {isEbookOpen && (
+          <GCapEbookReader
+            variant="modal"
+            isOpen={isEbookOpen}
+            onClose={() => setIsEbookOpen(false)}
+            language={language}
+            companyProfile={companyProfile}
+            plans={plans}
+            rules={rules}
+            liveConfig={liveConfig}
+            treasury={treasury}
           />
         )}
 

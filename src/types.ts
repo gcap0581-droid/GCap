@@ -381,7 +381,7 @@ export interface BackupDataPayload {
 
 export type ThemeAccent = 'emerald' | 'indigo' | 'amber' | 'cyan';
 
-export type DesktopCategoryTab = 'dashboard' | 'plans' | 'investments' | 'wallet' | 'calculator' | 'rules';
+export type DesktopCategoryTab = 'dashboard' | 'plans' | 'investments' | 'wallet' | 'calculator' | 'rules' | 'ebook';
 
 export interface LiveInterfaceConfig {
   appVersion: string; // e.g. "v2.5.0-OTA"

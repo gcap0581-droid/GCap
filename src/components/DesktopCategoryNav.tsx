@@ -6,6 +6,7 @@ import {
   Wallet,
   Calculator,
   ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 import { DesktopCategoryTab, Language } from '../types';
 
@@ -90,11 +91,21 @@ export const DesktopCategoryNav: React.FC<DesktopCategoryNavProps> = ({
       badge: 'ASSURED',
       badgeColor: 'bg-amber-500/20 text-amber-300 border border-amber-500/30 font-black',
     },
+    {
+      id: 'ebook',
+      labelEn: 'GCap E-Book',
+      labelHi: 'कंपनी ई-बुक',
+      subEn: 'Live Prospectus & PDF',
+      subHi: 'लाइव जानकारी व PDF',
+      icon: BookOpen,
+      badge: 'PDF',
+      badgeColor: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-black',
+    },
   ];
 
   return (
     <div className="w-full bg-slate-950/80 border border-white/[0.08] rounded-2xl p-1.5 sm:p-2 shadow-xl shadow-black/40 backdrop-blur-xl">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 sm:gap-2">
         {categories.map((cat) => {
           const Icon = cat.icon;
           const isActive = activeTab === cat.id;

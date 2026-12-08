@@ -50,6 +50,10 @@ h1, h2, h3, h4, .font-display {
   letter-spacing: -0.02em;
 }
 
+.font-editorial {
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+}
+
 .font-mono {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
