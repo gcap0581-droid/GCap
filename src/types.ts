@@ -214,16 +214,21 @@ export interface AppRules {
 }
 
 export interface StaffPermissions {
-  manageUsers: boolean;       // Create, edit, and view user profiles
-  manageWallet: boolean;      // Adjust user balances (Add, deduct, set)
-  manageTransactions: boolean;// Approve/Reject Deposits & Withdrawals
-  manageSchemes: boolean;     // Add/edit plans & schemes
-  manageTreasury: boolean;    // Manage company treasury and backups
-  manageBroadcast: boolean;   // Send global broadcast and messages
-  manageDeductions?: boolean; // View and export deductions & charges audit report
+  manageUsers: boolean;           // यूज़र प्रोफाइल देखना, बनाना व संपादित करना
+  manageWallet: boolean;          // वॉलेट बैलेंस एडिट, जोड़ना व काटना
+  manageTransactions: boolean;    // डिपॉजिट व निकासी अनुरोध अप्रूव/रिजेक्ट करना
+  manageSchemes: boolean;         // निवेश प्लान्स (641D, RD, FD आदि) CRUD
+  manageTreasury: boolean;        // कंपनी ट्रेजरी खजाना देखना व मैनेज करना
+  manageBroadcast: boolean;       // ब्रॉडकास्ट नोटिफिकेशन व मैसेज भेजना
+  manageDeductions?: boolean;     // TDS, एडमिन चार्ज व कटौतियां देखना
+  manageTally?: boolean;          // टैली प्राइम लेजर व वाउचर देखना
+  manageCertificates?: boolean;   // प्रमाण पत्र जारी करना
+  manageTargets?: boolean;        // शाखा लक्ष्य (Targets) देखना व सेट करना
+  manageOfficeTeam?: boolean;     // ऑफिस स्टाफ टीम मैनेज करना
+  designation?: string;           // पद (Receptionist, Accountant, etc.)
 }
 
-export type UserRole = 'ADMIN' | 'STAFF' | 'USER';
+export type UserRole = 'ADMIN' | 'SUPER_ADMIN' | 'BRANCH_ADMIN' | 'STAFF' | 'USER';
 
 export interface UserProfile {
   id: string;
@@ -233,6 +238,7 @@ export interface UserProfile {
   phone: string;
   email?: string;
   address?: string;
+  branchName?: string;
   password?: string;
   passwordHash?: string;
   referralCode?: string;
@@ -514,6 +520,21 @@ export interface SmsSettings {
   sendInvestmentSuccessSms: SmsTemplateConfig;
   sendRoiPayoutSms: SmsTemplateConfig;
   lastUpdated: string;
+}
+
+export interface BranchTarget {
+  id: string;
+  branchAdminId: string;
+  branchName: string;
+  period: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+  targetType: 'INVESTMENT' | 'REGISTRATION' | 'COLLECTION';
+  targetAmount: number;
+  achievedAmount: number;
+  startDate: string;
+  dueDate: string;
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE';
+  assignedBy: string;
+  createdAt: string;
 }
 
 

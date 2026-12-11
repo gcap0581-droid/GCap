@@ -94,10 +94,9 @@ import { AdminCompanySealTab } from './admin/AdminCompanySealTab';
 import { AdminCompanyLogoTab } from './admin/AdminCompanyLogoTab';
 import { AdminMessagesTab } from './admin/AdminMessagesTab';
 import { AdminWhatsAppHubTab } from './admin/AdminWhatsAppHubTab';
-import { AdminUserManualTab } from './admin/AdminUserManualTab';
 import { AdminDeductionsTab } from './admin/AdminDeductionsTab';
+import { AdminBranchTeamTab } from './admin/AdminBranchTeamTab';
 import { TallyPrimeWorkspace } from './admin/TallyPrimeWorkspace';
-import { SmsSettingsTab } from './admin/SmsSettingsTab';
 import { CompanyBalanceCard } from './admin/CompanyBalanceCard';
 import { CompanyBalanceModal } from './admin/CompanyBalanceModal';
 import { ConvertFeeGpModal } from './admin/ConvertFeeGpModal';
@@ -159,8 +158,8 @@ interface AdminPanelProps {
   onSendMessage?: (msg: Partial<AdminMessage>) => Promise<boolean>;
   onDeleteMessage?: (msgId: string) => Promise<boolean>;
   onRefreshMessages?: () => void;
-  externalActiveSubTab?: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS' | 'EBOOK';
-  onExternalActiveSubTabChange?: (tab: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'SMS_SETTINGS' | 'EBOOK') => void;
+  externalActiveSubTab?: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'EBOOK' | 'BRANCH_TEAM';
+  onExternalActiveSubTabChange?: (tab: 'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'EBOOK' | 'BRANCH_TEAM') => void;
   onConvertAdminFeeGpToRupees?: (gpAmount: number, destination: 'TREASURY' | 'ADMIN_WALLET') => void;
   companyProfile?: CompanyProfile;
   onSaveCompanyProfile?: (profile: CompanyProfile) => void;
@@ -223,7 +222,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 }) => {
   const isHi = language === 'hi';
   const [internalActiveSubTab, setInternalActiveSubTab] = useState<
-    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'USER_MANUAL' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'WHATSAPP_HUB' | 'SMS_SETTINGS' | 'ROI_CALCULATOR' | 'EBOOK'
+    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'WHATSAPP_HUB' | 'ROI_CALCULATOR' | 'EBOOK' | 'BRANCH_TEAM'
   >('OVERVIEW');
 
   const activeSubTab = externalActiveSubTab || internalActiveSubTab;
@@ -765,9 +764,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   return (
     <div className="w-full max-w-full space-y-4 sm:space-y-6 overflow-x-hidden">
-      {/* Show Header & Sub-Tabs Grid ONLY when not viewing User Manual */}
-      {activeSubTab !== 'USER_MANUAL' && (
-        <>
           {/* Sleek Compact Admin Master Control Header Bar */}
           <div className="bg-gradient-to-r from-slate-900 via-emerald-950/30 to-slate-900 border border-emerald-500/30 rounded-2xl p-4 shadow-xl shadow-emerald-950/5 space-y-3">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -1003,6 +999,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   },
                   { id: 'BACKUP', icon: Database, label: isHi ? 'बैकअप' : 'Backup', desc: isHi ? 'मैन्युअल स्नैपशॉट' : 'Snapshots', badge: 'CLONES' },
                   { id: 'DEDUCTIONS', icon: ShieldAlert, label: isHi ? 'कटौती व शुल्क' : 'Deductions', desc: isHi ? 'चार्ज, TDS व फीस' : 'Admin & TDS Fees', badge: 'AUDIT' },
+                  { id: 'BRANCH_TEAM', icon: Building2, label: isHi ? 'शाखा व ऑफिस टीम' : 'Branch & Team', desc: isHi ? 'शाखा एडमिन व स्टाफ' : 'Branch Admins & Staff', badge: 'TEAM' },
                   { id: 'EBOOK', icon: BookOpen, label: isHi ? 'कंपनी ई-बुक' : 'GCap E-Book', desc: isHi ? 'लाइव प्रोस्पेक्टस व PDF' : 'Live Company PDF', badge: 'PDF' },
                   ...(adminUser?.role === 'ADMIN'
                     ? [{ id: 'CURRENT_ACTIVITY', icon: FileSpreadsheet, label: isHi ? 'टैली प्राइम ERP' : 'TallyPrime ERP', desc: isHi ? 'लेजर, वाउचर व रिपोर्ट्स' : 'Ledgers, Vouchers & Reports', badge: 'TALLY' }]
@@ -1067,8 +1064,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               </div>
             </div>
-          </>
-        )}
 
       {/* TAB 1: OVERVIEW */}
       {activeSubTab === 'OVERVIEW' && (
@@ -1890,16 +1885,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         />
       )}
 
-      {/* TAB 11: USER MANUAL PDF/PRINT GUIDE */}
-      {activeSubTab === 'USER_MANUAL' && (
-        <AdminUserManualTab
-          language={language}
-          rules={rules}
-          plans={plans}
-          onBackToHub={() => setActiveSubTab('OVERVIEW')}
-        />
-      )}
-
       {/* TAB 11B: GCAP OFFICIAL LIVE CORPORATE E-BOOK & PDF */}
       {activeSubTab === 'EBOOK' && (
         <GCapEbookReader
@@ -1947,11 +1932,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         />
       )}
 
-      {/* TAB 16: SMS SETTINGS */}
-      {activeSubTab === 'SMS_SETTINGS' && (
-        <SmsSettingsTab
+      {/* TAB 15B: BRANCH & OFFICE MANAGEMENT TEAM */}
+      {activeSubTab === 'BRANCH_TEAM' && (
+        <AdminBranchTeamTab
+          currentUser={adminUser}
+          users={usersList}
           language={language}
-          smsSettings={smsSettings || null}
+          onSaveUser={handleSaveUser}
+          onDeleteUser={handleDeleteUser}
         />
       )}
 
