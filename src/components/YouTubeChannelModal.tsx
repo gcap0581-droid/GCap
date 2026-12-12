@@ -104,7 +104,7 @@ const DEFAULT_VIDEOS: VideoItem[] = [
   },
   {
     id: 'gcap_upi_gpswap',
-    title: 'Axis Bank Ltd. (UTIB0001219) UPI जमा व GP Instant Swap (₹1 = 0.98 GP) ट्यूटोरियल',
+    title: 'Axis Bank Ltd. (UTIB0001219) UPI जमा व GP Instant Swap (1 CP = 0.98 GP) ट्यूटोरियल',
     duration: '0:34',
     views: '32.1K',
     date: 'Deposit Guide',

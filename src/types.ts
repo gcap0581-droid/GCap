@@ -221,17 +221,21 @@ export interface AppRules {
 
 export interface StaffPermissions {
   manageUsers: boolean;           // यूज़र प्रोफाइल देखना, बनाना व संपादित करना
+  manageKyc?: boolean;            // यूज़र KYC सत्यापन व बैंक बाइंडिंग
   manageWallet: boolean;          // वॉलेट बैलेंस एडिट, जोड़ना व काटना
-  manageTransactions: boolean;    // डिपॉजिट व निकासी अनुरोध अप्रूव/रिजेक्ट करना
+  manageDeposits?: boolean;       // डिपॉजिट अनुरोध अप्रूव/रिजेक्ट करना
+  manageWithdrawals?: boolean;    // निकासी अनुरोध अप्रूव/रिजेक्ट करना
+  manageTransactions: boolean;    // संपूर्ण लेनदेन लेजर व इतिहास देखना
   manageSchemes: boolean;         // निवेश प्लान्स (641D, RD, FD आदि) CRUD
   manageTreasury: boolean;        // कंपनी ट्रेजरी खजाना देखना व मैनेज करना
   manageBroadcast: boolean;       // ब्रॉडकास्ट नोटिफिकेशन व मैसेज भेजना
+  manageReports?: boolean;        // लेजर व बिजनेस रिपोर्ट्स देखना / एक्सपोर्ट करना
+  manageCertificates?: boolean;   // परिपक्वता प्रमाणपत्र व पेमेंट वाउचर जारी करना
+  manageTargets?: boolean;        // शाखा लक्ष्य (Targets) सेट करना
   manageDeductions?: boolean;     // TDS, एडमिन चार्ज व कटौतियां देखना
   manageTally?: boolean;          // टैली प्राइम लेजर व वाउचर देखना
-  manageCertificates?: boolean;   // प्रमाण पत्र जारी करना
-  manageTargets?: boolean;        // शाखा लक्ष्य (Targets) देखना व सेट करना
   manageOfficeTeam?: boolean;     // ऑफिस स्टाफ टीम मैनेज करना
-  designation?: string;           // पद (Receptionist, Accountant, etc.)
+  designation?: string;           // पद (Receptionist, Accountant, Branch Admin, etc.)
 }
 
 export type UserRole = 'ADMIN' | 'SUPER_ADMIN' | 'BRANCH_ADMIN' | 'STAFF' | 'USER';

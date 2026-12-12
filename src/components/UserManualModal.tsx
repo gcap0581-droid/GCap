@@ -240,11 +240,11 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
             <p className="text-xs sm:text-sm text-slate-200 print:text-slate-800 leading-relaxed">
               {docLang === 'hi' ? (
                 <>
-                  <strong>GCap (जी-कैप) प्लेटफ़ॉर्म</strong> एक अत्याधुनिक, पारदर्शी और 100% सुरक्षित दैनिक पूंजी वृद्धि (Daily Asset Growth) प्रणाली है। इस ऐप का मुख्य उद्देश्य आम एवं संस्थागत निवेशकों को उनके द्वारा जमा की गई पूंजी पर <strong>प्रति 6 घंटे में सुनिश्चित दैनिक लाभ (24-Hour Automated Return Payouts)</strong>, <strong>दैनिक टीम रॉयल्टी बोनस</strong> तथा <strong>प्लान अवधि समाप्ति पर 100% मूलधन वापसी (Full Capital Guarantee)</strong> प्रदान करना है।
+                  <strong>GCap (जी-कैप) प्लेटफ़ॉर्म</strong> एक अत्याधुनिक, पारदर्शी और 100% सुरक्षित दैनिक पूंजी वृद्धि (Daily Asset Growth) प्रणाली है। इस ऐप का मुख्य उद्देश्य आम एवं संस्थागत निवेशकों को उनके द्वारा जमा की गई पूंजी पर <strong>प्रति 6 घंटे में सुनिश्चित दैनिक लाभ (24-Hour Automated Return Payouts)</strong>, <strong>लॉन्ग टर्म प्लान में रॉयल्टी सुविधा</strong> तथा <strong>प्लान अवधि समाप्ति पर 100% मूलधन वापसी (Full Capital Guarantee)</strong> प्रदान करना है।
                 </>
               ) : (
                 <>
-                  <strong>GCap Platform</strong> is a cutting-edge, transparent, and 100% secure Daily Asset Growth system. The core objective of the platform is to provide retail and institutional investors with <strong>guaranteed 6-hour automated return payouts (4 times a day)</strong>, <strong>daily team royalty bonuses</strong>, and a <strong>100% principal refund guarantee (Full Capital Protection)</strong> upon scheme maturity.
+                  <strong>GCap Platform</strong> is a cutting-edge, transparent, and 100% secure Daily Asset Growth system. The core objective of the platform is to provide retail and institutional investors with <strong>guaranteed 6-hour automated return payouts (4 times a day)</strong>, <strong>optional royalty pathway in Long Term plans</strong>, and a <strong>100% principal refund guarantee (Full Capital Protection)</strong> upon scheme maturity.
                 </>
               )}
             </p>
@@ -327,8 +327,8 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
                 </h4>
                 <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed">
                   {docLang === 'hi' 
-                    ? `प्लान खरीदने हेतु नकद राशि को GP पॉइंट में बदलें। वर्तमान विनिमय दर ₹1 = ${gpRate} GP पॉइंट है। स्वैप पर कोई भी अतिरिक्त शुल्क नहीं है।`
-                    : `Swap cash balance to Growth Points (GP). The exchange rate is strictly ₹1 = ${gpRate} GP. Zero hidden switching fees.`}
+                    ? `प्लान खरीदने हेतु CP राशि को GP पॉइंट में बदलें। वर्तमान विनिमय दर 1 CP = ${gpRate} GP पॉइंट है। स्वैप पर कोई भी अतिरिक्त शुल्क नहीं है।`
+                    : `Swap CP balance to Growth Points (GP). The exchange rate is strictly 1 CP = ${gpRate} GP. Zero hidden switching fees.`}
                 </p>
               </div>
 
@@ -423,19 +423,30 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {activePlans.map((p) => {
-                const isShortTerm = p.durationDays > 500 || p.id.includes('short') || p.id.includes('stp');
-                
+                const isShortTerm = p.id === 'short-term';
+                const isLongTerm = p.id === 'long-term';
+                const isRd = p.id === 'daily-deposit';
+                const isFd = p.id === 'fixed-deposit';
+
                 return (
                   <div key={p.id} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 shadow-md relative overflow-hidden">
                     <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                       <div className="space-y-0.5">
                         <span className="font-extrabold text-sm text-white uppercase">{docLang === 'hi' && p.nameHi ? p.nameHi : p.name}</span>
-                        <span className={`text-[9px] font-black px-2 py-0.5 rounded ${isShortTerm ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'} block w-fit`}>
-                          {isShortTerm ? (docLang === 'hi' ? 'अल्पकालिक योजना' : 'SHORT TERM') : (docLang === 'hi' ? 'दीर्घकालिक योजना' : 'LONG TERM')}
+                        <span className={`text-[9px] font-black px-2 py-0.5 rounded ${isShortTerm ? 'bg-amber-500/20 text-amber-300' : isRd || isFd ? 'bg-cyan-500/20 text-cyan-300' : 'bg-emerald-500/20 text-emerald-300'} block w-fit`}>
+                          {isShortTerm
+                            ? (docLang === 'hi' ? 'अल्पकालिक योजना' : 'SHORT TERM')
+                            : isRd
+                            ? (docLang === 'hi' ? 'दैनिक जमा RD' : 'DAILY RD')
+                            : isFd
+                            ? (docLang === 'hi' ? 'सावधि जमा FD' : 'FIXED DEPOSIT')
+                            : (docLang === 'hi' ? 'दीर्घकालिक योजना' : 'LONG TERM')}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-sm font-black text-emerald-400">{p.dailyRoiPercent}% / {docLang === 'hi' ? 'दिन' : 'day'}</span>
+                        <span className="text-sm font-black text-emerald-400">
+                          {isFd ? '6.9%–7.5% p.a.' : `${p.dailyRoiPercent}% / ${isRd ? 'p.a.' : (docLang === 'hi' ? 'दिन' : 'day')}`}
+                        </span>
                       </div>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed italic line-clamp-2">
@@ -447,16 +458,20 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
                         <span className="text-white font-bold">{formatINR(p.minAmount)}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block uppercase font-bold">6h {docLang === 'hi' ? 'पेआउट' : 'Payout'}</span>
-                        <span className="text-emerald-400 font-bold">{(p.dailyRoiPercent / 4).toFixed(3)}%</span>
+                        <span className="text-slate-500 block uppercase font-bold">
+                          {isRd || isFd ? (docLang === 'hi' ? 'ब्याज दर' : 'Interest') : `6h ${docLang === 'hi' ? 'पेआउट' : 'Payout'}`}
+                        </span>
+                        <span className="text-emerald-400 font-bold">
+                          {isFd ? '6.9%–7.5%' : isRd ? `${p.dailyRoiPercent}% p.a.` : `${(p.dailyRoiPercent / 4).toFixed(3)}%`}
+                        </span>
                       </div>
                       <div>
                         <span className="text-slate-500 block uppercase font-bold">{docLang === 'hi' ? 'अवधि' : 'Tenure'}</span>
                         <span className="text-white font-bold">{p.durationDays} {docLang === 'hi' ? 'दिन' : 'Days'}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block uppercase font-bold">{isShortTerm ? (docLang === 'hi' ? 'गारंटी' : 'Guarantee') : (docLang === 'hi' ? 'रॉयल्टी' : 'Royalty')}</span>
-                        <span className={`${isShortTerm ? 'text-amber-400' : 'text-cyan-400'} font-bold`}>{isShortTerm ? (docLang === 'hi' ? '100% वापसी' : '100% Capital') : (docLang === 'hi' ? 'सक्रियण पात्र' : 'Eligible')}</span>
+                        <span className="text-slate-500 block uppercase font-bold">{isLongTerm ? (docLang === 'hi' ? 'रॉयल्टी' : 'Royalty') : (docLang === 'hi' ? 'गारंटी' : 'Guarantee')}</span>
+                        <span className={`${isLongTerm ? 'text-cyan-400' : 'text-amber-400'} font-bold`}>{isLongTerm ? (docLang === 'hi' ? 'लॉन्ग टर्म पात्र' : 'Long Term Only') : (docLang === 'hi' ? '100% वापसी' : '100% Capital')}</span>
                       </div>
                     </div>
                   </div>

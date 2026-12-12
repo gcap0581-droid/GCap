@@ -41,6 +41,7 @@ import {
   Smartphone,
   Video,
   Calculator,
+  ChevronRight,
 } from 'lucide-react';
 import {
   AppRules,
@@ -261,9 +262,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   }, [activeSubTab, scrollToActiveSection]);
 
-  // Master Tools Collapsible State
-  const [isMasterToolsOpen, setIsMasterToolsOpen] = useState(false);
-
   // Company Balance Modal state
   const [balanceModalOpen, setBalanceModalOpen] = useState(false);
   const [balanceModalMode, setBalanceModalMode] = useState<'ADD' | 'DEDUCT'>('ADD');
@@ -383,6 +381,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // User Legal Agreement Modal State
   const [agreementModalOpen, setAgreementModalOpen] = useState(false);
   const [agreementUser, setAgreementUser] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    const handleAdminToolAction = (e: any) => {
+      const action = e?.detail;
+      if (action === 'CERT_SAMPLE') {
+        setCertModalOpen(true);
+      } else if (action === 'LEGAL_AGREEMENT') {
+        setAgreementUser(SAMPLE_USER);
+        setAgreementModalOpen(true);
+      }
+    };
+    window.addEventListener('gcap_admin_tool_action', handleAdminToolAction);
+    return () => window.removeEventListener('gcap_admin_tool_action', handleAdminToolAction);
+  }, []);
 
   // Refresh and sync users list and all user wallets with centralized server
   const refreshUsers = async (showSpinner = false) => {
@@ -883,15 +895,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-                <button
-                  onClick={() => setIsMasterToolsOpen((prev) => !prev)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/20 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{isHi ? (isMasterToolsOpen ? 'टूल्स बंद करें ▲' : '🛠️ मास्टर टूल्स मेन्यू ▼') : (isMasterToolsOpen ? 'Close Tools ▲' : '🛠️ Master Tools ▼')}</span>
-                </button>
-
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   id="btn-admin-logout"
                   onClick={onLogout}
@@ -902,247 +906,225 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </button>
               </div>
             </div>
-
-            {/* Collapsible Master Tools Menu Panel */}
-            {isMasterToolsOpen && (
-              <div className="pt-3 border-t border-amber-500/20 grid grid-cols-2 sm:grid-cols-3 gap-2 animate-fadeIn">
-                <button
-                  id="btn-admin-header-export-excel"
-                  onClick={() => exportAllDataToExcel(currentPayload, 'GCap_All_Data_Export')}
-                  className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                  <span>{isHi ? 'Excel एक्सपोर्ट (.xlsx)' : 'Export Excel'}</span>
-                </button>
-
-                <button
-                  id="btn-admin-certificate-sample"
-                  onClick={() => setCertModalOpen(true)}
-                  className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Award className="w-4 h-4 text-amber-400" />
-                  <span>{isHi ? '📜 प्रमाण पत्र सैंपल' : '📜 Certificate'}</span>
-                </button>
-
-                <button
-                  id="btn-admin-agreement-view"
-                  onClick={() => {
-                    setAgreementUser(SAMPLE_USER);
-                    setAgreementModalOpen(true);
-                  }}
-                  className="flex items-center gap-2 p-2.5 rounded-xl bg-cyan-950/60 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-all cursor-pointer"
-                >
-                  <FileCheck className="w-4 h-4 text-cyan-400" />
-                  <span>{isHi ? '📄 कानूनी अनुबंध' : '📄 Legal Agreement'}</span>
-                </button>
-
-                <button
-                  id="btn-admin-manage-rules"
-                  onClick={onOpenRules}
-                  className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Sliders className="w-4 h-4 text-emerald-400" />
-                  <span>{isHi ? '⚙️ नियम व सीमाएं' : '⚙️ Rules & Limits'}</span>
-                </button>
-
-                <button
-                  id="btn-admin-change-tx-pass-menu"
-                  onClick={() => setChangeTxPassModalOpen(true)}
-                  className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-950/80 hover:bg-amber-900/80 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all cursor-pointer shadow-md"
-                >
-                  <Key className="w-4 h-4 text-amber-400" />
-                  <span>{isHi ? '🔑 ट्रांजेक्शन पासवर्ड बदलें' : '🔑 Change Tx Password'}</span>
-                </button>
-
-                <button
-                  id="btn-admin-open-ebook-master"
-                  onClick={() => setActiveSubTab('EBOOK')}
-                  className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40 text-xs font-bold transition-all cursor-pointer shadow-md"
-                >
-                  <BookOpen className="w-4 h-4 text-amber-400" />
-                  <span>{isHi ? '📘 GCap कॉरपोरेट ई-बुक (PDF)' : '📘 GCap E-Book (Live PDF)'}</span>
-                </button>
-
-                {onOpenYouTubeStudio && (
-                  <button
-                    id="btn-admin-youtube-studio-master"
-                    onClick={onOpenYouTubeStudio}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-gradient-to-r from-red-950/90 via-rose-900/90 to-amber-950/90 hover:from-red-900 hover:to-amber-900 text-white border border-red-500/50 text-xs font-black transition-all cursor-pointer shadow-lg shadow-red-950/40"
-                  >
-                    <Video className="w-4 h-4 text-red-400 animate-pulse" />
-                    <span>{isHi ? '🎥 यूट्यूब प्रोमो वीडियो स्टूडियो' : '🎥 YouTube Promo Studio'}</span>
-                  </button>
-                )}
-
-                {onResetSystemFresh && (
-                  <button
-                    id="btn-admin-fresh-reset-system"
-                    onClick={onResetSystemFresh}
-                    className="col-span-2 sm:col-span-4 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 text-xs font-black transition-all cursor-pointer shadow-md"
-                    title={isHi ? 'कंपनी बैलेंस ₹6,00,000 छोड़कर सभी लेन-देन व निवेश जीरो (फ्रेश) करें' : 'Keep Admin balance ₹600,000 & reset all transaction records to zero'}
-                  >
-                    <RotateCcw className="w-4 h-4 text-rose-400" />
-                    <span>{isHi ? '✨ डेटा फ्रेश रीसेट (कंपनी बैलेंस ₹6,00,000 रखें व सभी लेन-देन ज़ीरो करें)' : '✨ Reset All Transactions (Keep ₹600k Admin Balance)'}</span>
-                  </button>
-                )}
-              </div>
-            )}
           </div>
 
-          {/* Navigation Sub-Tabs & Mobile Menu Grid */}
+          {/* Navigation Sub-Tabs & Organized Command Launcher */}
           {(() => {
-            const adminNavTabs = [
-              { id: 'OVERVIEW', icon: TrendingUp, label: isHi ? 'डैशबोर्ड' : 'Overview', desc: isHi ? 'मुख्य सांख्यिकी' : 'System Stats', badge: 'STATS' },
-              { id: 'USERS', icon: Users, label: isHi ? 'यूज़र्स' : 'Users', desc: isHi ? `${onlineUsersCount} ऑनलाइन` : `${onlineUsersCount} Online`, badge: onlineUsersCount > 0 ? "LIVE" : "USERS" },
-              { id: 'TRANSACTIONS', icon: Clock, label: isHi ? 'लेन-देन' : 'Transactions', desc: isHi ? 'अप्रूवल व एडिट' : 'Approve & Audit', badge: transactions.filter(t => t.status === 'PENDING').length > 0 ? "REQ" : "LEDGER" },
-              { id: 'PLANS', icon: Layers, label: isHi ? 'प्लान्स' : 'Plans', desc: isHi ? 'CRUD मैनेजमेंट' : 'ROI Schemes', badge: 'SCHEMES' },
-              { id: 'ROI_CALCULATOR', icon: Calculator, label: isHi ? 'ROI कैलकुलेटर' : 'ROI Calculator', desc: isHi ? 'सभी प्लान्स का रिटर्न कैलकुलेट करें' : 'Calculate All Plans ROI', badge: 'CALC' },
-              { id: 'MESSAGES', icon: Bell, label: isHi ? 'ब्रॉडकास्ट' : 'Messages', desc: isHi ? 'मैसेज भेजें' : 'Send Messages', badge: 'NOTIFY' },
-              { id: 'WHATSAPP_HUB', icon: MessageCircle, label: isHi ? 'WhatsApp हब' : 'WhatsApp Hub', desc: isHi ? 'अलर्ट व रिकॉर्ड' : 'Samples & Logs', badge: 'WHATSAPP' },
+            const pendingTxCount = transactions.filter((t) => t.status === 'PENDING').length;
+
+            type AdminNavTab = {
+              id: string;
+              group: 'CORE' | 'OPERATIONS' | 'TOOLS';
+              icon: any;
+              label: string;
+              desc: string;
+              accentClass: string;
+              alertCount?: number;
+              isAlert?: boolean;
+              customClick?: () => void;
+            };
+
+            const adminNavTabs: AdminNavTab[] = [
+              // Group 1: Core Operations
+              {
+                id: 'OVERVIEW',
+                group: 'CORE',
+                icon: TrendingUp,
+                label: isHi ? 'डैशबोर्ड' : 'Overview',
+                desc: isHi ? 'मुख्य सांख्यिकी' : 'System Stats',
+                accentClass: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+              },
+              {
+                id: 'USERS',
+                group: 'CORE',
+                icon: Users,
+                label: isHi ? 'यूज़र्स' : 'Users',
+                desc: isHi ? `${onlineUsersCount} ऑनलाइन` : `${onlineUsersCount} Online`,
+                accentClass: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
+                alertCount: onlineUsersCount > 0 ? onlineUsersCount : undefined,
+              },
+              {
+                id: 'TRANSACTIONS',
+                group: 'CORE',
+                icon: Clock,
+                label: isHi ? 'लेन-देन' : 'Transactions',
+                desc: pendingTxCount > 0
+                  ? (isHi ? `${pendingTxCount} लंबित अनुरोध` : `${pendingTxCount} Pending`)
+                  : (isHi ? 'अप्रूवल व ऑडिट' : 'Approve & Audit'),
+                accentClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+                alertCount: pendingTxCount > 0 ? pendingTxCount : undefined,
+                isAlert: pendingTxCount > 0,
+              },
               {
                 id: 'TREASURY',
+                group: 'CORE',
                 icon: Building2,
                 label: isHi ? 'ट्रेजरी' : 'Treasury',
-                desc: unseenTreasuryRequestsCount > 0 ? (isHi ? `${unseenTreasuryRequestsCount} नए अनुरोध` : `${unseenTreasuryRequestsCount} Requests`) : (isHi ? 'कंपनी का खजाना' : 'Company Reserve'),
-                badge: unseenTreasuryRequestsCount > 0 ? `${unseenTreasuryRequestsCount} REQ` : 'RESERVES',
+                desc: unseenTreasuryRequestsCount > 0
+                  ? (isHi ? `${unseenTreasuryRequestsCount} नए अनुरोध` : `${unseenTreasuryRequestsCount} Requests`)
+                  : (isHi ? 'कंपनी खजाना' : 'Company Reserve'),
+                accentClass: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                alertCount: unseenTreasuryRequestsCount > 0 ? unseenTreasuryRequestsCount : undefined,
                 isAlert: unseenTreasuryRequestsCount > 0,
                 customClick: () => {
                   markTreasuryRequestsAsSeen();
                   setActiveSubTab('TREASURY');
-                }
+                },
+              },
+              {
+                id: 'PLANS',
+                group: 'CORE',
+                icon: Layers,
+                label: isHi ? 'प्लान्स' : 'Plans',
+                desc: isHi ? 'योजना प्रबंधन' : 'Manage Schemes',
+                accentClass: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
+              },
+              {
+                id: 'INVESTMENTS',
+                group: 'CORE',
+                icon: BarChart3,
+                label: isHi ? 'कुल निवेश' : 'Investments',
+                desc: isHi ? 'सभी पोर्टफोलियो' : 'All Portfolios',
+                accentClass: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
+              },
+
+              // Group 2: Team, Communication & Audit
+              {
+                id: 'BRANCH_TEAM',
+                group: 'OPERATIONS',
+                icon: Building2,
+                label: isHi ? 'शाखा व ऑफिस टीम' : 'Branch & Team',
+                desc: isHi ? 'शाखा एडमिन व स्टाफ' : 'Branch Admins & Staff',
+                accentClass: 'text-teal-400 bg-teal-500/10 border-teal-500/20',
+              },
+              {
+                id: 'MESSAGES',
+                group: 'OPERATIONS',
+                icon: Bell,
+                label: isHi ? 'ब्रॉडकास्ट' : 'Broadcast',
+                desc: isHi ? 'सूचनाएं व संदेश' : 'Send Alerts',
+                accentClass: 'text-violet-400 bg-violet-500/10 border-violet-500/20',
+              },
+              {
+                id: 'WHATSAPP_HUB',
+                group: 'OPERATIONS',
+                icon: MessageCircle,
+                label: isHi ? 'WhatsApp हब' : 'WhatsApp Hub',
+                desc: isHi ? 'अलर्ट व रिकॉर्ड' : 'Alerts & Logs',
+                accentClass: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+              },
+              ...(adminUser?.role === 'ADMIN'
+                ? [{
+                    id: 'CURRENT_ACTIVITY',
+                    group: 'OPERATIONS' as const,
+                    icon: FileSpreadsheet,
+                    label: isHi ? 'टैली प्राइम ERP' : 'TallyPrime ERP',
+                    desc: isHi ? 'लेजर व रिपोर्ट्स' : 'Ledgers & Reports',
+                    accentClass: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
+                  }]
+                : []),
+              {
+                id: 'DEDUCTIONS',
+                group: 'OPERATIONS',
+                icon: ShieldAlert,
+                label: isHi ? 'कटौती व शुल्क' : 'Deductions',
+                desc: isHi ? 'TDS व एडमिन चार्ज' : 'Admin & TDS Fees',
+                accentClass: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
+              },
+
+              // Group 3: Settings, Branding & Tools
+              {
+                id: 'ROI_CALCULATOR',
+                group: 'TOOLS',
+                icon: Calculator,
+                label: isHi ? 'ROI कैलकुलेटर' : 'ROI Calculator',
+                desc: isHi ? 'रिटर्न गणना' : 'Return Estimator',
+                accentClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+              },
+              {
+                id: 'RULES_LIMITS',
+                group: 'TOOLS',
+                icon: Sliders,
+                label: isHi ? 'नियम व सेटिंग्स' : 'Rules & Limits',
+                desc: isHi ? 'दरें व सीमाएं' : 'Rates & Limits',
+                accentClass: 'text-slate-200 bg-slate-800 border-slate-700',
+                customClick: onOpenRules,
+              },
+              {
+                id: 'BACKUP',
+                group: 'TOOLS',
+                icon: Database,
+                label: isHi ? 'बैकअप' : 'Backup',
+                desc: isHi ? 'सिस्टम स्नैपशॉट' : 'Data Snapshots',
+                accentClass: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
+              },
+              {
+                id: 'COMPANY_PROFILE',
+                group: 'TOOLS',
+                icon: Building2,
+                label: isHi ? 'कंपनी प्रोफाइल' : 'Company Profile',
+                desc: isHi ? 'बैंक, PAN व TAN' : 'Bank & Statutory',
+                accentClass: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+              },
+              {
+                id: 'COMPANY_SEAL',
+                group: 'TOOLS',
+                icon: Award,
+                label: isHi ? 'मुहर एवं सील' : 'Stamps & Seals',
+                desc: isHi ? 'डायरेक्टर मुहर' : 'Official Stamps',
+                accentClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+              },
+              {
+                id: 'COMPANY_LOGO',
+                group: 'TOOLS',
+                icon: Sparkles,
+                label: isHi ? 'कंपनी HD लोगो' : 'Company Logo',
+                desc: isHi ? 'HD ब्रांड एसेट्स' : 'Brand Assets',
+                accentClass: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
+              },
+              {
+                id: 'EBOOK',
+                group: 'TOOLS',
+                icon: BookOpen,
+                label: isHi ? 'कंपनी ई-बुक' : 'GCap E-Book',
+                desc: isHi ? 'प्रोस्पेक्टस व PDF' : 'Live PDF Guide',
+                accentClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
               },
               {
                 id: 'YOUTUBE_STUDIO',
+                group: 'TOOLS',
                 icon: Video,
                 label: isHi ? 'यूट्यूब स्टूडियो' : 'YouTube Studio',
-                desc: isHi ? '1080p प्रोमो वीडियो' : 'HD Promo Video',
-                badge: 'PROMO',
-                customClick: onOpenYouTubeStudio
-              },
-              { id: 'BACKUP', icon: Database, label: isHi ? 'बैकअप' : 'Backup', desc: isHi ? 'मैन्युअल स्नैपशॉट' : 'Snapshots', badge: 'CLONES' },
-              { id: 'DEDUCTIONS', icon: ShieldAlert, label: isHi ? 'कटौती व शुल्क' : 'Deductions', desc: isHi ? 'चार्ज, TDS व फीस' : 'Admin & TDS Fees', badge: 'AUDIT' },
-              { id: 'BRANCH_TEAM', icon: Building2, label: isHi ? 'शाखा व ऑफिस टीम' : 'Branch & Team', desc: isHi ? 'शाखा एडमिन व स्टाफ' : 'Branch Admins & Staff', badge: 'TEAM' },
-              { id: 'EBOOK', icon: BookOpen, label: isHi ? 'कंपनी ई-बुक' : 'GCap E-Book', desc: isHi ? 'लाइव प्रोस्पेक्टस व PDF' : 'Live Company PDF', badge: 'PDF' },
-              ...(adminUser?.role === 'ADMIN'
-                ? [{ id: 'CURRENT_ACTIVITY', icon: FileSpreadsheet, label: isHi ? 'टैली प्राइम ERP' : 'TallyPrime ERP', desc: isHi ? 'लेजर, वाउचर व रिपोर्ट्स' : 'Ledgers, Vouchers & Reports', badge: 'TALLY' }]
-                : []),
-              { id: 'COMPANY_PROFILE', icon: Building2, label: isHi ? 'कंपनी प्रोफाइल' : 'Company Profile', desc: isHi ? 'DIN, PAN, TAN' : 'Statutory Data', badge: 'MASTER' },
-              { id: 'COMPANY_SEAL', icon: Award, label: isHi ? 'मुहर एवं सील' : 'Stamps & Seals', desc: isHi ? 'डायरेक्टर मुहर' : 'Legal Stamps', badge: 'SEAL' },
-              { id: 'COMPANY_LOGO', icon: Sparkles, label: isHi ? 'कंपनी HD लोगो' : 'Company HD Logo', desc: isHi ? '4K PNG व JPG' : 'All Sizes Logo', badge: '4K LOGO' },
-              { id: 'INVESTMENTS', icon: BarChart3, label: isHi ? 'कुल निवेश' : 'Investments', desc: isHi ? 'सभी पोर्टफोलियो' : 'All Portfolios', badge: 'ASSETS' },
-              {
-                id: 'RULES_LIMITS',
-                icon: Sliders,
-                label: isHi ? 'नियम व सेटिंग्स' : 'Rules & Limits',
-                desc: isHi ? 'दरें, सीमाएं व चक्र' : 'Rates, Limits & Cycles',
-                badge: 'RULES',
-                customClick: onOpenRules
+                desc: isHi ? 'प्रोमो वीडियो' : 'Promo Videos',
+                accentClass: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
+                customClick: onOpenYouTubeStudio,
               },
             ];
 
             const currentTabObj = adminNavTabs.find((t) => t.id === activeSubTab);
 
-            if (activeSubTab !== 'OVERVIEW') {
-              return (
-                <div ref={activeContentRef} className="scroll-mt-4 space-y-2.5 w-full">
-                  <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 shadow-lg">
-                    <button
-                      type="button"
-                      onClick={() => setActiveSubTab('OVERVIEW')}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all cursor-pointer active:scale-95 shadow-md shrink-0"
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                      <span>{isHi ? '← सभी टैग्स / मुख्य मेनू' : '← All Admin Tags'}</span>
-                    </button>
-
-                    {currentTabObj && (
-                      <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black">
-                        <currentTabObj.icon className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>{currentTabObj.label}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Quick Horizontal Scroll Switcher for instant 1-tap switching */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                    {adminNavTabs.map((tab) => (
-                      <button
-                        key={`pill-${tab.id}`}
-                        type="button"
-                        onClick={() => {
-                          if (tab.customClick) {
-                            tab.customClick();
-                          } else {
-                            setActiveSubTab(tab.id as any);
-                          }
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
-                          activeSubTab === tab.id
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md font-black'
-                            : 'bg-slate-900/90 hover:bg-slate-800 text-slate-300 border-slate-800'
-                        }`}
-                      >
-                        <tab.icon className="w-3.5 h-3.5" />
-                        <span>{tab.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
+            if (activeSubTab === 'OVERVIEW') {
+              return null;
             }
 
             return (
-              <div className="space-y-3 w-full">
-                {/* Navigation Sub-Tabs Cards Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 w-full">
-                  {adminNavTabs.map((tab) => (
-                    <button
-                      key={tab.id}
-                      id={`tab-admin-${tab.id.toLowerCase().replace('_', '-')}`}
-                      onClick={() => {
-                        if (tab.customClick) {
-                          tab.customClick();
-                        } else if (tab.id === 'OVERVIEW') {
-                          setActiveSubTab('OVERVIEW');
-                          setTimeout(() => scrollToActiveSection(activeContentRef.current), 40);
-                        } else {
-                          setActiveSubTab(tab.id as any);
-                        }
-                      }}
-                      className={`w-full p-3 sm:p-3.5 rounded-xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between h-[108px] sm:h-[116px] group overflow-hidden ${
-                        tab.isAlert
-                          ? 'bg-gradient-to-br from-rose-950/70 via-slate-900 to-amber-950/50 border-rose-500/80 text-rose-200 shadow-[0_0_20px_rgba(244,63,94,0.4)] ring-2 ring-rose-500/40 animate-pulse'
-                          : activeSubTab === tab.id
-                          ? 'bg-emerald-500/10 border-emerald-500/50 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.15)] ring-1 ring-emerald-500/30'
-                          : 'bg-slate-950/60 hover:bg-slate-850/60 border-slate-800/80 hover:border-slate-700 text-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full min-w-0">
-                        <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border flex items-center justify-center shrink-0 ${
-                          tab.isAlert
-                            ? 'bg-rose-500/30 border-rose-500/50 text-rose-300 animate-bounce'
-                            : activeSubTab === tab.id
-                            ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
-                            : 'bg-slate-800 border-slate-700 text-emerald-400'
-                        }`}>
-                          <tab.icon className="w-4 h-4 sm:w-5 sm:h-5" />
-                        </div>
-                        <span className={`text-[10px] sm:text-[11px] uppercase font-black px-2 py-0.5 rounded font-mono shrink-0 ${
-                          tab.isAlert
-                            ? 'bg-rose-500 text-white shadow-md animate-pulse'
-                            : activeSubTab === tab.id
-                            ? 'bg-emerald-500/30 text-emerald-200'
-                            : 'bg-slate-800 text-slate-400'
-                        }`}>
-                          {tab.badge}
-                        </span>
-                      </div>
-                      <div className="w-full min-w-0 pt-1">
-                        <h4 className="text-sm sm:text-base font-black tracking-tight text-white truncate">{tab.label}</h4>
-                        <p className="text-xs sm:text-[13px] text-slate-300 font-semibold group-hover:text-white transition-colors truncate mt-0.5">{tab.desc}</p>
-                      </div>
-                    </button>
-                  ))}
+              <div ref={activeContentRef} className="scroll-mt-4 w-full">
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('OVERVIEW')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all cursor-pointer active:scale-95 shadow-md shrink-0 whitespace-nowrap"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>{isHi ? 'डैशबोर्ड' : 'Overview'}</span>
+                  </button>
+
+                  {currentTabObj && (
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-emerald-300 text-xs font-bold">
+                      <currentTabObj.icon className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>{currentTabObj.label}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -1790,7 +1772,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
               <div className="bg-slate-950 p-3 rounded-xl border border-amber-500/30">
                 <span className="text-amber-400 block text-[11px] font-semibold">{isHi ? '🪙 GP एक्सचेंज रेट' : '🪙 GP Rate'}</span>
-                <span className="font-mono font-bold text-amber-300">₹1 = {rules?.gpRatePerRupee ?? 0.98} GP</span>
+                <span className="font-mono font-bold text-amber-300">1 CP = {rules?.gpRatePerRupee ?? 0.98} GP</span>
               </div>
               <div className="bg-slate-950 p-3 rounded-xl border border-cyan-500/30">
                 <span className="text-cyan-400 block text-[11px] font-semibold">{isHi ? '🔄 GP → CP रेट' : '🔄 GP → CP Rate'}</span>

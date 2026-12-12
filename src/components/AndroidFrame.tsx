@@ -59,6 +59,7 @@ interface AndroidFrameProps {
   onLanguageChange?: (lang: Language) => void;
   onGoHome?: () => void;
   onOpenEbook?: () => void;
+  onOpenMenuDrawer?: () => void;
 }
 
 export const AndroidFrame: React.FC<AndroidFrameProps> = ({
@@ -86,6 +87,7 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
   onLanguageChange,
   onGoHome,
   onOpenEbook,
+  onOpenMenuDrawer,
 }) => {
   const isHi = language === 'hi';
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF';
@@ -103,7 +105,8 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
     }
   }, [activeTab, isAdminHubActive]);
 
-  const hasRoyaltyStarted = !isAdmin && (
+  const hasLongTermPlan = Boolean(investments && investments.some((i) => i.planId === 'long-term' || Boolean(i.royaltyStage)));
+  const hasRoyaltyStarted = !isAdmin && hasLongTermPlan && (
     (wallet?.royaltyEarned !== undefined && wallet.royaltyEarned > 0) ||
     (investments && investments.some(i => i.status === 'ACTIVE' && i.royaltyStage === '1825D_ROYALTY'))
   );
@@ -137,7 +140,13 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
           {currentUser && (
             (currentUser.role === 'ADMIN' || currentUser.role === 'STAFF') ? (
               <button
-                onClick={() => setIsMobileMenuOpen(true)}
+                onClick={() => {
+                  if (onOpenMenuDrawer) {
+                    onOpenMenuDrawer();
+                  } else {
+                    setIsMobileMenuOpen(true);
+                  }
+                }}
                 className="w-10 h-10 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm"
                 title={isHi ? 'एडमिन मेन्यू खोलें (3-लाइन मेन्यू)' : 'Open Admin Menu (Hamburger)'}
               >

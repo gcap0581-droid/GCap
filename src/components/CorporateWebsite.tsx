@@ -576,7 +576,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
                 <span className="text-[11px] text-slate-400">{isHi ? 'GP विनिमय दर (Peg)' : 'GP Value Ratio'}</span>
-                <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-400">₹1 = {activeRules.gpRatePerRupee ?? 0.98} GP</div>
+                <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-400">1 CP = {activeRules.gpRatePerRupee ?? 0.98} GP</div>
                 <span className="text-[10px] text-emerald-400">{isHi ? '100% भारतीय रुपये में निकासी' : '100% INR Direct Bank'}</span>
               </div>
             </div>
@@ -1379,8 +1379,8 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                   {
                     qHi: '1 GP का मूल्य कितना है?',
                     qEn: 'What is 1 GP worth?',
-                    aHi: `वर्तमान विनिमय दर ₹1 = ${activeRules.gpRatePerRupee ?? 0.98} GP है। 1 GP 100% भारतीय रुपये (INR) में सीधे बैंक में निकासी योग्य है।`,
-                    aEn: `The official exchange rate is ₹1 = ${activeRules.gpRatePerRupee ?? 0.98} GP. 1 GP is 100% withdrawable to INR direct bank account.`,
+                    aHi: `वर्तमान विनिमय दर 1 CP = ${activeRules.gpRatePerRupee ?? 0.98} GP है। 1 GP 100% भारतीय रुपये (INR) में सीधे बैंक में निकासी योग्य है।`,
+                    aEn: `The official exchange rate is 1 CP = ${activeRules.gpRatePerRupee ?? 0.98} GP. 1 GP is 100% withdrawable to INR direct bank account.`,
                   },
                 ].map((faq, idx) => {
                   const isOpen = faqOpenIndex === idx;

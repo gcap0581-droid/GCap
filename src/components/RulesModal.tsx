@@ -361,8 +361,8 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                       </strong>
                       <p className="text-slate-300 leading-relaxed">
                         {isHi
-                          ? `सभी निवेश प्लान GP में खरीदे और कैलकुलेट होते हैं। प्लान से जमा हुआ अर्निंग GP सीधे बैंक में विथड्रॉ नहीं होगा—निकासी से पहले यूज़र को एकत्रित GP को CP (Cash Points) में बदलना अनिवार्य है (वर्तमान दर: 1 GP = ${rules.gpToCpRate ?? 1} CP)। CP बनने के बाद प्लान की निर्धारित तारीख (1–5 / 6–10) के अनुसार विथड्रॉल कर सकते हैं।`
-                          : `All plan purchases and returns are calculated in GP. Collected plan GP is not directly withdrawable—you must first convert collected GP to CP (Cash Points) at 1 GP = ${rules.gpToCpRate ?? 1} CP, after which withdrawal calculations & payouts run on your CP balance per plan date rules.`}
+                          ? `सभी निवेश प्लान GP में खरीदे और कैलकुलेट होते हैं। प्लान से जमा हुआ अर्निंग GP सीधे बैंक में विथड्रॉ नहीं होगा—निकासी से पहले यूज़र को एकत्रित GP को CP (Cash Points) में बदलना अनिवार्य है (वर्तमान दर: 1 GP = ${rules.gpToCpRate ?? 1} CP)। CP बनने के बाद प्लान की निर्धारित तारीख (1–5 तारीख अर्निंग; तथा केवल लॉन्ग टर्म रॉयल्टी प्लान में 6–10 तारीख) के अनुसार विथड्रॉल कर सकते हैं।`
+                          : `All plan purchases and returns are calculated in GP. Collected plan GP is not directly withdrawable—you must first convert collected GP to CP (Cash Points) at 1 GP = ${rules.gpToCpRate ?? 1} CP, after which withdrawal calculations & payouts run on your CP balance per plan date rules (1st–5th for earnings; 6th–10th strictly for Long Term royalty).`}
                       </p>
                     </div>
                   </div>
@@ -512,17 +512,17 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   <div>
                     <label className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                       <Coins className="w-4 h-4 text-amber-400" />
-                      {isHi ? '🪙 GP एक्सचेंज रेट कंट्रोल (GP Rate Per ₹1 INR)' : '🪙 GP Exchange Rate Control (GP per ₹1 INR)'}
+                      {isHi ? '🪙 GP एक्सचेंज रेट कंट्रोल (GP Rate Per 1 CP)' : '🪙 GP Exchange Rate Control (GP per 1 CP)'}
                     </label>
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {isHi
-                        ? 'यूज़र जब ₹1 कैश स्वैप करेगा तो उसे कितना GP मिलेगा? (डिफ़ॉल्ट ₹1 = 0.98 GP)'
-                        : 'Set how many G-Points (GP) a user receives for each ₹1 INR swapped (Default 0.98)'}
+                        ? 'यूज़र जब 1 CP स्वैप करेगा तो उसे कितना GP मिलेगा? (डिफ़ॉल्ट 1 CP = 0.98 GP)'
+                        : 'Set how many G-Points (GP) a user receives for each 1 CP swapped (Default 0.98)'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
-                      ₹1 = {formData.gpRatePerRupee ?? 0.98} GP
+                      1 CP = {formData.gpRatePerRupee ?? 0.98} GP
                     </span>
                   </div>
                 </div>
@@ -575,8 +575,8 @@ export const RulesModal: React.FC<RulesModalProps> = ({
 
                 <p className="text-[11px] text-amber-200/80 bg-amber-950/40 px-3 py-1.5 rounded-lg border border-amber-500/20">
                   {isHi
-                    ? `💡 उदाहरण: यदि रेट ${formData.gpRatePerRupee ?? 1} है, तो ₹1,000 स्वैप करने पर यूज़र को ${(1000 * (formData.gpRatePerRupee ?? 1)).toLocaleString('en-IN')} GP मिलेंगे।`
-                    : `💡 Example: At ${formData.gpRatePerRupee ?? 1}x, swapping ₹1,000 will grant the user ${(1000 * (formData.gpRatePerRupee ?? 1)).toLocaleString('en-IN')} GP.`}
+                    ? `💡 उदाहरण: यदि रेट ${formData.gpRatePerRupee ?? 1} है, तो 1,000 CP स्वैप करने पर यूज़र को ${(1000 * (formData.gpRatePerRupee ?? 1)).toLocaleString('en-IN')} GP मिलेंगे।`
+                    : `💡 Example: At ${formData.gpRatePerRupee ?? 1}x, swapping 1,000 CP will grant the user ${(1000 * (formData.gpRatePerRupee ?? 1)).toLocaleString('en-IN')} GP.`}
                 </p>
               </div>
 

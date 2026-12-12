@@ -10,13 +10,14 @@ import {
   Zap,
   RefreshCw,
 } from 'lucide-react';
-import { Language, Wallet, AppRules } from '../types';
+import { Language, Wallet, AppRules, ActiveInvestment } from '../types';
 import { formatINR, formatGP, formatCP } from '../utils/storage';
 
 interface WalletCardProps {
   wallet?: Wallet | null;
   language: Language;
   rules?: AppRules;
+  investments?: ActiveInvestment[];
   activeInvestmentsCount: number;
   unclaimedReturnsTotal: number;
   dailyProjectedTotal: number;
@@ -31,6 +32,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
   wallet: rawWallet,
   language,
   rules,
+  investments = [],
   activeInvestmentsCount,
   dailyProjectedTotal,
   onOpenDeposit,
@@ -53,12 +55,13 @@ export const WalletCard: React.FC<WalletCardProps> = ({
   const gpRate = rules?.gpRatePerRupee && rules.gpRatePerRupee > 0 ? rules.gpRatePerRupee : 0.98;
   const gpToCpRate = rules?.gpToCpRate && rules.gpToCpRate > 0 ? rules.gpToCpRate : 1;
   const hasPendingApproval = (wallet.pendingDeposits || 0) > 0;
+  const hasLongTermPlan = investments.some((i) => i.planId === 'long-term' || Boolean(i.royaltyStage));
   const collectedPlanGp = Math.max(0, wallet.totalEarned || 0);
-  const collectedRoyaltyGp = Math.max(0, wallet.royaltyEarned || 0);
+  const collectedRoyaltyGp = hasLongTermPlan ? Math.max(0, wallet.royaltyEarned || 0) : 0;
   const totalCpBalance = Math.max(0, Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0)) * 100) / 100);
   const earningCpBalance = Math.min(totalCpBalance, Math.max(0, wallet.earningCpBalance ?? 0));
   const depositedMainCp = Math.max(0, Math.round((totalCpBalance - earningCpBalance) * 100) / 100);
-  const withdrawableRoyaltyCp = Math.max(0, wallet.royaltyCpBalance || 0);
+  const withdrawableRoyaltyCp = hasLongTermPlan ? Math.max(0, wallet.royaltyCpBalance || 0) : 0;
 
   return (
     <div className="space-y-4">

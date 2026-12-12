@@ -2825,6 +2825,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   }, [transactions]);
 
   // Derived metrics
+  const userOwnedInvestments = useMemo(
+    () => (currentUser ? filterUserInvestments(investments, currentUser) : investments),
+    [investments, currentUser]
+  );
   const activeInvestmentsList = investments.filter((i) => i.status === 'ACTIVE');
   const unclaimedReturnsTotal = investments.reduce((acc, curr) => acc + (curr.unclaimedEarnings || 0), 0);
   const dailyProjectedTotal = activeInvestmentsList.reduce((acc, curr) => acc + curr.dailyReturnAmount, 0);
@@ -4897,6 +4901,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             wallet={displayWallet}
             language={language}
             rules={rules}
+            investments={userOwnedInvestments}
             activeInvestmentsCount={activeInvestmentsList.length}
             unclaimedReturnsTotal={unclaimedReturnsTotal}
             dailyProjectedTotal={dailyProjectedTotal}
@@ -5058,6 +5063,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             wallet={displayWallet}
             language={language}
             rules={rules}
+            investments={userOwnedInvestments}
             activeInvestmentsCount={activeInvestmentsList.length}
             unclaimedReturnsTotal={unclaimedReturnsTotal}
             dailyProjectedTotal={dailyProjectedTotal}
@@ -5421,6 +5427,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           setAdminMobileTab(subTab);
           setIsMenuDrawerOpen(false);
         }}
+        activeAdminSubTab={adminMobileTab}
+        pendingTxCount={transactions.filter((t) => t.status === 'PENDING').length}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
           onOpenProfile={() => setIsProfileOpen(true)}
@@ -5429,6 +5437,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         onOpenYouTubeChannel={() => setIsYouTubeChannelOpen(true)}
         onOpenWebsite={navigateToWebsite}
         onOpenEbook={() => setIsEbookOpen(true)}
+        onOpenCertificateSample={() => window.dispatchEvent(new CustomEvent('gcap_admin_tool_action', { detail: 'CERT_SAMPLE' }))}
+        onOpenLegalAgreement={() => window.dispatchEvent(new CustomEvent('gcap_admin_tool_action', { detail: 'LEGAL_AGREEMENT' }))}
+        onResetSystemFresh={handleResetData}
       />
 
       {/* Main Viewport */}
@@ -5596,6 +5607,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             onOpenProfile={() => setIsProfileOpen(true)}
             onGoHome={handleGoHome}
             onOpenEbook={() => setIsEbookOpen(true)}
+            onOpenMenuDrawer={() => setIsMenuDrawerOpen(true)}
           >
             {!impersonatedByAdmin && currentUser.role === 'ADMIN' ? (
               <Suspense fallback={<PageLoader />}>
@@ -5670,6 +5682,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       wallet={displayWallet}
                       language={language}
                       rules={rules}
+                      investments={userOwnedInvestments}
                       activeInvestmentsCount={activeInvestmentsList.length}
                       unclaimedReturnsTotal={unclaimedReturnsTotal}
                       dailyProjectedTotal={dailyProjectedTotal}
@@ -5778,6 +5791,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       wallet={displayWallet}
                       language={language}
                       rules={rules}
+                      investments={userOwnedInvestments}
                       activeInvestmentsCount={activeInvestmentsList.length}
                       unclaimedReturnsTotal={unclaimedReturnsTotal}
                       dailyProjectedTotal={dailyProjectedTotal}
@@ -5924,6 +5938,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               language={language}
               rules={rules}
               currentUser={currentUser}
+              investments={userOwnedInvestments}
               onWithdrawSuccess={handleWithdrawSuccess}
               onOpenSwap={(dir) => openSwapModal(dir || 'GP_TO_CP')}
               lockedDailyDepositSummary={lockedDdpSummary}
@@ -5949,6 +5964,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             wallet={displayWallet}
             language={language}
             rules={rules}
+            investments={userOwnedInvestments}
             initialDirection={swapDirection}
             onSwapSuccess={handleSwapSuccess}
           />

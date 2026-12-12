@@ -391,7 +391,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
             <div className="flex items-center justify-between">
               <span>{isHi ? 'GP स्वैप दर' : 'GP Exchange'}</span>
               <span className="font-mono font-bold text-amber-300 tabular-nums">
-                ₹1 = {(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP
+                1 CP = {(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -828,7 +828,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
               {[
                 {
                   k: isHi ? 'लाइव GP विनिमय दर (Swap Rate)' : 'Live GP Exchange Rate',
-                  v: `₹1 = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP`,
+                  v: `1 CP = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP`,
                   mono: true,
                 },
                 { k: isHi ? 'आधिकारिक बैंक' : 'Official Bank', v: `${bankName} (${liveProfile.bankBranch || 'Commercial Branch'})` },
@@ -924,7 +924,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                 ? [
                     ['01 • खाता व KYC', 'पंजीकरण के बाद मोबाइल, PAN व आधार KYC तथा बैंक खाता विवरण सत्यापित करें।'],
                     ['02 • बैंक जमा व UTR', 'Axis Bank / UPI पर भुगतान कर 12-अंकीय UTR दर्ज करें और एडमिन स्वीकृति पाएं।'],
-                    ['03 • GP स्वैप', `स्वीकृत कैश को लाइव दर (₹1 = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP) पर G-Points में बदलें।`],
+                    ['03 • GP स्वैप', `स्वीकृत कैश को लाइव दर (1 CP = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP) पर G-Points में बदलें।`],
                     ['04 • योजना चयन', '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल दैनिक RD या 1–5 साल FD प्रारंभ करें।'],
                     ['05 • लाइव कमाई ट्रैकिंग', '24 घंटे के सुरक्षा लॉक के बाद हर स्लैब व मासिक अनुसूची पर लाभ स्वतः जुड़ता है।'],
                     ['06 • वाउचर व सर्टिफिकेट', 'प्रत्येक निकासी पर पेमेंट वाउचर और अवधि पूर्ण होने पर हस्ताक्षरित प्रमाणपत्र प्राप्त करें।'],
@@ -932,7 +932,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                 : [
                     ['01 • Account & KYC', 'Complete registration, Phone/PAN/Aadhaar KYC, and primary bank binding.'],
                     ['02 • Deposit & UTR', 'Transfer via Axis Bank / UPI and submit the 12-digit UTR for verification.'],
-                    ['03 • G-Points Swap', `Convert approved cash at live rate (₹1 = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP).`],
+                    ['03 • G-Points Swap', `Convert approved cash at live rate (1 CP = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP).`],
                     ['04 • Plan Activation', 'Activate 641D Short Term, 365D Long Term, 1Y Daily RD, or 1–5Y Fixed Deposit.'],
                     ['05 • Cycle Settlement', 'Monitor automated 6-hour IST cycle credits or monthly/maturity yields live.'],
                     ['06 • Voucher & Seal', 'Download itemized payment vouchers and signed Maturity Certificates on completion.'],

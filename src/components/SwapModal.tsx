@@ -11,7 +11,7 @@ import {
   ArrowRightLeft,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { Language, Wallet, AppRules } from '../types';
+import { Language, Wallet, AppRules, ActiveInvestment } from '../types';
 import { formatGP, formatCP } from '../utils/storage';
 
 export type SwapDirection = 'CASH_TO_GP' | 'CP_TO_GP' | 'GP_TO_CP' | 'GP_TO_CASH';
@@ -22,6 +22,7 @@ interface SwapModalProps {
   wallet?: Wallet | null;
   language: Language;
   rules?: AppRules;
+  investments?: ActiveInvestment[];
   initialDirection?: SwapDirection;
   onSwapSuccess: (
     outputOrCash: number,
@@ -37,6 +38,7 @@ export const SwapModal: React.FC<SwapModalProps> = ({
   wallet: rawWallet,
   language,
   rules,
+  investments = [],
   initialDirection = 'CASH_TO_GP',
   onSwapSuccess,
 }) => {
@@ -60,22 +62,23 @@ export const SwapModal: React.FC<SwapModalProps> = ({
   const [gpSource, setGpSource] = useState<'EARNING' | 'ROYALTY'>('EARNING');
 
   const isBuyGp = direction === 'CASH_TO_GP' || direction === 'CP_TO_GP';
+  const hasLongTermPlan = investments.some((i) => i.planId === 'long-term' || Boolean(i.royaltyStage));
   const totalUserCp = Math.max(0, Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0)) * 100) / 100);
   const earningCpPortion = Math.min(totalUserCp, Math.max(0, wallet.earningCpBalance ?? 0));
   const collectedPlanGp = Math.max(0, wallet.totalEarned || 0);
-  const collectedRoyaltyGp = Math.max(0, wallet.royaltyEarned || 0);
-  const hasRoyaltyGp = collectedRoyaltyGp > 0;
+  const collectedRoyaltyGp = hasLongTermPlan ? Math.max(0, wallet.royaltyEarned || 0) : 0;
+  const hasRoyaltyGp = hasLongTermPlan && collectedRoyaltyGp > 0;
 
   useEffect(() => {
     if (isOpen) {
       setDirection(initialDirection || 'CASH_TO_GP');
-      if (collectedPlanGp <= 0 && collectedRoyaltyGp > 0) {
+      if (hasLongTermPlan && collectedPlanGp <= 0 && collectedRoyaltyGp > 0) {
         setGpSource('ROYALTY');
       } else {
         setGpSource('EARNING');
       }
     }
-  }, [isOpen, initialDirection]);
+  }, [isOpen, initialDirection, hasLongTermPlan, collectedPlanGp, collectedRoyaltyGp]);
 
   const maxAvailable = isBuyGp
     ? totalUserCp
@@ -307,9 +310,13 @@ export const SwapModal: React.FC<SwapModalProps> = ({
                   : '💡 GP cannot be withdrawn directly — convert Collected GP to CP first'}
               </div>
               <p className="text-slate-300">
-                {isHi
-                  ? 'प्लान से इकट्ठा हुआ GP जब आप CP में बदलते हैं, तभी वह आपके निकासी पृष्ठ (Withdrawal Center) में निकासी के लिए दिखाई देता है (अर्निंग 1-5 तारीख, रॉयल्टी 6-10 तारीख)।'
-                  : 'Only converted CP appears as withdrawable balance in the Withdrawal Center according to plan date windows (Earnings: 1st–5th, Royalty: 6th–10th).'}
+                {hasLongTermPlan
+                  ? (isHi
+                      ? 'प्लान से इकट्ठा हुआ GP जब आप CP में बदलते हैं, तभी वह आपके निकासी पृष्ठ (Withdrawal Center) में निकासी के लिए दिखाई देता है (अर्निंग 1-5 तारीख, लॉन्ग टर्म रॉयल्टी 6-10 तारीख)।'
+                      : 'Only converted CP appears as withdrawable balance in the Withdrawal Center according to plan date windows (Earnings: 1st–5th, Long-Term Royalty: 6th–10th).')
+                  : (isHi
+                      ? 'प्लान से इकट्ठा हुआ GP जब आप CP में बदलते हैं, तभी वह आपके निकासी पृष्ठ (Withdrawal Center) में आपके प्लान की निर्धारित निकासी तारीख पर दिखाई देता है।'
+                      : 'Only converted CP appears as withdrawable balance in the Withdrawal Center according to your active plan withdrawal dates.')}
               </p>
             </div>
           )}
@@ -341,7 +348,7 @@ export const SwapModal: React.FC<SwapModalProps> = ({
                 </div>
               </button>
 
-              {hasRoyaltyGp || (wallet.royaltyCpBalance || 0) > 0 ? (
+              {hasLongTermPlan && (hasRoyaltyGp || (wallet.royaltyCpBalance || 0) > 0) ? (
                 <button
                   type="button"
                   id="btn-gp-cp-source-royalty"

@@ -212,7 +212,7 @@ export const AdminUserManualTab: React.FC<AdminUserManualTabProps> = ({
             <span>1. ऐप का मूल उद्देश्य एवं परिचय (Executive Summary & Platform Purpose)</span>
           </div>
           <p className="text-xs sm:text-sm text-slate-200 print:text-slate-800 leading-relaxed">
-            <strong>GCap (जी-कैप) प्लेटफ़ॉर्म</strong> एक अत्याधुनिक, पारदर्शी और 100% सुरक्षित दैनिक पूंजी वृद्धि (Daily Asset Growth) प्रणाली है। इस ऐप का मुख्य उद्देश्य आम एवं संस्थागत निवेशकों को उनके द्वारा जमा की गई पूंजी पर <strong>प्रति 6 घंटे में सुनिश्चित दैनिक लाभ (24-Hour Automated Return Payouts)</strong>, <strong>दैनिक टीम रॉयल्टी बोनस</strong> तथा <strong>641 दिन की परिपक्वता पर 100% मूलधन वापसी (Full Capital Guarantee)</strong> प्रदान करना है। 
+            <strong>GCap (जी-कैप) प्लेटफ़ॉर्म</strong> एक अत्याधुनिक, पारदर्शी और 100% सुरक्षित दैनिक पूंजी वृद्धि (Daily Asset Growth) प्रणाली है। इस ऐप का मुख्य उद्देश्य आम एवं संस्थागत निवेशकों को उनके द्वारा जमा की गई पूंजी पर <strong>प्रति 6 घंटे में सुनिश्चित दैनिक लाभ (24-Hour Automated Return Payouts)</strong>, <strong>लॉन्ग टर्म प्लान में रॉयल्टी सुविधा</strong> तथा <strong>641 दिन की परिपक्वता पर 100% मूलधन वापसी (Full Capital Guarantee)</strong> प्रदान करना है। 
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
             <div className="bg-slate-950/80 print:bg-white p-3 rounded-xl border border-emerald-500/20 print:border-emerald-200">
@@ -310,7 +310,7 @@ export const AdminUserManualTab: React.FC<AdminUserManualTabProps> = ({
               <p className="text-xs text-slate-300 print:text-slate-700 leading-relaxed">
                 3.1 किसी भी प्लान को खरीदने के लिए आपके पास <strong>GP (Growth Points)</strong> होने आवश्यक हैं।<br />
                 3.2 <strong>"Swap to GP"</strong> बटन दबाएं और स्वैप करने हेतु राशि दर्ज करें।<br />
-                3.3 <strong>वर्तमान स्वैप दर ₹1 = {gpRate} GP Point</strong> है। स्वैप करते ही राशि नकद शेष से घटकर तुरंत आपके GP Points वॉलेट में स्थानांतरित हो जाती है।
+                3.3 <strong>वर्तमान स्वैप दर 1 CP = {gpRate} GP Point</strong> है। स्वैप करते ही राशि CP शेष से घटकर तुरंत आपके GP Points वॉलेट में स्थानांतरित हो जाती है।
               </p>
             </div>
 
@@ -388,7 +388,7 @@ export const AdminUserManualTab: React.FC<AdminUserManualTabProps> = ({
                     07
                   </div>
                   <h3 className="font-black text-sm sm:text-base text-white print:text-black">
-                    रेफरल व दैनिक रॉयल्टी बोनस (Referral & Royalty Bonus)
+                    रेफरल व टीम इंसेंटिव बोनस (Referral & Team Commission)
                   </h3>
                 </div>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-emerald-500/20">
@@ -397,7 +397,7 @@ export const AdminUserManualTab: React.FC<AdminUserManualTabProps> = ({
               </div>
               <p className="text-xs text-slate-300 print:text-slate-700 leading-relaxed">
                 7.1 अपना रेफरल लिंक या कोड मित्रों के साथ साझा करें।<br />
-                7.2 <strong>Level 1 (डायरेक्ट मित्र):</strong> उनके निवेश पर {activeRules?.referralL1Percent ?? 5}% तुरंत बोनस एवं दैनिक रिटर्न पर रॉयल्टी commission प्राप्त होता है।<br />
+                7.2 <strong>Level 1 (डायरेक्ट मित्र):</strong> उनके निवेश पर {activeRules?.referralL1Percent ?? 5}% तुरंत बोनस एवं निर्धारित टीम कमीशन प्राप्त होता है। (नोट: रॉयल्टी सिस्टम केवल लॉन्ग टर्म प्लान में लागू होता है।)<br />
                 7.3 <strong>Level 2:</strong> {activeRules?.referralL2Percent ?? 3}% बोनस | <strong>Level 3:</strong> {activeRules?.referralL3Percent ?? 1}% बोनस टीम वर्क पर दिया जाता है।
               </p>
             </div>
@@ -452,11 +452,11 @@ export const AdminUserManualTab: React.FC<AdminUserManualTabProps> = ({
                   <span>GP स्वैप दर (Swap Rate)</span>
                 </div>
                 <span className="font-mono text-xs font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 shrink-0">
-                  ₹1 = {gpRate} GP
+                  1 CP = {gpRate} GP
                 </span>
               </div>
               <p className="text-[11px] text-slate-300 leading-relaxed bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
-                कैश जमा स्वीकृत होने के उपरांत तुरंत ₹1 = {gpRate} GP दर से बिना किसी अतिरिक्त चार्ज के GP में बदलें।
+                कैश जमा स्वीकृत होने के उपरांत तुरंत 1 CP = {gpRate} GP दर से बिना किसी अतिरिक्त चार्ज के GP में बदलें।
               </p>
             </div>
 
@@ -555,10 +555,10 @@ export const AdminUserManualTab: React.FC<AdminUserManualTabProps> = ({
                     </div>
                   </td>
                   <td className="p-3.5 align-top font-mono text-amber-400 print:text-amber-800 font-black">
-                    ₹1 = {gpRate} GP Point
+                    1 CP = {gpRate} GP Point
                   </td>
                   <td className="p-3.5 align-top leading-relaxed">
-                    कैश जमा स्वीकृत होने के उपरांत बिना किसी अतिरिक्त चार्ज के तुरंत ₹1 = {gpRate} GP दर से GP में बदलें।
+                    कैश जमा स्वीकृत होने के उपरांत बिना किसी अतिरिक्त चार्ज के तुरंत 1 CP = {gpRate} GP दर से GP में बदलें।
                   </td>
                 </tr>
                 <tr className="hover:bg-slate-900/50">

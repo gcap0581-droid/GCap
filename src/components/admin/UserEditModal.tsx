@@ -90,11 +90,17 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
   // Staff Permission Toggles
   const [permManageUsers, setPermManageUsers] = useState<boolean>(false);
+  const [permManageKyc, setPermManageKyc] = useState<boolean>(false);
   const [permManageWallet, setPermManageWallet] = useState<boolean>(false);
+  const [permManageDeposits, setPermManageDeposits] = useState<boolean>(false);
+  const [permManageWithdrawals, setPermManageWithdrawals] = useState<boolean>(false);
   const [permManageTransactions, setPermManageTransactions] = useState<boolean>(false);
   const [permManageSchemes, setPermManageSchemes] = useState<boolean>(false);
   const [permManageTreasury, setPermManageTreasury] = useState<boolean>(false);
   const [permManageBroadcast, setPermManageBroadcast] = useState<boolean>(false);
+  const [permManageReports, setPermManageReports] = useState<boolean>(false);
+  const [permManageCertificates, setPermManageCertificates] = useState<boolean>(false);
+  const [permManageTargets, setPermManageTargets] = useState<boolean>(false);
 
   // Wallet Management Fields
   const [cpBalance, setCpBalance] = useState<number | string>(0);
@@ -159,11 +165,17 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setRoyaltyEarned(wallet?.royaltyEarned || 0);
 
         setPermManageUsers(user.permissions?.manageUsers ?? false);
+        setPermManageKyc(user.permissions?.manageKyc ?? false);
         setPermManageWallet(user.permissions?.manageWallet ?? false);
+        setPermManageDeposits(user.permissions?.manageDeposits ?? false);
+        setPermManageWithdrawals(user.permissions?.manageWithdrawals ?? false);
         setPermManageTransactions(user.permissions?.manageTransactions ?? false);
         setPermManageSchemes(user.permissions?.manageSchemes ?? false);
         setPermManageTreasury(user.permissions?.manageTreasury ?? false);
         setPermManageBroadcast(user.permissions?.manageBroadcast ?? false);
+        setPermManageReports(user.permissions?.manageReports ?? false);
+        setPermManageCertificates(user.permissions?.manageCertificates ?? false);
+        setPermManageTargets(user.permissions?.manageTargets ?? false);
 
         const effectiveBank = bankDetails || user.bankDetails || getStoredBankDetails(user.id) || (user.loginId ? getStoredBankDetails(user.loginId) : null) || (user.phone ? getStoredBankDetails(user.phone) : null);
         setAccountHolder(effectiveBank?.accountHolder || user.name || '');
@@ -355,11 +367,17 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           backdatedWithdrawal: Number(backdatedWithdrawal) || 0,
           permissions: role === 'STAFF' ? {
             manageUsers: permManageUsers,
+            manageKyc: permManageKyc,
             manageWallet: permManageWallet,
+            manageDeposits: permManageDeposits,
+            manageWithdrawals: permManageWithdrawals,
             manageTransactions: permManageTransactions,
             manageSchemes: permManageSchemes,
             manageTreasury: permManageTreasury,
             manageBroadcast: permManageBroadcast,
+            manageReports: permManageReports,
+            manageCertificates: permManageCertificates,
+            manageTargets: permManageTargets,
           } : undefined,
         })),
         new Promise((_, reject) => setTimeout(() => reject(new Error(isHi ? 'सर्वर से संपर्क में देरी हुई, कृपया पुनः प्रयास करें।' : 'Request timed out, please try again.')), 10000))
@@ -614,7 +632,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         ? 'इस स्टाफ सदस्य को केवल वही काम करने की अनुमति होगी जिन्हें आप नीचे टिक करेंगे:' 
                         : 'This staff member will only be allowed to perform tasks you enable below:'}
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1.5">
                       <label className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 border border-slate-800 cursor-pointer transition-colors">
                         <input
                           type="checkbox"
@@ -624,7 +642,20 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         />
                         <div>
                           <p className="text-xs font-bold text-white">{isHi ? 'यूज़र मैनेजमेंट' : 'Manage Users'}</p>
-                          <p className="text-[9px] text-slate-400">{isHi ? 'प्रोफाइल देखना, जोड़ना और संपादित करना' : 'View, add, edit profiles'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'प्रोफाइल देखना व संपादित करना' : 'View & edit profiles'}</p>
+                        </div>
+                      </label>
+
+                      <label className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 border border-slate-800 cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={permManageKyc}
+                          onChange={(e) => setPermManageKyc(e.target.checked)}
+                          className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-white">{isHi ? 'KYC सत्यापन' : 'Manage KYC'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'PAN, Aadhaar व बैंक बाइंडिंग' : 'Verify KYC & bank binding'}</p>
                         </div>
                       </label>
 
@@ -637,7 +668,33 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         />
                         <div>
                           <p className="text-xs font-bold text-white">{isHi ? 'वॉलेट समायोजन' : 'Manage Wallet'}</p>
-                          <p className="text-[9px] text-slate-400">{isHi ? 'यूज़र बैलेंस जोड़ना, घटाना या सेट करना' : 'Credit/debit/adjust balances'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'बैलेंस जोड़ना व काटना' : 'Credit/debit/adjust balances'}</p>
+                        </div>
+                      </label>
+
+                      <label className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 border border-slate-800 cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={permManageDeposits}
+                          onChange={(e) => setPermManageDeposits(e.target.checked)}
+                          className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-white">{isHi ? 'डिपॉजिट स्वीकृतियां' : 'Manage Deposits'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'UTR सत्यापित कर फंड ट्रांसफर' : 'Verify UTR & transfer deposits'}</p>
+                        </div>
+                      </label>
+
+                      <label className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 border border-slate-800 cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={permManageWithdrawals}
+                          onChange={(e) => setPermManageWithdrawals(e.target.checked)}
+                          className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-white">{isHi ? 'निकासी स्वीकृतियां' : 'Manage Withdrawals'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'विड्रॉल अप्रूव/रिजेक्ट व वाउचर' : 'Approve/reject payouts'}</p>
                         </div>
                       </label>
 
@@ -649,8 +706,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                           className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
                         />
                         <div>
-                          <p className="text-xs font-bold text-white">{isHi ? 'लेनदेन मंज़ूरी (SOP)' : 'Manage Transactions'}</p>
-                          <p className="text-[9px] text-slate-400">{isHi ? 'डिपॉज़िट व विड्रॉल अप्रूव/रिजेक्ट करना' : 'Approve/reject deposits & withdrawals'}</p>
+                          <p className="text-xs font-bold text-white">{isHi ? 'लेनदेन लेजर' : 'Manage Transactions'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'संपूर्ण ट्रांजैक्शन इतिहास' : 'View master transaction ledger'}</p>
                         </div>
                       </label>
 
@@ -663,7 +720,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         />
                         <div>
                           <p className="text-xs font-bold text-white">{isHi ? 'स्कीम / प्लान्स' : 'Manage Schemes'}</p>
-                          <p className="text-[9px] text-slate-400">{isHi ? 'निवेश प्लान्स व स्कीम जोड़ना व बदलना' : 'Create & modify investment schemes'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'निवेश प्लान्स व ROI सेटिंग्स' : 'Create & modify plans'}</p>
                         </div>
                       </label>
 
@@ -676,7 +733,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         />
                         <div>
                           <p className="text-xs font-bold text-white">{isHi ? 'ट्रेजरी व बैकअप' : 'Manage Treasury'}</p>
-                          <p className="text-[9px] text-slate-400">{isHi ? 'कंपनी खजाना देखना व डेटा बैकअप लेना' : 'Main balance and data backup operations'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'कंपनी खजाना व डेटा स्नैपशॉट' : 'Treasury reserve & backups'}</p>
                         </div>
                       </label>
 
@@ -688,8 +745,47 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                           className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
                         />
                         <div>
-                          <p className="text-xs font-bold text-white">{isHi ? 'ब्रॉडकास्ट व संदेश' : 'Manage Broadcast'}</p>
-                          <p className="text-[9px] text-slate-400">{isHi ? 'ग्लोबल ब्रॉडकास्ट व शिकायत समाधान' : 'Broadcast notifications & helpdesk replies'}</p>
+                          <p className="text-xs font-bold text-white">{isHi ? 'ब्रॉडकास्ट संदेश' : 'Manage Broadcast'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'नोटिफिकेशन व सूचनाएं भेजना' : 'Broadcast push messages'}</p>
+                        </div>
+                      </label>
+
+                      <label className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 border border-slate-800 cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={permManageReports}
+                          onChange={(e) => setPermManageReports(e.target.checked)}
+                          className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-white">{isHi ? 'बिज़नेस रिपोर्ट्स' : 'Manage Reports'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'लेजर समरी व Excel एक्सपोर्ट' : 'Export reports & ledgers'}</p>
+                        </div>
+                      </label>
+
+                      <label className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 border border-slate-800 cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={permManageCertificates}
+                          onChange={(e) => setPermManageCertificates(e.target.checked)}
+                          className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-white">{isHi ? 'प्रमाणपत्र व वाउचर' : 'Manage Certificates'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'परिपक्वता सील व भुगतान वाउचर' : 'Maturity seals & vouchers'}</p>
+                        </div>
+                      </label>
+
+                      <label className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-900/60 hover:bg-slate-900 border border-slate-800 cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={permManageTargets}
+                          onChange={(e) => setPermManageTargets(e.target.checked)}
+                          className="rounded text-cyan-500 focus:ring-cyan-400 w-4 h-4 accent-cyan-500"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-white">{isHi ? 'शाखा लक्ष्य (Targets)' : 'Manage Targets'}</p>
+                          <p className="text-[9px] text-slate-400">{isHi ? 'साप्ताहिक, मासिक व वार्षिक लक्ष्य' : 'Branch targets & milestones'}</p>
                         </div>
                       </label>
                     </div>

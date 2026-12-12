@@ -838,7 +838,7 @@ export async function generateGCapEbookPdf({
     y = drawKeyValueGrid(
       ctx,
       [
-        { label: isHi ? 'GP रूपांतरण दर (Swap Rate)' : 'Live GP Conversion Rate', value: `₹1 = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP`, mono: true },
+        { label: isHi ? 'GP रूपांतरण दर (Swap Rate)' : 'Live GP Conversion Rate', value: `1 CP = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP`, mono: true },
         { label: isHi ? 'आधिकारिक बैंक' : 'Official Company Bank', value: `${bankName} (${companyProfile.bankBranch || 'Commercial Branch'})` },
         { label: isHi ? 'बैंक खाता संख्या' : 'Bank Account Number', value: bankAcc, mono: true },
         { label: isHi ? 'IFSC कोड' : 'IFSC Code', value: bankIfsc, mono: true },
@@ -951,7 +951,7 @@ export async function generateGCapEbookPdf({
       ? [
           ['चरण 01 • पंजीकरण व KYC', 'मोबाइल नंबर, ईमेल, PAN तथा आधार सत्यापन और व्यक्तिगत बैंक खाता विवरण सुरक्षित दर्ज करें।'],
           ['चरण 02 • फंड जमा (Deposit)', 'कंपनी के Axis Bank / UPI पर भुगतान करें और 12-अंकीय UTR जमा कर एडमिन अनुमोदन प्राप्त करें।'],
-          ['चरण 03 • GP स्वैप (Cash → GP)', `वर्तमान एक्सचेंज दर (₹1 = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP) पर कैश को G-Points में बदलें।`],
+          ['चरण 03 • GP स्वैप (CP → GP)', `वर्तमान एक्सचेंज दर (1 CP = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP) पर CP को G-Points में बदलें।`],
           ['चरण 04 • प्लान सक्रियण', '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल दैनिक जमा RD या 1–5 साल FD चुनें।'],
           ['चरण 05 • लाइव कमाई ट्रैकिंग', '24 घंटे के लॉक के बाद हर 6-घंटे के स्लैब (या RD/FD अनुसूची) पर अर्जित लाभ लाइव देखें।'],
           ['चरण 06 • प्रमाणपत्र व निकासी', 'निर्धारित निकासी खिड़की में बैंक ट्रांसफर प्राप्त करें और परिपक्वता प्रमाणपत्र डाउनलोड करें।'],
@@ -959,7 +959,7 @@ export async function generateGCapEbookPdf({
       : [
           ['Step 01 • Onboarding & KYC', 'Register credentials, verify Phone/PAN/Aadhaar, and bind your primary settlement bank account.'],
           ['Step 02 • Treasury Deposit', 'Transfer funds to GCap Axis Bank / UPI and submit the 12-digit UTR for verification.'],
-          ['Step 03 • G-Points Swap', `Convert approved cash balance into G-Points at live exchange rate (₹1 = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP).`],
+          ['Step 03 • G-Points Swap', `Convert approved CP balance into G-Points at live exchange rate (1 CP = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP).`],
           ['Step 04 • Scheme Activation', 'Activate 641D Short Term, 365D Long Term, 1-Year Daily RD, or 1–5 Year Fixed Deposit.'],
           ['Step 05 • Automated Settlement', 'Track cycle payouts after the 24h verification lock or monthly/maturity schedule in real time.'],
           ['Step 06 • Voucher & Maturity', 'Download itemized payment vouchers, signed Maturity Certificates, and withdraw to your bank.'],

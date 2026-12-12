@@ -105,14 +105,14 @@ const COMMERCIAL_CHAPTERS: CommercialChapter[] = [
     durationSec: 34,
     timeLabel: '1:48',
     badge: '04 • AXIS BANK & GP SWAP',
-    titleHi: 'तुरंत UPI / Axis Bank जमा और GP स्वैप (₹1 = 0.98 GP)',
+    titleHi: 'तुरंत UPI / Axis Bank जमा और GP स्वैप (1 CP = 0.98 GP)',
     titleEn: 'Instant UPI / Axis Bank Deposit & GP Swap',
     summaryHi:
-      'Axis Bank Ltd. A/C: 924010008662307 | IFSC: UTIB0001219 | UPI: 8603504808@axisbank • 12-अंक UTR अपलोड करें और ₹1 = 0.98 GP रेट से तुरंत शुरू करें।',
+      'Axis Bank Ltd. A/C: 924010008662307 | IFSC: UTIB0001219 | UPI: 8603504808@axisbank • 12-अंक UTR अपलोड करें और 1 CP = 0.98 GP रेट से तुरंत शुरू करें।',
     summaryEn:
-      'Axis Bank Ltd. A/C: 924010008662307 | IFSC: UTIB0001219 | UPI: 8603504808@axisbank • 12-digit UTR verification & ₹1 = 0.98 GP instant swap.',
+      'Axis Bank Ltd. A/C: 924010008662307 | IFSC: UTIB0001219 | UPI: 8603504808@axisbank • 12-digit UTR verification & 1 CP = 0.98 GP instant swap.',
     voiceText:
-      'कंपनी के आधिकारिक एक्सिस बैंक खाते या यूपीआई आईडी पर जमा कर 12-अंक UTR नंबर दर्ज करें और ₹1 = 0.98 GP के पारदर्शी रेट पर तुरंत निवेश शुरू करें।',
+      'कंपनी के आधिकारिक एक्सिस बैंक खाते या यूपीआई आईडी पर जमा कर 12-अंक UTR नंबर दर्ज करें और 1 CP = 0.98 GP के पारदर्शी रेट पर तुरंत निवेश शुरू करें।',
     imageUrl: '/assets/commercial/scene4_upi.jpg',
     audioUrl: '/assets/audio/scene_4.wav',
   },

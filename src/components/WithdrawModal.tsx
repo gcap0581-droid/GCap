@@ -16,7 +16,7 @@ import {
   Send,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { Language, Wallet, AppRules, WithdrawalSource, UserProfile, Transaction } from '../types';
+import { Language, Wallet, AppRules, WithdrawalSource, UserProfile, Transaction, ActiveInvestment } from '../types';
 import { formatINR, formatGP, formatCP, getStoredBankDetails, setStoredBankDetails } from '../utils/storage';
 import { apiSaveBankDetails } from '../utils/centralSync';
 import { BankAccountDetails } from '../types';
@@ -29,6 +29,7 @@ interface WithdrawModalProps {
   language: Language;
   rules?: AppRules;
   currentUser?: UserProfile | null;
+  investments?: ActiveInvestment[];
   onWithdrawSuccess: (
     amount: number,
     destination: string,
@@ -47,6 +48,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   language,
   rules,
   currentUser,
+  investments = [],
   onWithdrawSuccess,
   onOpenSwap,
   lockedDailyDepositSummary,
@@ -69,29 +71,37 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   // Real calendar day of the month
   const realDate = new Date();
   const realDay = realDate.getDate();
+  const currentDay = realDay;
 
-  // Date Simulation / Testing mode state (default null = real date)
-  const [simulatedDay, setSimulatedDay] = useState<number | null>(null);
-  const currentDay = simulatedDay !== null ? simulatedDay : realDay;
+  // Plan detection: Royalty ONLY exists in Long Term Plan (never in Short Term, Daily Deposit RD, or Fixed Deposit FD)
+  const activeOrRecentPlans = investments.filter((i) => i.status !== 'COMPLETED');
+  const relevantPlans = activeOrRecentPlans.length > 0 ? activeOrRecentPlans : investments;
+  const hasLongTermPlan = relevantPlans.some((i) => i.planId === 'long-term' || Boolean(i.royaltyStage));
+  const hasShortTermPlan = relevantPlans.some((i) => i.planId === 'short-term');
+  const hasDailyDepositPlan = relevantPlans.some((i) => i.planId === 'daily-deposit');
+  const hasFixedDepositPlan = relevantPlans.some((i) => i.planId === 'fixed-deposit');
+  const hasRoyaltyStagePlan = relevantPlans.some(
+    (i) => i.planId === 'long-term' && (i.royaltyStage === '1461D_LOCK' || i.royaltyStage === '1825D_ROYALTY')
+  );
 
   // Rule 1: Earning CP withdrawal window is active ONLY on 1st to 5th of every month
   const isEarningWindowActive = currentDay >= 1 && currentDay <= 5;
 
-  // Rule 2: Royalty CP withdrawal window is active ONLY on 6th to 10th of every month
-  const isRoyaltyWindowActive = currentDay >= 6 && currentDay <= 10;
+  // Rule 2: Royalty CP withdrawal window (Long Term ONLY) is active ONLY on 6th to 10th of every month
+  const isRoyaltyWindowActive = hasLongTermPlan && currentDay >= 6 && currentDay <= 10;
 
-  // Rule 3: ONLY CP (Main Deposited CP, Plan Earning CP, Royalty CP) is withdrawable. Collected GP must convert to CP first.
+  // Rule 3: ONLY CP (Main Deposited CP, Plan Earning CP, Long-Term Royalty CP) is withdrawable. Collected GP must convert to CP first.
   const totalUserCp = Math.max(0, Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0)) * 100) / 100);
   const convertedEarningCp = Math.min(totalUserCp, Math.max(0, wallet.earningCpBalance ?? 0));
-  const convertedRoyaltyCp = Math.max(0, wallet.royaltyCpBalance || 0);
+  const convertedRoyaltyCp = hasLongTermPlan ? Math.max(0, wallet.royaltyCpBalance || 0) : 0;
   const unconvertedPlanGp = Math.max(0, wallet.totalEarned || 0);
-  const unconvertedRoyaltyGp = Math.max(0, wallet.royaltyEarned || 0);
+  const unconvertedRoyaltyGp = hasLongTermPlan ? Math.max(0, wallet.royaltyEarned || 0) : 0;
   const mainCpAvailable = Math.max(0, Math.round((totalUserCp - convertedEarningCp) * 100) / 100);
-  const hasRoyalty = convertedRoyaltyCp > 0 || unconvertedRoyaltyGp > 0;
+  const showRoyaltyCard = hasLongTermPlan && (hasRoyaltyStagePlan || convertedRoyaltyCp > 0 || unconvertedRoyaltyGp > 0);
 
   // Default active tab based on which window & CP balance is available
   const [withdrawalSource, setWithdrawalSource] = useState<WithdrawalSource>(
-    isRoyaltyWindowActive && convertedRoyaltyCp > 0
+    showRoyaltyCard && isRoyaltyWindowActive && convertedRoyaltyCp > 0
       ? 'ROYALTY'
       : isEarningWindowActive && convertedEarningCp > 0
       ? 'EARNING'
@@ -247,7 +257,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     if (isOpen) {
       if (justOpened) {
         const defaultSrc: WithdrawalSource =
-          isRoyaltyWindowActive && convertedRoyaltyCp > 0
+          showRoyaltyCard && isRoyaltyWindowActive && convertedRoyaltyCp > 0
             ? 'ROYALTY'
             : isEarningWindowActive && convertedEarningCp > 0
             ? 'EARNING'
@@ -471,18 +481,29 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               <ArrowUpRight className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-white">
-                  {isHi ? 'फंड निकासी (Withdrawal Center)' : 'Withdrawal Center (Earnings & Royalty)'}
-                </h3>
-                <span className="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold font-mono">
-                  {isHi ? `आज: ${currentDay} तारीख` : `Today: Day ${currentDay}`}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <h3 className="text-base font-bold text-white">
                 {isHi
-                  ? 'अर्निंग (1-5 तारीख) | रॉयल्टी (6-10 तारीख) — सटीक तारीख नियम'
-                  : 'Earnings: 1st - 5th | Royalty: 6th - 10th of every month'}
+                  ? 'फंड निकासी (Withdrawal Center)'
+                  : showRoyaltyCard
+                  ? 'Withdrawal Center (Plans & Royalty)'
+                  : 'Withdrawal Center'}
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {hasLongTermPlan
+                  ? (isHi
+                      ? 'अर्निंग: 1–5 तारीख | लॉन्ग टर्म रॉयल्टी: 6–10 तारीख | मुख्य CP: कभी भी'
+                      : 'Plan Earnings: 1st–5th | Long-Term Royalty: 6th–10th | Main CP: Anytime')
+                  : hasShortTermPlan
+                  ? (isHi
+                      ? 'शॉर्ट टर्म अर्निंग: हर महीने 1–5 तारीख | मुख्य CP: कभी भी'
+                      : 'Short Term Earnings: 1st–5th monthly | Main CP: Anytime')
+                  : hasDailyDepositPlan || hasFixedDepositPlan
+                  ? (isHi
+                      ? 'RD / FD प्लान: परिपक्वता तिथि पूर्ण होने पर | मुख्य CP: कभी भी'
+                      : 'RD / FD Plan: At Maturity Date | Main CP: Anytime')
+                  : (isHi
+                      ? 'आपके प्लान के अनुसार निकासी तिथि | मुख्य CP: कभी भी'
+                      : 'Plan-based Withdrawal Dates | Main CP: Anytime')}
               </p>
             </div>
           </div>
@@ -574,59 +595,113 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
             {/* Modal Body */}
             <div className="p-6 overflow-y-auto space-y-5">
 
-          {/* Quick Date Simulator Switch for Seamless Verification */}
-          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs">
-            <div className="flex items-center gap-2 text-slate-400">
+          {/* Plan-wise Withdrawal Date Schedule (Only shows dates applicable to user's plans; Royalty strictly for Long Term only) */}
+          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+            <div className="flex items-center gap-2 border-b border-slate-800/80 pb-2 text-slate-200 font-bold">
               <Calendar className="w-4 h-4 text-purple-400 shrink-0" />
-              <span className="font-semibold text-slate-300">
-                {isHi ? 'तारीख परीक्षण मोड (Simulator):' : 'Date Window Simulator:'}
+              <span>
+                {isHi ? 'आपके प्लान के अनुसार निकासी तिथि:' : 'Withdrawal Dates By Your Plan:'}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => setSimulatedDay(null)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                  simulatedDay === null
-                    ? 'bg-purple-600 text-white shadow-sm'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                }`}
-              >
-                {isHi ? `वास्तविक (${realDay} तारीख)` : `Real (${realDay}th)`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSimulatedDay(3)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                  simulatedDay === 3
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                }`}
-              >
-                {isHi ? '1-5 तारीख (अर्निंग ON)' : 'Day 1-5 (Earning ON)'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSimulatedDay(8)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                  simulatedDay === 8
-                    ? 'bg-amber-600 text-white shadow-sm'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                }`}
-              >
-                {isHi ? '6-10 तारीख (रॉयल्टी ON)' : 'Day 6-10 (Royalty ON)'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSimulatedDay(15)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                  simulatedDay === 15
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                }`}
-              >
-                {isHi ? '11-31 तारीख (सभी OFF)' : 'Day 11-31 (OFF)'}
-              </button>
+
+            <div className="space-y-1.5">
+              {relevantPlans.length > 0 ? (
+                relevantPlans.map((inv) => {
+                  const isLong = inv.planId === 'long-term' || Boolean(inv.royaltyStage);
+                  const isShort = inv.planId === 'short-term';
+                  const isRd = inv.planId === 'daily-deposit';
+                  const isFd = inv.planId === 'fixed-deposit';
+                  const durationDays = Number(inv.durationDays || (isShort ? 641 : isRd ? 360 : isFd ? 1825 : 365));
+                  const activationTs = Number(inv.activationTimestamp || (inv.startDate ? new Date(inv.startDate).getTime() : Date.now()));
+                  const parsedEndTs = inv.endDate ? new Date(inv.endDate).getTime() : NaN;
+                  const maturityTs = Number.isFinite(parsedEndTs) && parsedEndTs > 0
+                    ? parsedEndTs
+                    : activationTs + durationDays * 86400000;
+                  const maturityStr = new Date(maturityTs).toLocaleDateString(isHi ? 'hi-IN' : 'en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  });
+
+                  let scheduleText = '';
+                  let isReady = false;
+
+                  if (isShort) {
+                    scheduleText = isHi
+                      ? `अर्निंग CP: हर माह 1–5 तारीख • मूलधन वापसी: ${maturityStr}`
+                      : `Earnings CP: 1st–5th monthly • Principal: ${maturityStr}`;
+                    isReady = isEarningWindowActive || Boolean(inv.isMatured);
+                  } else if (isLong) {
+                    if (inv.royaltyStage === '1825D_ROYALTY') {
+                      scheduleText = isHi
+                        ? `लॉन्ग टर्म रॉयल्टी CP: हर माह 6–10 तारीख`
+                        : `Long-Term Royalty CP: 6th–10th monthly`;
+                      isReady = isRoyaltyWindowActive;
+                    } else if (inv.royaltyStage === '1461D_LOCK') {
+                      scheduleText = isHi
+                        ? `1461D लॉक परिपक्वता: ${maturityStr} (रॉयल्टी चरण 6–10 तारीख)`
+                        : `1461D Lock Maturity: ${maturityStr} (Royalty phase 6th–10th)`;
+                      isReady = Boolean(inv.isMatured);
+                    } else {
+                      scheduleText = isHi
+                        ? `अर्निंग CP: 1–5 तारीख • रॉयल्टी (लॉन्ग टर्म): 6–10 तारीख • परिपक्वता: ${maturityStr}`
+                        : `Earnings CP: 1st–5th • Long-Term Royalty: 6th–10th • Maturity: ${maturityStr}`;
+                      isReady = isEarningWindowActive;
+                    }
+                  } else if (isRd) {
+                    scheduleText = isHi
+                      ? `1 साल (360 दिन) RD परिपक्वता पर निकासी: ${maturityStr}`
+                      : `1-Year (360d) RD unlocks at maturity: ${maturityStr}`;
+                    isReady = Boolean(inv.isMatured) || Date.now() >= maturityTs;
+                  } else {
+                    const years = Math.max(1, Math.round(durationDays / 365));
+                    scheduleText = isHi
+                      ? `${years} साल FD परिपक्वता पर निकासी: ${maturityStr}`
+                      : `${years}-Year FD unlocks at maturity: ${maturityStr}`;
+                    isReady = Boolean(inv.isMatured) || Date.now() >= maturityTs;
+                  }
+
+                  return (
+                    <div
+                      key={inv.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-2.5 py-2 rounded-lg bg-slate-900/80 border border-slate-800/80"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-white truncate">
+                          {isHi ? inv.planNameHi || inv.planName : inv.planName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                          {scheduleText}
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 self-start sm:self-center ${
+                          isReady
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-slate-800 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        {isReady ? (isHi ? '🟢 निकासी चालू' : '🟢 Open Now') : (isHi ? '🔒 तय तिथि पर' : '🔒 Scheduled')}
+                      </span>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="px-2.5 py-2 rounded-lg bg-slate-900/80 border border-slate-800/80 text-[11px] text-slate-300">
+                  {isHi
+                    ? '641D शॉर्ट टर्म / 365D लॉन्ग टर्म अर्निंग: हर माह 1–5 तारीख • RD / FD: परिपक्वता तिथि पर निकासी'
+                    : '641D Short Term / 365D Long Term Earnings: 1st–5th monthly • RD / FD: At maturity date'}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/25 text-[11px]">
+                <span className="text-emerald-300 font-semibold">
+                  {isHi ? 'मुख्य / जमा CP बैलेंस:' : 'Main / Deposited CP:'}
+                </span>
+                <span className="text-emerald-400 font-bold">
+                  {isHi ? 'कभी भी (24×7) निकासी योग्य' : 'Anytime (24×7) Withdrawable'}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -675,7 +750,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className={`grid grid-cols-1 ${showRoyaltyCard ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
               {/* Option A: Converted Earning CP */}
               <div
                 onClick={() => handleSelectSource('EARNING')}
@@ -723,8 +798,8 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                 </div>
               </div>
 
-              {/* Option B: Converted Royalty CP */}
-              {hasRoyalty ? (
+              {/* Option B: Converted Royalty CP (Strictly Long Term Plans ONLY) */}
+              {showRoyaltyCard && (
                 <div
                   onClick={() => handleSelectSource('ROYALTY')}
                   className={`p-4 rounded-xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
@@ -743,7 +818,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                           {isHi ? 'रॉयल्टी CP बैलेंस' : 'Royalty CP Balance'}
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
-                          {isHi ? '6 से 10 तारीख' : '6th - 10th'}
+                          {isHi ? '6 से 10 तारीख (लॉन्ग टर्म)' : '6th - 10th (Long Term)'}
                         </span>
                       </div>
                     </div>
@@ -765,22 +840,10 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                     </span>
                     <p className="text-[10px] text-slate-400 mt-1">
                       {isHi
-                        ? (unconvertedRoyaltyGp > 0 ? `रॉयल्टी ${formatGP(unconvertedRoyaltyGp)} बाकी है` : 'कन्वर्टेड रॉयल्टी CP')
-                        : (unconvertedRoyaltyGp > 0 ? `${formatGP(unconvertedRoyaltyGp)} pending GP→CP` : 'Converted Royalty CP')}
+                        ? (unconvertedRoyaltyGp > 0 ? `रॉयल्टी ${formatGP(unconvertedRoyaltyGp)} बाकी है` : 'कन्वर्टेड लॉन्ग टर्म रॉयल्टी CP')
+                        : (unconvertedRoyaltyGp > 0 ? `${formatGP(unconvertedRoyaltyGp)} pending GP→CP` : 'Converted Long-Term Royalty CP')}
                     </p>
                   </div>
-                </div>
-              ) : (
-                <div className="p-4 rounded-xl border border-slate-800/80 bg-slate-950/40 flex flex-col justify-center text-slate-500 text-xs">
-                  <div className="flex items-center gap-2 mb-1 text-slate-400 font-semibold">
-                    <Award className="w-4 h-4 text-slate-500" />
-                    <span>{isHi ? 'रॉयल्टी CP बैलेंस' : 'Royalty CP'}</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">
-                    {isHi
-                      ? 'वर्तमान में कोई रॉयल्टी CP नहीं है।'
-                      : 'No royalty CP bonuses generated.'}
-                  </p>
                 </div>
               )}
 
