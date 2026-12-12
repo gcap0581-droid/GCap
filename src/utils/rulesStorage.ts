@@ -43,7 +43,7 @@ export const DEFAULT_GCAP_RULES: AppRules = {
   shortTerm6hRate: 0.041,
   longTerm6hRate: 0.033,
   supportEmail: 'support@gcapopc.com',
-  supportPhone: '+91 98000 12345',
+  supportPhone: '+91 8603504808',
   adminWhatsAppNumber: '+91 8603504808',
   lastUpdated: '2026-09-29',
   companyUpiId: '8603504808@axisbank',
@@ -104,6 +104,9 @@ export function getStoredRules(): AppRules {
     }
     if (!rules.gpToCpRate || Number(rules.gpToCpRate) <= 0) {
       rules.gpToCpRate = 1;
+    }
+    if (!rules.supportPhone || rules.supportPhone.includes('98000 12345') || rules.supportPhone.includes('9800012345') || rules.supportPhone.includes('8503504808')) {
+      rules.supportPhone = '+91 8603504808';
     }
 
     // Save back to v2 storage key

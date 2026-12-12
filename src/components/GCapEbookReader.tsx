@@ -954,7 +954,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                     {isHi ? 'हेल्पलाइन फोन' : 'Support Phone'}
                   </div>
                   <div className={`font-mono font-bold mt-0.5 ${surfaceText}`}>
-                    {liveProfile.supportPhone || liveRules.supportPhone || '+91 8503504808'}
+                    {liveProfile.supportPhone || liveRules.supportPhone || '+91 8603504808'}
                   </div>
                 </div>
               </div>

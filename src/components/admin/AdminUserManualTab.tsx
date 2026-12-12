@@ -764,7 +764,7 @@ export const AdminUserManualTab: React.FC<AdminUserManualTabProps> = ({
           <div className="space-y-1 text-left max-w-md">
             <div className="font-black text-sm text-white print:text-black tracking-tight">{profile.companyName}</div>
             <div>कॉर्पोरेट ईमेल: <span className="text-emerald-400 print:text-black font-mono font-semibold">{profile.supportEmail || 'support@gcapopc.com'}</span></div>
-            <div>हेल्पलाइन फोन: <span className="text-amber-300 print:text-black font-mono font-semibold">{profile.supportPhone || '+91 8503504808'}</span></div>
+            <div>हेल्पलाइन फोन: <span className="text-amber-300 print:text-black font-mono font-semibold">{profile.supportPhone || '+91 8603504808'}</span></div>
             <div className="text-[10px] text-slate-400 print:text-slate-600 leading-snug">पंजीकृत कार्यालय: {profile.registeredAddress}</div>
             <div className="text-[10px] text-slate-500 font-mono">CIN: {profile.cin} • PAN: {profile.pan}</div>
           </div>

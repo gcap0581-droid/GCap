@@ -22,8 +22,10 @@ import {
   RefreshCw,
   KeyRound,
 } from 'lucide-react';
-import { Language, UserProfile, BankAccountDetails } from '../types';
+import { Language, UserProfile, BankAccountDetails, CompanyProfile, AppRules } from '../types';
 import { getStoredBankDetails, setStoredBankDetails } from '../utils/storage';
+import { getStoredCompanyProfile } from '../utils/companyStorage';
+import { getStoredRules, getStoredAdminTxPassword, setStoredAdminTxPassword, saveStoredRules } from '../utils/rulesStorage';
 import { adminUpdateUser, adminUpdateUserAsync } from '../utils/authStorage';
 import { apiSaveBankDetails } from '../utils/centralSync';
 import { audioAnnouncer } from '../utils/audioAnnouncer';
@@ -43,6 +45,9 @@ interface ProfileModalProps {
   onClose: () => void;
   currentUser: UserProfile | null;
   language: Language;
+  companyProfile?: CompanyProfile | null;
+  rules?: AppRules | null;
+  onUpdateRules?: (rules: AppRules) => void;
   onLanguageChange?: (lang: Language) => void;
   onUpdateCurrentUser?: (updated: UserProfile) => void;
 }
@@ -54,6 +59,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onClose,
   currentUser,
   language,
+  companyProfile,
+  rules,
+  onUpdateRules,
   onLanguageChange,
   onUpdateCurrentUser,
 }) => {
@@ -71,10 +79,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [ifscCode, setIfscCode] = useState('');
   const [upiId, setUpiId] = useState('');
 
-  // Password Change State
+  // Password Change State (Login & Transaction)
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  const [newTxPassword, setNewTxPassword] = useState('');
+  const [confirmTxPassword, setConfirmTxPassword] = useState('');
+  const [showTxPassword, setShowTxPassword] = useState(false);
 
   // KYC State
   const [panNumber, setPanNumber] = useState('');
@@ -115,9 +127,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   useEffect(() => {
     if (currentUser) {
-      setEmail(currentUser.email || '');
+      const effectiveCompany = companyProfile || getStoredCompanyProfile();
+      const effectiveRules = rules || getStoredRules();
+      const isAdminUser =
+        currentUser.role === 'ADMIN' ||
+        currentUser.id === 'usr-admin-01' ||
+        (currentUser.loginId || '').toLowerCase() === 'admin';
+
+      setEmail(currentUser.email || (isAdminUser ? (effectiveCompany?.supportEmail || effectiveRules?.supportEmail || '') : ''));
+      setAddress(currentUser.address || (isAdminUser ? (effectiveCompany?.registeredAddress || '') : ''));
       setNewPassword('');
       setConfirmPassword('');
+      setNewTxPassword('');
+      setConfirmTxPassword('');
       setError('');
       setSuccessMessage('');
 
@@ -134,19 +156,54 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setIsPhoneVerified(currentUser.isPhoneVerified || false);
       setIsPhoneOtpSent(false);
 
-      // Load saved bank details
-      const stored = currentUser.bankDetails || getStoredBankDetails(currentUser.id);
-      if (stored) {
-        setAccountHolder(stored.accountHolder || currentUser.name || '');
-        setBankName(stored.bankName || '');
-        setAccountNumber(stored.accountNumber || '');
-        setIfscCode(stored.ifscCode || '');
-        setUpiId(stored.upiId || '');
-      } else {
-        setAccountHolder(currentUser.name || '');
+      // Load saved bank details across all user ID/login/phone aliases
+      const cleanDigits = String(currentUser.phone || '').replace(/[^0-9]/g, '');
+      const cleanPhone10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
+      const bankCandidates: Partial<BankAccountDetails>[] = [
+        currentUser.bankDetails,
+        getStoredBankDetails(currentUser.id),
+        currentUser.loginId ? getStoredBankDetails(currentUser.loginId) : null,
+        cleanPhone10 ? getStoredBankDetails(cleanPhone10) : null,
+        currentUser.phone ? getStoredBankDetails(currentUser.phone) : null,
+      ].filter((b): b is BankAccountDetails => Boolean(b && typeof b === 'object'));
+
+      const firstVal = (getter: (b: Partial<BankAccountDetails>) => string | undefined) => {
+        for (const item of bankCandidates) {
+          const val = getter(item);
+          if (val && String(val).trim()) return String(val).trim();
+        }
+        return '';
+      };
+
+      let resolvedHolder = firstVal((b) => b.accountHolder);
+      let resolvedBankName = firstVal((b) => b.bankName);
+      let resolvedAccountNo = firstVal((b) => b.accountNumber);
+      let resolvedIfsc = firstVal((b) => b.ifscCode);
+      let resolvedUpi = firstVal((b) => b.upiId);
+
+      // For Admin account, populate active Company Bank & UPI details if personal admin bank fields are not separately set
+      const hasPersonalBank = Boolean(resolvedBankName || resolvedAccountNo || resolvedIfsc || resolvedUpi);
+      if (isAdminUser && !hasPersonalBank) {
+        resolvedHolder =
+          effectiveCompany?.companyBankAccountHolder ||
+          effectiveRules?.companyBankAccountHolder ||
+          effectiveCompany?.companyName ||
+          resolvedHolder ||
+          currentUser.name ||
+          '';
+        resolvedBankName = effectiveCompany?.bankName || effectiveRules?.companyBankName || '';
+        resolvedAccountNo = effectiveCompany?.bankAccountNumber || effectiveRules?.companyBankAccountNumber || '';
+        resolvedIfsc = effectiveCompany?.bankIfsc || effectiveRules?.companyBankIfsc || '';
+        resolvedUpi = effectiveCompany?.companyUpiId || effectiveRules?.companyUpiId || '';
       }
+
+      setAccountHolder(resolvedHolder || currentUser.name || '');
+      setBankName(resolvedBankName);
+      setAccountNumber(resolvedAccountNo);
+      setIfscCode(resolvedIfsc);
+      setUpiId(resolvedUpi);
     }
-  }, [currentUser, isOpen]);
+  }, [currentUser, isOpen, companyProfile, rules]);
 
   if (!isOpen || !currentUser) return null;
 
@@ -164,20 +221,42 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       return;
     }
 
-    // If new password is provided, validate
+    const isAdminUser =
+      currentUser.role === 'ADMIN' ||
+      currentUser.id === 'usr-admin-01' ||
+      (currentUser.loginId || '').toLowerCase() === 'admin';
+
+    // Handle Security tab submission (Login Password and/or Transaction Password)
     const trimmedPass = newPassword.trim();
+    const trimmedTxPass = newTxPassword.trim();
     if (activeMenu === 'SECURITY') {
-      if (!trimmedPass) {
-        setError(isHi ? 'कृपया नया पासवर्ड दर्ज करें।' : 'Please enter a new password.');
+      if (!trimmedPass && !trimmedTxPass) {
+        setError(
+          isHi
+            ? 'कृपया नया लॉगिन पासवर्ड या ट्रांजेक्शन पासवर्ड दर्ज करें।'
+            : 'Please enter a new Login Password or Transaction Password.'
+        );
         return;
       }
-      if (trimmedPass.length < 4) {
-        setError(isHi ? 'पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।' : 'Password must be at least 4 characters.');
-        return;
+      if (trimmedPass) {
+        if (trimmedPass.length < 4) {
+          setError(isHi ? 'लॉगिन पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।' : 'Login password must be at least 4 characters.');
+          return;
+        }
+        if (trimmedPass !== confirmPassword.trim()) {
+          setError(isHi ? 'दोनों लॉगिन पासवर्ड मेल नहीं खा रहे हैं।' : 'Login passwords do not match.');
+          return;
+        }
       }
-      if (trimmedPass !== confirmPassword.trim()) {
-        setError(isHi ? 'दोनों पासवर्ड मेल नहीं खा रहे हैं।' : 'Passwords do not match.');
-        return;
+      if (trimmedTxPass) {
+        if (trimmedTxPass.length < 4) {
+          setError(isHi ? 'ट्रांजेक्शन पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।' : 'Transaction password must be at least 4 characters.');
+          return;
+        }
+        if (trimmedTxPass !== confirmTxPassword.trim()) {
+          setError(isHi ? 'दोनों ट्रांजेक्शन पासवर्ड मेल नहीं खा रहे हैं।' : 'Transaction passwords do not match.');
+          return;
+        }
       }
     }
 
@@ -196,12 +275,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       address?: string;
       password?: string;
       passwordHash?: string;
+      transactionPassword?: string;
       bankDetails?: BankAccountDetails;
     } = {};
     let isPasswordChanged = false;
+    let isTxPasswordChanged = false;
 
     if (activeMenu === 'BANK') {
+      const cleanDigits = String(currentUser.phone || '').replace(/[^0-9]/g, '');
+      const cleanPhone10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
       setStoredBankDetails(currentUser.id, bankDetails);
+      if (currentUser.loginId) setStoredBankDetails(currentUser.loginId, bankDetails);
+      if (cleanPhone10) setStoredBankDetails(cleanPhone10, bankDetails);
       apiSaveBankDetails(currentUser.id, bankDetails).catch(() => {});
       updates.bankDetails = bankDetails;
     }
@@ -247,10 +332,27 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       }
     }
 
-    if (activeMenu === 'SECURITY' && trimmedPass) {
-      updates.password = trimmedPass;
-      updates.passwordHash = trimmedPass;
-      isPasswordChanged = true;
+    if (activeMenu === 'SECURITY') {
+      if (trimmedPass) {
+        updates.password = trimmedPass;
+        updates.passwordHash = trimmedPass;
+        isPasswordChanged = true;
+      }
+      if (trimmedTxPass) {
+        updates.transactionPassword = trimmedTxPass;
+        isTxPasswordChanged = true;
+        if (isAdminUser) {
+          setStoredAdminTxPassword(trimmedTxPass);
+          const baseRules = rules || getStoredRules();
+          const updatedRules: AppRules = {
+            ...baseRules,
+            adminTxPassword: trimmedTxPass,
+            lastUpdated: new Date().toISOString(),
+          };
+          saveStoredRules(updatedRules, true, true);
+          if (onUpdateRules) onUpdateRules(updatedRules);
+        }
+      }
     }
 
     if (Object.keys(updates).length > 0) {
@@ -265,19 +367,39 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       }).catch(() => {});
     }
 
-    if (isPasswordChanged) {
+    if (isPasswordChanged || isTxPasswordChanged) {
       // Trigger background audio announcement
       audioAnnouncer.announcePasswordChange({
         userName: currentUser.name,
         language: isHi ? 'hi' : 'en',
       });
-      setNewPassword('');
-      setConfirmPassword('');
-      setSuccessMessage(
-        isHi
-          ? '✅ नया पासवर्ड सफलतापूर्वक बदल दिया गया है और एडमिन पैनल में तुरंत अपडेट हो गया है!'
-          : '✅ Password changed successfully and updated in Admin panel instantly!'
-      );
+      if (isPasswordChanged) {
+        setNewPassword('');
+        setConfirmPassword('');
+      }
+      if (isTxPasswordChanged) {
+        setNewTxPassword('');
+        setConfirmTxPassword('');
+      }
+      if (isPasswordChanged && isTxPasswordChanged) {
+        setSuccessMessage(
+          isHi
+            ? '✅ लॉगिन पासवर्ड और ट्रांजेक्शन पासवर्ड दोनों सफलतापूर्वक अपडेट हो गए हैं!'
+            : '✅ Both Login Password and Transaction Password updated successfully!'
+        );
+      } else if (isTxPasswordChanged) {
+        setSuccessMessage(
+          isHi
+            ? '✅ नया ट्रांजेक्शन पासवर्ड सफलतापूर्वक अपडेट हो गया है!'
+            : '✅ Transaction Password updated successfully!'
+        );
+      } else {
+        setSuccessMessage(
+          isHi
+            ? '✅ नया लॉगिन पासवर्ड सफलतापूर्वक बदल दिया गया है!'
+            : '✅ Login Password changed successfully!'
+        );
+      }
     } else if (activeMenu === 'BANK') {
       setSuccessMessage(isHi ? '✅ बैंक विवरण सफलतापूर्वक सुरक्षित हो गया!' : '✅ Bank details saved successfully!');
     } else if (activeMenu === 'KYC') {
@@ -509,9 +631,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <Building2 className="w-4 h-4 text-cyan-400" />
                       <span>{isHi ? '🏦 बैंक खाता व UPI विवरण (Bank & UPI Details)' : '🏦 Bank Account & UPI Payout Info'}</span>
                     </h4>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono font-bold">
-                      {isHi ? 'विथड्रॉल हेतु' : 'For Payouts'}
-                    </span>
+                    {Boolean(bankName.trim() || accountNumber.trim() || ifscCode.trim() || upiId.trim()) ? (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono font-bold">
+                        {isHi ? '✓ सक्रिय (Active)' : '✓ Active'}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono font-bold">
+                        {isHi ? 'विथड्रॉल हेतु' : 'For Payouts'}
+                      </span>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1031,26 +1159,170 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             )}
 
             {/* 3. SECURITY & PASSWORD MENU VIEW */}
-            {activeMenu === 'SECURITY' && (
-              <div className="space-y-4 animate-in fade-in duration-150">
-                <div className="p-4 rounded-xl bg-slate-950/60 border border-amber-500/30 space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-amber-500/20">
-                    <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                      <Key className="w-4 h-4 text-amber-400" />
-                      <span>{isHi ? '🔐 नया पासवर्ड बदलें (Change Password)' : '🔐 Change Account Password'}</span>
-                    </h4>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 font-mono">
-                      SECURITY
-                    </span>
-                  </div>
+            {activeMenu === 'SECURITY' && (() => {
+              const isAdminAccount =
+                currentUser.role === 'ADMIN' ||
+                currentUser.id === 'usr-admin-01' ||
+                (currentUser.loginId || '').toLowerCase() === 'admin';
+              const hasTxPassSet = isAdminAccount
+                ? Boolean(rules?.adminTxPassword || getStoredAdminTxPassword())
+                : Boolean(currentUser.transactionPassword);
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* New Password */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
-                        {isHi ? 'नया पासवर्ड (New Password):' : 'New Password:'}
-                      </label>
-                      <div className="relative">
+              const handleLoginPassUpdate = () => {
+                setError('');
+                setSuccessMessage('');
+                const trimmedPass = newPassword.trim();
+                if (!trimmedPass) {
+                  setError(isHi ? 'कृपया नया लॉगिन पासवर्ड दर्ज करें।' : 'Please enter a new Login Password.');
+                  return;
+                }
+                if (trimmedPass.length < 4) {
+                  setError(isHi ? 'लॉगिन पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।' : 'Login password must be at least 4 characters.');
+                  return;
+                }
+                if (trimmedPass !== confirmPassword.trim()) {
+                  setError(isHi ? 'दोनों लॉगिन पासवर्ड मेल नहीं खा रहे हैं।' : 'Login passwords do not match.');
+                  return;
+                }
+                const pwdUpdates = { password: trimmedPass, passwordHash: trimmedPass };
+                const res = adminUpdateUser(currentUser.id, pwdUpdates);
+                if (res.success && res.user && onUpdateCurrentUser) {
+                  onUpdateCurrentUser(res.user);
+                }
+                adminUpdateUserAsync(currentUser.id, pwdUpdates).then((asyncRes) => {
+                  if (asyncRes && asyncRes.success && asyncRes.user && onUpdateCurrentUser) {
+                    onUpdateCurrentUser(asyncRes.user);
+                  }
+                }).catch(() => {});
+
+                audioAnnouncer.announcePasswordChange({
+                  userName: currentUser.name,
+                  language: isHi ? 'hi' : 'en',
+                });
+                setNewPassword('');
+                setConfirmPassword('');
+                setSuccessMessage(
+                  isHi
+                    ? '✅ नया लॉगिन पासवर्ड सफलतापूर्वक अपडेट हो गया है!'
+                    : '✅ Login Password updated successfully!'
+                );
+                setIsSaved(true);
+                setTimeout(() => {
+                  setIsSaved(false);
+                  setSuccessMessage('');
+                }, 4000);
+              };
+
+              const handleTxPassUpdate = () => {
+                setError('');
+                setSuccessMessage('');
+                const trimmedTx = newTxPassword.trim();
+                if (!trimmedTx) {
+                  setError(isHi ? 'कृपया नया ट्रांजेक्शन पासवर्ड दर्ज करें।' : 'Please enter a new Transaction Password.');
+                  return;
+                }
+                if (trimmedTx.length < 4) {
+                  setError(isHi ? 'ट्रांजेक्शन पासवर्ड कम से कम 4 अक्षरों का होना चाहिए।' : 'Transaction password must be at least 4 characters.');
+                  return;
+                }
+                if (trimmedTx !== confirmTxPassword.trim()) {
+                  setError(isHi ? 'दोनों ट्रांजेक्शन पासवर्ड मेल नहीं खा रहे हैं।' : 'Transaction passwords do not match.');
+                  return;
+                }
+
+                if (isAdminAccount) {
+                  setStoredAdminTxPassword(trimmedTx);
+                  const baseRules = rules || getStoredRules();
+                  const updatedRules: AppRules = {
+                    ...baseRules,
+                    adminTxPassword: trimmedTx,
+                    lastUpdated: new Date().toISOString(),
+                  };
+                  saveStoredRules(updatedRules, true, true);
+                  if (onUpdateRules) onUpdateRules(updatedRules);
+                }
+
+                const txUpdates = { transactionPassword: trimmedTx };
+                const res = adminUpdateUser(currentUser.id, txUpdates);
+                if (res.success && res.user && onUpdateCurrentUser) {
+                  onUpdateCurrentUser(res.user);
+                }
+                adminUpdateUserAsync(currentUser.id, txUpdates).then((asyncRes) => {
+                  if (asyncRes && asyncRes.success && asyncRes.user && onUpdateCurrentUser) {
+                    onUpdateCurrentUser(asyncRes.user);
+                  }
+                }).catch(() => {});
+
+                audioAnnouncer.announcePasswordChange({
+                  userName: currentUser.name,
+                  language: isHi ? 'hi' : 'en',
+                });
+                setNewTxPassword('');
+                setConfirmTxPassword('');
+                setSuccessMessage(
+                  isHi
+                    ? '✅ नया ट्रांजेक्शन पासवर्ड सफलतापूर्वक अपडेट हो गया है!'
+                    : '✅ Transaction Password updated successfully!'
+                );
+                setIsSaved(true);
+                setTimeout(() => {
+                  setIsSaved(false);
+                  setSuccessMessage('');
+                }, 4000);
+              };
+
+              return (
+                <div className="space-y-4 animate-in fade-in duration-150">
+                  {/* CARD 1: LOGIN PASSWORD */}
+                  <div className="p-4 rounded-xl bg-slate-950/60 border border-amber-500/30 space-y-3">
+                    <div className="flex items-center justify-between pb-2 border-b border-amber-500/20">
+                      <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Key className="w-4 h-4 text-amber-400" />
+                        <span>{isHi ? '🔐 लॉगिन पासवर्ड बदलें (Login Password)' : '🔐 Update Login Password'}</span>
+                      </h4>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-mono font-bold">
+                        LOGIN
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* New Login Password */}
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          {isHi ? 'नया लॉगिन पासवर्ड (New Login Password):' : 'New Login Password:'}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            inputMode="text"
+                            style={!showPassword ? { WebkitTextSecurity: 'disc' } as React.CSSProperties : undefined}
+                            autoComplete="one-time-code"
+                            data-lpignore="true"
+                            data-1p-ignore="true"
+                            data-form-type="other"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 pr-9 text-white text-xs focus:border-amber-400 focus:outline-none font-mono"
+                            placeholder={isHi ? 'नया लॉगिन पासवर्ड दर्ज करें' : 'Enter new login password'}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-200 cursor-pointer"
+                          >
+                            {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Confirm Login Password */}
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          {isHi ? 'लॉगिन पासवर्ड की पुष्टि (Confirm):' : 'Confirm Login Password:'}
+                        </label>
                         <input
                           type="text"
                           inputMode="text"
@@ -1062,62 +1334,127 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           autoCorrect="off"
                           autoCapitalize="none"
                           spellCheck={false}
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 pr-9 text-white text-xs focus:border-amber-400 focus:outline-none font-mono"
-                          placeholder={isHi ? 'नया पासवर्ड दर्ज करें' : 'Enter new password'}
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:border-amber-400 focus:outline-none font-mono"
+                          placeholder={isHi ? 'पुनः लॉगिन पासवर्ड दर्ज करें' : 'Re-enter login password'}
                         />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-200 cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
                       </div>
                     </div>
 
-                    {/* Confirm Password */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
-                        {isHi ? 'पासवर्ड की पुष्टि (Confirm Password):' : 'Confirm Password:'}
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="text"
-                        style={!showPassword ? { WebkitTextSecurity: 'disc' } as React.CSSProperties : undefined}
-                        autoComplete="one-time-code"
-                        data-lpignore="true"
-                        data-1p-ignore="true"
-                        data-form-type="other"
-                        autoCorrect="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:border-amber-400 focus:outline-none font-mono"
-                        placeholder={isHi ? 'पुनः नया पासवर्ड दर्ज करें' : 'Re-enter new password'}
-                      />
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="text-[11px] text-slate-400">
+                        {isHi
+                          ? 'अकाउंट लॉगिन हेतु मजबूत पासवर्ड दर्ज करें (कम से कम 4 अक्षर)।'
+                          : 'Used for account sign-in (minimum 4 characters).'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleLoginPassUpdate}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs tracking-wide shadow-lg shadow-amber-600/25 transition-all cursor-pointer"
+                      >
+                        <Key className="w-3.5 h-3.5" />
+                        {isHi ? 'लॉगिन पासवर्ड अपडेट करें' : 'Update Login Password'}
+                      </button>
                     </div>
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    {isHi
-                      ? 'सुरक्षा हेतु मजबूत पासवर्ड दर्ज करें (कम से कम 4 अक्षर)।'
-                      : 'Choose a strong password (at least 4 characters).'}
-                  </p>
-                </div>
 
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="submit"
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs tracking-wide shadow-lg shadow-amber-600/30 transition-all cursor-pointer"
-                  >
-                    <Key className="w-4 h-4" />
-                    {isHi ? 'नया पासवर्ड अपडेट करें' : 'Update Password'}
-                  </button>
+                  {/* CARD 2: TRANSACTION PASSWORD */}
+                  <div className="p-4 rounded-xl bg-slate-950/60 border border-cyan-500/30 space-y-3">
+                    <div className="flex items-center justify-between pb-2 border-b border-cyan-500/20">
+                      <h4 className="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Lock className="w-4 h-4 text-cyan-400" />
+                        <span>{isHi ? '🛡️ ट्रांजेक्शन पासवर्ड बदलें (Transaction Password)' : '🛡️ Update Transaction Password'}</span>
+                      </h4>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
+                        hasTxPassSet
+                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                          : 'bg-cyan-500/15 text-cyan-300'
+                      }`}>
+                        {hasTxPassSet ? (isHi ? '✓ सक्रिय' : '✓ ACTIVE') : 'TXN PIN'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* New Transaction Password */}
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          {isHi ? 'नया ट्रांजेक्शन पासवर्ड (New Txn Password):' : 'New Transaction Password:'}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            inputMode="text"
+                            style={!showTxPassword ? { WebkitTextSecurity: 'disc' } as React.CSSProperties : undefined}
+                            autoComplete="one-time-code"
+                            data-lpignore="true"
+                            data-1p-ignore="true"
+                            data-form-type="other"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            value={newTxPassword}
+                            onChange={(e) => setNewTxPassword(e.target.value)}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 pr-9 text-white text-xs focus:border-cyan-400 focus:outline-none font-mono"
+                            placeholder={isHi ? 'नया ट्रांजेक्शन पासवर्ड दर्ज करें' : 'Enter new transaction password'}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowTxPassword(!showTxPassword)}
+                            className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-200 cursor-pointer"
+                          >
+                            {showTxPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Confirm Transaction Password */}
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          {isHi ? 'ट्रांजेक्शन पासवर्ड की पुष्टि (Confirm):' : 'Confirm Transaction Password:'}
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="text"
+                          style={!showTxPassword ? { WebkitTextSecurity: 'disc' } as React.CSSProperties : undefined}
+                          autoComplete="one-time-code"
+                          data-lpignore="true"
+                          data-1p-ignore="true"
+                          data-form-type="other"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={confirmTxPassword}
+                          onChange={(e) => setConfirmTxPassword(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:border-cyan-400 focus:outline-none font-mono"
+                          placeholder={isHi ? 'पुनः ट्रांजेक्शन पासवर्ड दर्ज करें' : 'Re-enter transaction password'}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="text-[11px] text-slate-400">
+                        {isAdminAccount
+                          ? (isHi
+                              ? 'डिपॉजिट, विथड्रॉल अप्रूवल व फंड ट्रांसफर की सुरक्षा हेतु (कम से कम 4 अक्षर)।'
+                              : 'Authorizes deposit/withdrawal approvals & fund transfers (min 4 chars).')
+                          : (isHi
+                              ? 'निकासी व लेन-देन की सुरक्षा हेतु (कम से कम 4 अक्षर)।'
+                              : 'Secures withdrawals & account transactions (min 4 chars).')}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleTxPassUpdate}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs tracking-wide shadow-lg shadow-cyan-600/25 transition-all cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        {isHi ? 'ट्रांजेक्शन पासवर्ड अपडेट करें' : 'Update Transaction Password'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* 4. LANGUAGE SETTINGS MENU VIEW */}
             {activeMenu === 'LANGUAGE' && (

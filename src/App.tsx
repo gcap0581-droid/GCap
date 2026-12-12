@@ -30,12 +30,32 @@ const SocialMediaHubModal = lazy(() =>
 
 
 const AUTH_SESSION_KEY = 'gcap_active_session_v1';
+const LAST_ACTIVE_TS_KEY = 'gcap_last_active_ts';
+const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000;
+
+function clearStoredAuthSession() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(AUTH_SESSION_KEY);
+    localStorage.removeItem(LAST_ACTIVE_TS_KEY);
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } catch {}
+}
 
 function readInitialUserSession(): UserProfile | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(AUTH_SESSION_KEY);
-    return raw ? (JSON.parse(raw) as UserProfile) : null;
+    if (!raw) return null;
+    const lastTsRaw = localStorage.getItem(LAST_ACTIVE_TS_KEY);
+    if (lastTsRaw) {
+      const lastTs = parseInt(lastTsRaw, 10);
+      if (!Number.isNaN(lastTs) && Date.now() - lastTs >= INACTIVITY_TIMEOUT_MS) {
+        clearStoredAuthSession();
+        return null;
+      }
+    }
+    return JSON.parse(raw) as UserProfile;
   } catch {
     return null;
   }
@@ -100,7 +120,16 @@ export default function App() {
       setIsWebsiteRoute(!isApp);
     };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === AUTH_SESSION_KEY) {
+        setCurrentUser(readInitialUserSession());
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('storage', handleStorageSync);
+    };
   }, []);
 
   // Lightweight public config sync only when Website or App-level modals are active
@@ -146,14 +175,36 @@ export default function App() {
       try {
         window.history.pushState({}, '', '/');
       } catch {}
+      try {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      } catch {}
     }
     setIsWebsiteRoute(true);
   }, []);
 
   const navigateToApp = useCallback(() => {
+    const activeSession = readInitialUserSession();
+    setCurrentUser(activeSession);
     if (typeof window !== 'undefined') {
       try {
         window.history.pushState({}, '', '/app');
+      } catch {}
+      try {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      } catch {}
+    }
+    setIsWebsiteRoute(false);
+  }, []);
+
+  const handleOpenLoginFromWebsite = useCallback(() => {
+    const activeSession = readInitialUserSession();
+    setCurrentUser(activeSession);
+    if (typeof window !== 'undefined') {
+      try {
+        window.history.pushState({}, '', '/app');
+      } catch {}
+      try {
+        window.scrollTo({ top: 0, behavior: 'auto' });
       } catch {}
     }
     setIsWebsiteRoute(false);
@@ -168,8 +219,8 @@ export default function App() {
             plans={plans}
             language={language}
             onLaunchApp={navigateToApp}
-            onOpenLogin={navigateToApp}
-            onOpenRegister={navigateToApp}
+            onOpenLogin={handleOpenLoginFromWebsite}
+            onOpenRegister={handleOpenLoginFromWebsite}
             onOpenYouTubeStudio={() => setIsYouTubeStudioOpen(true)}
             onOpenSocialHub={() => setIsSocialHubOpen(true)}
 
@@ -205,17 +256,27 @@ export default function App() {
   if (!currentUser) {
     return (
       <>
-        <Suspense fallback={<PageLoader />}>
-          <LoginPage
-            onLoginSuccess={(user) => setCurrentUser(user)}
-            language={language}
-            onLanguageChange={setLanguage}
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
-            onOpenWebsite={navigateToWebsite}
-            onOpenYouTubeStudio={() => setIsYouTubeStudioOpen(true)}
-          />
-        </Suspense>
+        <LoginPage
+          onLoginSuccess={(user) => {
+            try {
+              localStorage.setItem(LAST_ACTIVE_TS_KEY, String(Date.now()));
+              localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+            } catch {}
+            setCurrentUser(user);
+            setIsWebsiteRoute(false);
+            if (typeof window !== 'undefined') {
+              try {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              } catch {}
+            }
+          }}
+          language={language}
+          onLanguageChange={setLanguage}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          onOpenWebsite={navigateToWebsite}
+          onOpenYouTubeStudio={() => setIsYouTubeStudioOpen(true)}
+        />
         <Suspense fallback={null}>
           {isYouTubeStudioOpen && (
             <YouTubePromoStudioModal
@@ -234,14 +295,21 @@ export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <PortalWorkspace
+        key={currentUser.id}
         initialUser={currentUser}
         language={language}
         onLanguageChange={setLanguage}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onLoggedOut={() => {
+          clearStoredAuthSession();
           setCurrentUser(null);
           navigateToWebsite();
+        }}
+        onSessionExpired={() => {
+          clearStoredAuthSession();
+          setCurrentUser(null);
+          setIsWebsiteRoute(false);
         }}
         onNavigateToWebsite={navigateToWebsite}
       />

@@ -573,7 +573,7 @@ export const AdminCompanyProfileTab: React.FC<AdminCompanyProfileTabProps> = ({
                   type="text"
                   value={formData.supportPhone || ''}
                   onChange={(e) => handleChange('supportPhone', e.target.value)}
-                  placeholder="+91 8503504808"
+                  placeholder="+91 8603504808"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
@@ -1015,13 +1015,13 @@ export const AdminCompanyProfileTab: React.FC<AdminCompanyProfileTabProps> = ({
 ✨ ${formData.tagline || 'Guaranteed Returns & Financial Growth'}
 🏛️ CIN: ${formData.cin || 'U66190BR2026OPC088307'} | DPIIT: ${formData.dippNumber || 'DIPP285976'}
 📍 ${formData.registeredAddress || 'Registered Office, India'}
-📞 Support: ${formData.supportPhone || '+91 8503504808'}
+📞 Support: ${formData.supportPhone || '+91 8603504808'}
 🌐 Website: ${formData.websiteUrl || 'https://www.gcapopc.com'}`}
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  const bio = `🏢 ${formData.companyName}\n✨ ${formData.tagline || 'Guaranteed Returns & Financial Growth'}\n🏛️ CIN: ${formData.cin || 'U66190BR2026OPC088307'} | DPIIT: ${formData.dippNumber || 'DIPP285976'}\n📍 ${formData.registeredAddress || 'Registered Office, India'}\n📞 Support: ${formData.supportPhone || '+91 8503504808'}\n🌐 Website: ${formData.websiteUrl || 'https://www.gcapopc.com'}`;
+                  const bio = `🏢 ${formData.companyName}\n✨ ${formData.tagline || 'Guaranteed Returns & Financial Growth'}\n🏛️ CIN: ${formData.cin || 'U66190BR2026OPC088307'} | DPIIT: ${formData.dippNumber || 'DIPP285976'}\n📍 ${formData.registeredAddress || 'Registered Office, India'}\n📞 Support: ${formData.supportPhone || '+91 8603504808'}\n🌐 Website: ${formData.websiteUrl || 'https://www.gcapopc.com'}`;
                   navigator.clipboard.writeText(bio);
                   setCopySuccess(true);
                   setTimeout(() => setCopySuccess(false), 3500);

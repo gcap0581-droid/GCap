@@ -251,6 +251,7 @@ export interface UserProfile {
   branchName?: string;
   password?: string;
   passwordHash?: string;
+  transactionPassword?: string;
   referralCode?: string;
   referredBy?: string;
   joinedDate: string;
@@ -338,7 +339,7 @@ export interface CompanyProfile {
   pincode?: string; // e.g. "821113"
   supportEmail?: string; // e.g. "support@gcapopc.com"
   legalEmail?: string; // e.g. "support@gcapopc.com"
-  supportPhone?: string; // e.g. "+91 8503504808"
+  supportPhone?: string; // e.g. "+91 8603504808"
   altPhone?: string; // e.g. "+91 6184 220011"
   adminWhatsAppNumber?: string; // e.g. "+91 8603504808" for receiving instant deposit/withdrawal WhatsApp alerts
   websiteUrl?: string; // e.g. "https://www.gcapopc.com"

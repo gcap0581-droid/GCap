@@ -23,7 +23,7 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   pincode: '821113',
   supportEmail: 'support@gcapopc.com',
   legalEmail: 'support@gcapopc.com',
-  supportPhone: '+91 8503504808',
+  supportPhone: '+91 8603504808',
   altPhone: '+91 6184 220011',
   adminWhatsAppNumber: '+91 8603504808',
   websiteUrl: 'https://www.gcapopc.com',
@@ -118,6 +118,9 @@ export function mergeCompanyProfiles(base: CompanyProfile, incoming?: Partial<Co
   // Ensure YouTube channel URL points to https://www.youtube.com/@GCapOPCPrivateLimited
   if (!merged.youtubeUrl || !merged.youtubeUrl.includes('@GCapOPCPrivateLimited')) {
     merged.youtubeUrl = 'https://www.youtube.com/@GCapOPCPrivateLimited';
+  }
+  if (!merged.supportPhone || merged.supportPhone.includes('98000 12345') || merged.supportPhone.includes('9800012345') || merged.supportPhone.includes('8503504808')) {
+    merged.supportPhone = '+91 8603504808';
   }
 
   return merged;

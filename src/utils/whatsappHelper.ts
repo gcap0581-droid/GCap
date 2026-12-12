@@ -424,7 +424,7 @@ export function createBroadcastWhatsAppAlert(
     `*${title}*\n\n` +
     `${content}\n\n` +
     `──────────────────\n` +
-    `📞 *हेल्पलाइन:* ${profile.supportPhone || '+91 8503504808'}\n` +
+    `📞 *हेल्पलाइन:* ${profile.supportPhone || '+91 8603504808'}\n` +
     `🌐 *वेबसाइट पोर्टल:* GCAP Global Asset Portal`;
 
   return {
@@ -467,7 +467,7 @@ export const WHATSAPP_TEST_SAMPLES: WhatsAppSampleDefinition[] = [
         `*🏛️ कंपनी:* ${companyName}\n\n` +
         `👤 *निवेशक का नाम:* AMIT KUMAR\n` +
         `🆔 *यूज़र आईडी:* GCAP-99412\n` +
-        `📱 *मोबाइल नंबर:* +91 98000 12345\n` +
+        `📱 *मोबाइल नंबर:* +91 8603504808\n` +
         `💵 *जमा राशि (Amount):* *₹50,000.00*\n` +
         `💳 *भुगतान विधि:* UPI (PhonePe / GPay)\n` +
         `🏷️ *UTR / Ref No:* 429183049102\n` +
@@ -610,7 +610,7 @@ export const WHATSAPP_TEST_SAMPLES: WhatsAppSampleDefinition[] = [
         `*मासिक निकासी विंडो और नए प्रोजेक्ट्स का शुभारंभ*\n\n` +
         `सभी सम्मानित निवेशकों को सूचित किया जाता है कि मासिक अर्निंग निकासी विंडो 1 से 5 तारीख तक सक्रिय है। साथ ही नए हाई-रिटर्न 6-Hour कम्पाउंडिंग प्रोजेक्ट्स लाइव हो चुके हैं।\n\n` +
         `──────────────────\n` +
-        `📞 *हेल्पलाइन:* ${profile.supportPhone || '+91 8503504808'}\n` +
+        `📞 *हेल्पलाइन:* ${profile.supportPhone || '+91 8603504808'}\n` +
         `🌐 *वेबसाइट पोर्टल:* https://www.gcapopc.com`;
 
       return {
@@ -672,7 +672,7 @@ export const WHATSAPP_TEST_SAMPLES: WhatsAppSampleDefinition[] = [
         `📱 *डिवाइस:* Android Chrome Mobile\n` +
         `🌐 *आईपी लोकेशन:* India (Secured SSL)\n` +
         `⏰ *समय:* ${new Date().toLocaleString('hi-IN')}\n\n` +
-        `यदि यह लॉगिन आपने नहीं किया है, तो कृपया तुरंत एडमिन हेल्पलाइन ${profile.supportPhone || '+91 8503504808'} पर संपर्क करें।\n\n` +
+        `यदि यह लॉगिन आपने नहीं किया है, तो कृपया तुरंत एडमिन हेल्पलाइन ${profile.supportPhone || '+91 8603504808'} पर संपर्क करें।\n\n` +
         `*GCAP Security & Compliance Wing*`;
 
       return {

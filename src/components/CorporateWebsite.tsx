@@ -406,7 +406,11 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
             {/* Direct Login Button */}
             <button
               id="btn-website-header-login"
-              onClick={onOpenLogin}
+              type="button"
+              onClick={() => {
+                setIsNavMenuOpen(false);
+                onOpenLogin();
+              }}
               className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/20 active:scale-95"
             >
               <LogIn className="w-4 h-4 shrink-0" />

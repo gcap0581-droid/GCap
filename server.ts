@@ -384,7 +384,7 @@ const DEFAULT_ACCOUNTS: StoredAccount[] = [
     loginId: "Admin",
     name: "GCap System Administrator",
     role: "ADMIN",
-    phone: "+91 98000 12345",
+    phone: "+91 8603504808",
     email: "support@gcapopc.com",
     joinedDate: "2026-01-01",
     status: "ACTIVE",
@@ -597,7 +597,7 @@ const DEFAULT_RULES: AppRules = {
   shortTerm6hRate: 0.041,
   longTerm6hRate: 0.033,
   supportEmail: "support@gcapopc.com",
-  supportPhone: "+91 98000 12345",
+  supportPhone: "+91 8603504808",
   lastUpdated: new Date().toISOString().split("T")[0],
   companyUpiId: "8603504808@axisbank",
   companyBankAccountHolder: "GCap OPC Private Limited",
@@ -646,7 +646,7 @@ const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   pincode: '821113',
   supportEmail: 'support@gcapopc.com',
   legalEmail: 'support@gcapopc.com',
-  supportPhone: '+91 8503504808',
+  supportPhone: '+91 8603504808',
   altPhone: '+91 6184 220011',
   websiteUrl: 'https://www.gcapopc.com',
   authorizedSignatory: 'Amit Kumar',
@@ -784,7 +784,7 @@ try {
               const docData = docSnap.data()?.data;
               if (docId === "deletedUserIds" && Array.isArray(docData)) {
                 if (!db.deletedUserIds) db.deletedUserIds = [];
-                const PROTECTED_PHONES = new Set(['7808056040', '8409803181', '9800012345', '9123456789', '7564841400']);
+                const PROTECTED_PHONES = new Set(['7808056040', '8409803181', '8603504808', '9800012345', '9123456789', '7564841400']);
                 const PROTECTED_LOGINS = new Set(['admin', '7808056040', '8409803181', '9123456789', '7564841400']);
                 const PROTECTED_IDS = new Set(['usr-admin-01', 'usr-1789384741169', 'usr-1789962044130', 'usr-1790000000555']);
 
@@ -1572,7 +1572,7 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
 
 function syncAdminWalletWithTreasury(db: ServerDB) {
   const currentTreasuryBalance = typeof db.treasury?.balance === 'number' ? db.treasury.balance : 500000;
-  const adminKeys = new Set<string>(['usr-admin-01', 'Admin', 'admin', '9800012345', '919800012345']);
+  const adminKeys = new Set<string>(['usr-admin-01', 'Admin', 'admin', '8603504808', '918603504808', '9800012345', '919800012345']);
 
   db.users.forEach((u) => {
     if (u.role === 'ADMIN') {
@@ -2764,6 +2764,10 @@ function ensureDb(): ServerDB {
       parsed.rules.gpRatePerRupee = 0.98;
       needsSave = true;
     }
+    if (!parsed.rules.supportPhone || parsed.rules.supportPhone.includes("98000 12345") || parsed.rules.supportPhone.includes("9800012345") || parsed.rules.supportPhone.includes("8503504808")) {
+      parsed.rules.supportPhone = "+91 8603504808";
+      needsSave = true;
+    }
     if (!parsed.rules.gpToCpRate || Number(parsed.rules.gpToCpRate) <= 0) {
       parsed.rules.gpToCpRate = 1;
       needsSave = true;
@@ -2846,15 +2850,24 @@ function ensureDb(): ServerDB {
         parsed.companyProfile.youtubeUrl = 'https://www.youtube.com/@GCapOPCPrivateLimited';
         needsSave = true;
       }
+      if (!parsed.companyProfile.supportPhone || parsed.companyProfile.supportPhone.includes('98000 12345') || parsed.companyProfile.supportPhone.includes('9800012345') || parsed.companyProfile.supportPhone.includes('8503504808')) {
+        parsed.companyProfile.supportPhone = '+91 8603504808';
+        needsSave = true;
+      }
     }
 
-    // Ensure Admin account exists and has the requested password
+    // Ensure Admin account exists and has the requested password & official phone
     const admin = parsed.users.find(
       (u: StoredAccount) => u.loginId.toLowerCase() === "admin" || u.role === "ADMIN"
     );
     if (admin) {
       if (admin.passwordHash === "12345" || admin.passwordHash === "admin123" || admin.passwordHash === "gcap@admin1978" || !admin.passwordHash) {
         admin.passwordHash = "ad123";
+        needsSave = true;
+      }
+      const adminPhone10 = String(admin.phone || "").replace(/[^0-9]/g, "").slice(-10);
+      if (!adminPhone10 || adminPhone10 === "9800012345" || adminPhone10 === "8503504808") {
+        admin.phone = "+91 8603504808";
         needsSave = true;
       }
       admin.loginId = "Admin";
@@ -4576,9 +4589,31 @@ async function startServer() {
           lastLogoutAt: isOnline ? undefined : (p.lastLogoutAt || p.lastActiveAt),
         };
       });
+      const reqAdminId = userId && typeof userId === "string" ? String(userId).trim() : "";
+      const adminUser = reqAdminId
+        ? validUsers.find(
+            (u) =>
+              u.id === reqAdminId ||
+              (u.loginId && u.loginId.toLowerCase() === reqAdminId.toLowerCase())
+          )
+        : validUsers.find((u) => u.role === "ADMIN");
+      const adminPhone10 = adminUser ? (adminUser.phone || "").replace(/[^0-9]/g, "").slice(-10) : "";
+      const adminBank =
+        (reqAdminId ? db.bankDetails[reqAdminId] : null) ||
+        (adminUser?.id ? db.bankDetails[adminUser.id] : null) ||
+        (adminUser?.loginId ? db.bankDetails[adminUser.loginId] : null) ||
+        (adminPhone10 ? db.bankDetails[adminPhone10] : null) ||
+        adminUser?.bankDetails ||
+        null;
+
       return res.json({
         success: true,
         instanceId: SERVER_INSTANCE_ID,
+        user: adminUser ? {
+          ...adminUser,
+          password: adminUser.passwordHash || adminUser.password || '',
+          passwordHash: adminUser.passwordHash || adminUser.password || '',
+        } : undefined,
         users: publicUsers,
         deletedUserIds: db.deletedUserIds || [],
         transactions: db.transactions,
@@ -4592,7 +4627,7 @@ async function startServer() {
         liveConfig: db.liveConfig,
         treasury: db.treasury,
         treasuryLogs: db.treasuryLogs,
-        bankDetails: userId && typeof userId === "string" ? db.bankDetails[userId] || null : null,
+        bankDetails: adminBank,
         lastUpdated: db.lastUpdated,
         serverTime: Date.now(),
         firestoreWritePaused: isFirestoreQuotaExhausted,
@@ -4639,7 +4674,12 @@ async function startServer() {
       : [];
 
     const userBank = reqUserId
-      ? ((uPhone10 ? db.bankDetails[uPhone10] : null) || db.bankDetails[effectiveId] || db.bankDetails[reqUserId] || null)
+      ? ((uPhone10 ? db.bankDetails[uPhone10] : null) ||
+          db.bankDetails[effectiveId] ||
+          db.bankDetails[reqUserId] ||
+          (foundUser?.loginId ? db.bankDetails[foundUser.loginId] : null) ||
+          foundUser?.bankDetails ||
+          null)
       : null;
 
     const userAliasSet = new Set<string>([reqUserId, effectiveId]);
@@ -5481,6 +5521,13 @@ async function startServer() {
     const targetUser = db.users.find(u => u.id === userId || u.loginId === userId || (u.phone && u.phone.includes(userId)));
     if (targetUser) {
       targetUser.bankDetails = details;
+      if (targetUser.id) db.bankDetails[targetUser.id] = details;
+      if (targetUser.loginId) db.bankDetails[targetUser.loginId] = details;
+      if (targetUser.phone) {
+        db.bankDetails[targetUser.phone] = details;
+        const p10 = targetUser.phone.replace(/[^0-9]/g, "").slice(-10);
+        if (p10) db.bankDetails[p10] = details;
+      }
     }
 
     saveDb(db, true);
@@ -6343,13 +6390,13 @@ async function startServer() {
       return false;
     });
 
-    if (!account && (trimmedId === "admin" || normalizedPhone === "9800012345" || trimmedId === "usr-admin-01")) {
+    if (!account && (trimmedId === "admin" || normalizedPhone === "8603504808" || normalizedPhone === "9800012345" || trimmedId === "usr-admin-01")) {
       const defaultAdmin: StoredAccount = {
         id: "usr-admin-01",
         loginId: "admin",
         name: "GCap System Administrator",
         role: "ADMIN",
-        phone: "+91 98000 12345",
+        phone: "+91 8603504808",
         email: "support@gcapopc.com",
         joinedDate: "2026-01-01",
         status: "ACTIVE",
@@ -7133,6 +7180,9 @@ async function startServer() {
       current.passwordHash = updates.password.trim();
       current.password = updates.password.trim();
     }
+    if (updates.transactionPassword !== undefined && String(updates.transactionPassword).trim()) {
+      (current as any).transactionPassword = String(updates.transactionPassword).trim();
+    }
     if (updates.role !== undefined) current.role = updates.role;
     if (updates.permissions !== undefined) current.permissions = updates.permissions;
     if (updates.status !== undefined) current.status = updates.status;
@@ -7145,12 +7195,27 @@ async function startServer() {
     if (updates.dismissedPopupMsgIds !== undefined) current.dismissedPopupMsgIds = updates.dismissedPopupMsgIds;
     if (updates.shownLockCongratsIds !== undefined) current.shownLockCongratsIds = updates.shownLockCongratsIds;
 
+    if (updates.panNumber !== undefined) current.panNumber = updates.panNumber;
+    if (updates.panHolderName !== undefined) current.panHolderName = updates.panHolderName;
+    if (updates.isPanVerified !== undefined) current.isPanVerified = updates.isPanVerified;
+    if (updates.panVerifiedAt !== undefined) current.panVerifiedAt = updates.panVerifiedAt;
+    if (updates.aadhaarNumber !== undefined) current.aadhaarNumber = updates.aadhaarNumber;
+    if (updates.isAadhaarVerified !== undefined) current.isAadhaarVerified = updates.isAadhaarVerified;
+    if (updates.aadhaarVerifiedAt !== undefined) current.aadhaarVerifiedAt = updates.aadhaarVerifiedAt;
+    if (updates.isPhoneVerified !== undefined) current.isPhoneVerified = updates.isPhoneVerified;
+    if (updates.phoneVerifiedAt !== undefined) current.phoneVerifiedAt = updates.phoneVerifiedAt;
+    if (updates.kycStatus !== undefined) current.kycStatus = updates.kycStatus;
+
     if (updates.bankDetails && typeof updates.bankDetails === 'object') {
       current.bankDetails = updates.bankDetails;
       db.bankDetails[userId] = updates.bankDetails;
       if (current.id) db.bankDetails[current.id] = updates.bankDetails;
       if (current.loginId) db.bankDetails[current.loginId] = updates.bankDetails;
-      if (current.phone) db.bankDetails[current.phone] = updates.bankDetails;
+      if (current.phone) {
+        db.bankDetails[current.phone] = updates.bankDetails;
+        const p10 = current.phone.replace(/[^0-9]/g, "").slice(-10);
+        if (p10) db.bankDetails[p10] = updates.bankDetails;
+      }
     }
 
     saveDb(db, true);

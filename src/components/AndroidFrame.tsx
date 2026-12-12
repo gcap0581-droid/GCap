@@ -379,346 +379,272 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
 
             </div>
 
-            {/* Menu List */}
-            <div className="p-3 space-y-3 flex-1 text-xs">
-              
+            {/* Menu List (Category-wise with zero duplicates) */}
+            <div className="p-3 space-y-2 flex-1 text-xs">
               {isAdminHubActive ? (
-                /* Admin Hub Navigation Options */
-                <div className="space-y-1">
-                  <div className="text-[10px] uppercase font-bold text-amber-400 px-2 flex items-center justify-between mb-2">
-                    <span>{isHi ? 'एडमिन हब विकल्प' : 'Admin Hub Menu'}</span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">Admin</span>
-                  </div>
+                (() => {
+                  const adminMobileCategories = [
+                    {
+                      title: isHi ? 'डैशबोर्ड व निवेश योजनाएं' : 'Dashboard & Investments',
+                      items: [
+                        { id: 'OVERVIEW', label: isHi ? 'सिस्टम डैशबोर्ड' : 'System Dashboard', icon: LayoutDashboard, iconColor: 'text-amber-400' },
+                        { id: 'PLANS', label: isHi ? 'निवेश प्लान्स (CRUD)' : 'Investment Plans', icon: Layers, iconColor: 'text-teal-400' },
+                        { id: 'INVESTMENTS', label: isHi ? 'सक्रिय पोर्टफोलियो' : 'Active Portfolios', icon: TrendingUp, iconColor: 'text-blue-400' },
+                        { id: 'ROI_CALCULATOR', label: isHi ? 'ROI कैलकुलेटर' : 'ROI Calculator', icon: Calculator, iconColor: 'text-cyan-400' },
+                      ],
+                    },
+                    {
+                      title: isHi ? 'वित्त, लेन-देन व लेजर' : 'Finance, Ledger & Tax',
+                      items: [
+                        { id: 'TRANSACTIONS', label: isHi ? 'सभी लेन-देन व अप्रूवल' : 'Transactions Ledger', icon: Receipt, iconColor: 'text-sky-400' },
+                        { id: 'TREASURY', label: isHi ? 'कंपनी ट्रेजरी रिज़र्व' : 'Company Treasury', icon: Building2, iconColor: 'text-emerald-400' },
+                        ...(currentUser?.role === 'ADMIN'
+                          ? [{ id: 'CURRENT_ACTIVITY', label: isHi ? 'टैली प्राइम ERP' : 'TallyPrime ERP', icon: Activity, iconColor: 'text-cyan-400' }]
+                          : []),
+                        { id: 'DEDUCTIONS', label: isHi ? 'कटौती व TDS शुल्क' : 'Deductions & TDS', icon: Shield, iconColor: 'text-rose-400' },
+                      ],
+                    },
+                    {
+                      title: isHi ? 'यूज़र्स व टीम प्रबंधन' : 'Users & Team',
+                      items: [
+                        { id: 'USERS', label: isHi ? 'यूज़र्स डेटाबेस' : 'Users & Accounts', icon: Users, iconColor: 'text-purple-400' },
+                        { id: 'BRANCH_TEAM', label: isHi ? 'शाखा व ऑफिस टीम' : 'Branch & Team', icon: Building2, iconColor: 'text-teal-400' },
+                      ],
+                    },
+                    {
+                      title: isHi ? 'संचार व संदेश' : 'Alerts & Messaging',
+                      items: [
+                        { id: 'MESSAGES', label: isHi ? 'लाइव ब्रॉडकास्ट संदेश' : 'Broadcast Alerts', icon: MessageSquare, iconColor: 'text-violet-400' },
+                        { id: 'WHATSAPP_HUB', label: isHi ? 'WhatsApp हब' : 'WhatsApp Hub', icon: MessageSquare, iconColor: 'text-emerald-400' },
+                      ],
+                    },
+                    {
+                      title: isHi ? 'दस्तावेज़ व कंपनी पहचान' : 'Documents & Branding',
+                      items: [
+                        { id: 'EBOOK', label: isHi ? 'GCap कॉरपोरेट ई-बुक (PDF)' : 'GCap E-Book (PDF)', icon: BookOpen, iconColor: 'text-amber-400' },
+                        { id: 'COMPANY_PROFILE', label: isHi ? 'लीगल कंपनी प्रोफाइल' : 'Company Profile', icon: Shield, iconColor: 'text-red-400' },
+                        { id: 'COMPANY_SEAL', label: isHi ? 'मुहर एवं सील' : 'Stamps & Seals', icon: Award, iconColor: 'text-amber-400' },
+                        { id: 'COMPANY_LOGO', label: isHi ? 'कंपनी HD लोगो' : 'Company Logo', icon: Sliders, iconColor: 'text-cyan-400' },
+                      ],
+                    },
+                    {
+                      title: isHi ? 'सिस्टम बैकअप व सेटिंग्स' : 'System & Settings',
+                      items: [
+                        { id: 'BACKUP', label: isHi ? 'डेटाबेस बैकअप' : 'System Backups', icon: FileText, iconColor: 'text-pink-400' },
+                        { id: 'OTA', label: isHi ? 'लाइव OTA सेटिंग' : 'Live OTA Config', icon: Sliders, iconColor: 'text-teal-400' },
+                      ],
+                    },
+                  ];
 
-                  {/* 1. OVERVIEW */}
-                  <button
-                    onClick={() => {
-                      onTabChange('OVERVIEW');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'OVERVIEW' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <LayoutDashboard className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{isHi ? '• सिस्टम डैशबोर्ड (Overview)' : '• System Dashboard'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 2. MESSAGES */}
-                  <button
-                    onClick={() => {
-                      onTabChange('MESSAGES');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'MESSAGES' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{isHi ? '• लाइव संदेश व अलर्ट्स' : '• Live Messages'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 3. TREASURY */}
-                  <button
-                    onClick={() => {
-                      onTabChange('TREASURY');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'TREASURY' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Building2 className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{isHi ? '• कंपनी ट्रेजरी रिज़र्व' : '• Company Treasury'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 4. INVESTMENTS */}
-                  <button
-                    onClick={() => {
-                      onTabChange('INVESTMENTS');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'INVESTMENTS' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
-                      <span>{isHi ? '• सक्रिय पोर्टफोलियो' : '• Active Portfolios'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 5. PLANS */}
-                  <button
-                    onClick={() => {
-                      onTabChange('PLANS');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'PLANS' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Layers className="w-3.5 h-3.5 text-teal-400" />
-                      <span>{isHi ? '• प्लान्स प्रबंधन (CRUD)' : '• Plans CRUD Management'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 6. USERS */}
-                  <button
-                    onClick={() => {
-                      onTabChange('USERS');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'USERS' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Users className="w-3.5 h-3.5 text-purple-400" />
-                      <span>{isHi ? '• यूजर्स डेटाबेस' : '• Users DB & Profiles'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 7. TRANSACTIONS */}
-                  <button
-                    onClick={() => {
-                      onTabChange('TRANSACTIONS');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'TRANSACTIONS' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Receipt className="w-3.5 h-3.5 text-sky-400" />
-                      <span>{isHi ? '• सभी लेन-देन सूची' : '• Transactions Ledger'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 8. BACKUP */}
-                  <button
-                    onClick={() => {
-                      onTabChange('BACKUP');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'BACKUP' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <FileText className="w-3.5 h-3.5 text-pink-400" />
-                      <span>{isHi ? '• डेटाबेस बैकअप' : '• System Backups'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 9. COMPANY_PROFILE */}
-                  <button
-                    onClick={() => {
-                      onTabChange('COMPANY_PROFILE');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'COMPANY_PROFILE' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Shield className="w-3.5 h-3.5 text-red-400" />
-                      <span>{isHi ? '• लीगल कंपनी प्रोफाइल' : '• Company Legal Profile'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 10. OTA */}
-                  <button
-                    onClick={() => {
-                      onTabChange('OTA');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'OTA' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Activity className="w-3.5 h-3.5 text-teal-400" />
-                      <span>{isHi ? '• ओवर-द-एयर (OTA) सेटिंग' : '• Live OTA Config'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-
-                  {/* 11. GCap Corporate E-Book */}
-                  <button
-                    onClick={() => {
-                      onTabChange('EBOOK');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                      activeTab === 'EBOOK' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 border border-amber-500/30'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{isHi ? '• GCap कॉरपोरेट ई-बुक (PDF)' : '• GCap E-Book (Live PDF)'}</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-amber-400" />
-                  </button>
-
-                  {/* Switch to Investor Mode button inside Drawer for Admins */}
-                  {onToggleAdminHub && !isAdmin && (
-                    <div className="pt-4 mt-4 border-t border-slate-800">
-                      <button
-                        onClick={() => {
-                          onToggleAdminHub();
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className="w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between bg-gradient-to-r from-teal-500/20 to-emerald-500/20 border border-teal-500/40 text-teal-300 font-bold"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Award className="w-3.5 h-3.5 text-teal-400" />
-                          <span>{isHi ? '👤 इन्वेस्टर व्यू (User Panel)' : '👤 Investor View'}</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-teal-400" />
-                      </button>
+                  return (
+                    <div className="space-y-3">
+                      {adminMobileCategories.map((cat, idx) => (
+                        <div key={cat.title} className={idx > 0 ? 'pt-2 border-t border-slate-800/80 space-y-1' : 'space-y-1'}>
+                          <div className="text-[11px] font-bold text-slate-400 px-2 py-0.5">
+                            {cat.title}
+                          </div>
+                          {cat.items.map((item) => {
+                            const IconComp = item.icon;
+                            const isActive = activeTab === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  onTabChange(item.id);
+                                  setIsMobileMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-emerald-500/15 text-emerald-300 font-semibold'
+                                    : 'text-slate-200 hover:bg-slate-800/70'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <IconComp className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-emerald-400' : item.iconColor}`} />
+                                  <span className="truncate">{item.label}</span>
+                                </span>
+                                <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ))}
                     </div>
-                  )}
-                </div>
+                  );
+                })()
               ) : (
-                /* Regular Investor Navigation Options */
-                <>
-                  {/* Category 0: Main Navigation (Home, Plans, Portfolio, Wallet, Admin) */}
+                /* Regular Investor Navigation Options - Category-wise with zero duplicates */
+                <div className="space-y-3">
+                  {/* Category 1: Investments & Yield */}
                   <div className="space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-amber-400 px-2 flex items-center justify-between">
-                      <span>{isHi ? 'मुख्य नेविगेशन' : 'Main Navigation'}</span>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">Menu</span>
+                    <div className="text-[11px] font-bold text-amber-400 px-2 py-0.5">
+                      {isHi ? 'निवेश व कैलकुलेटर' : 'Investments & Yield'}
                     </div>
                     <button
+                      type="button"
                       onClick={() => {
                         onTabChange('dashboard');
                         setIsMobileMenuOpen(false);
                       }}
                       className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                        activeTab === 'dashboard' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
+                        activeTab === 'dashboard' ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-200 hover:bg-slate-800/70'
                       }`}
                     >
                       <span className="flex items-center gap-2">
                         <Home className="w-3.5 h-3.5 text-amber-400" />
-                        <span>{isHi ? '• होम (मुख्य पृष्ठ)' : '• Home Dashboard'}</span>
+                        <span>{isHi ? 'मुख्य डैशबोर्ड' : 'Home Dashboard'}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         onTabChange('plans');
                         setIsMobileMenuOpen(false);
                       }}
                       className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                        activeTab === 'plans' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
+                        activeTab === 'plans' ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-200 hover:bg-slate-800/70'
                       }`}
                     >
                       <span className="flex items-center gap-2">
                         <Layers className="w-3.5 h-3.5 text-amber-400" />
-                        <span>{isHi ? '• निवेश प्लान्स (Plans)' : '• Investment Plans'}</span>
+                        <span>{isHi ? 'उपलब्ध निवेश प्लान्स' : 'All Investment Plans'}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         onTabChange('investments');
                         setIsMobileMenuOpen(false);
                       }}
                       className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                        activeTab === 'investments' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
+                        activeTab === 'investments' ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-200 hover:bg-slate-800/70'
                       }`}
                     >
                       <span className="flex items-center gap-2">
                         <Clock className="w-3.5 h-3.5 text-blue-400" />
-                        <span>{isHi ? '• माई पोर्टफोलियो (Portfolio)' : '• My Active Portfolio'}</span>
+                        <span>{isHi ? 'माई सक्रिय पोर्टफोलियो' : 'My Active Portfolio'}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                     </button>
                     <button
-                      onClick={() => {
-                        onTabChange('wallet');
-                        setIsMobileMenuOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                        activeTab === 'wallet' ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <WalletIcon className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>{isHi ? '• वॉलेट (Wallet & Passbook)' : '• Wallet & Balance'}</span>
-                      </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                    </button>
-
-                    {isAdmin && onToggleAdminHub ? (
-                      <button
-                        onClick={() => {
-                          onToggleAdminHub();
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                          isAdminHubActive ? 'bg-amber-500/30 text-amber-200 font-bold border border-amber-400/60' : 'bg-gradient-to-r from-amber-500/20 to-purple-500/20 hover:from-amber-500/30 hover:to-purple-500/30 text-amber-300 border border-amber-500/30'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <Award className="w-3.5 h-3.5 text-amber-400" />
-                          <span>{isHi ? '👑 कंपनी एडमिन पैनल (Admin Hub)' : '👑 Company Admin Panel'}</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-amber-400" />
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          onTabChange('rules');
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                          activeTab === 'rules' ? 'bg-teal-500/20 text-teal-300 font-bold border border-teal-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <FileText className="w-3.5 h-3.5 text-teal-400" />
-                          <span>{isHi ? '• नियम व शर्तें (Rules)' : '• Official Rules'}</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                      </button>
-                    )}
-
-                    {/* ROI Calculator mobile menu item */}
-                    <button
+                      type="button"
                       onClick={() => {
                         onTabChange('calculator');
                         setIsMobileMenuOpen(false);
                       }}
                       className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                        activeTab === 'calculator' ? 'bg-teal-500/20 text-teal-300 font-bold border border-teal-500/40' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-200'
+                        activeTab === 'calculator' ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-200 hover:bg-slate-800/70'
                       }`}
                     >
                       <span className="flex items-center gap-2">
                         <Calculator className="w-3.5 h-3.5 text-teal-400" />
-                        <span>{isHi ? '• मुनाफा कैलकुलेटर (Calculator)' : '• ROI Calculator'}</span>
+                        <span>{isHi ? 'मुनाफा कैलकुलेटर' : 'ROI Calculator'}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                     </button>
+                  </div>
 
-                    {/* GCap Corporate E-Book mobile menu item */}
+                  {/* Category 2: Wallet & Banking */}
+                  <div className="pt-2 border-t border-slate-800/80 space-y-1">
+                    <div className="text-[11px] font-bold text-emerald-400 px-2 py-0.5">
+                      {isHi ? 'वॉलेट व बैंकिंग' : 'Wallet & Banking'}
+                    </div>
+                    {onOpenDeposit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          onOpenDeposit();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <PlusCircle className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>{isHi ? 'पैसे जोड़ें (UPI / QR)' : 'Deposit Funds (UPI/QR)'}</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                      </button>
+                    )}
+                    {onOpenWithdraw && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          onOpenWithdraw();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <ArrowDownToLine className="w-3.5 h-3.5 text-purple-400" />
+                          <span>{isHi ? 'निकासी अनुरोध' : 'Withdrawal Request'}</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                      </button>
+                    )}
+                    {onOpenSwap && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          onOpenSwap();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
+                          <span>{isHi ? 'फंड स्वैप (CP ⇄ GP)' : 'Swap CP ⇄ GP'}</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                      </button>
+                    )}
                     <button
+                      type="button"
+                      onClick={() => {
+                        onTabChange('wallet');
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
+                        activeTab === 'wallet' ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-200 hover:bg-slate-800/70'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Receipt className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>{isHi ? 'पासबुक व स्टेटमेंट' : 'Wallet & Passbook'}</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                    </button>
+                  </div>
+
+                  {/* Category 3: Documents & Rules */}
+                  <div className="pt-2 border-t border-slate-800/80 space-y-1">
+                    <div className="text-[11px] font-bold text-teal-400 px-2 py-0.5">
+                      {isHi ? 'दस्तावेज़ व नियम' : 'Documents & Rules'}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        if (onOpenRules) {
+                          onOpenRules();
+                        } else {
+                          onTabChange('rules');
+                        }
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
+                        activeTab === 'rules' ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-200 hover:bg-slate-800/70'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <FileText className="w-3.5 h-3.5 text-teal-400" />
+                        <span>{isHi ? 'आधिकारिक नियम व शर्तें' : 'Official Rules'}</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         setIsMobileMenuOpen(false);
                         if (onOpenEbook) {
@@ -728,145 +654,73 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                         }
                       }}
                       className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between transition-colors ${
-                        activeTab === 'ebook' ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40' : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 border border-amber-500/30'
+                        activeTab === 'ebook' ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-200 hover:bg-slate-800/70'
                       }`}
                     >
                       <span className="flex items-center gap-2">
                         <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                        <span>{isHi ? '• GCap कॉरपोरेट ई-बुक (PDF)' : '• GCap Corporate E-Book (PDF)'}</span>
+                        <span>{isHi ? 'GCap कॉरपोरेट ई-बुक (PDF)' : 'GCap Corporate E-Book'}</span>
                       </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-amber-400" />
-                    </button>
-                  </div>
-
-                  {/* Category 1: Plans */}
-                  <div className="space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-amber-400 px-2">
-                      {isHi ? '投资菜单 (Investments)' : 'Investments'}
-                    </div>
-                    <button
-                      onClick={() => {
-                        onTabChange('plans');
-                        setIsMobileMenuOpen(false);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
-                    >
-                      <span>{isHi ? '• उपलब्ध प्लान्स (641D / 365D)' : '• All Investment Plans'}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        onTabChange('investments');
-                        setIsMobileMenuOpen(false);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
-                    >
-                      <span>{isHi ? '• माई पोर्टफोलियो (सक्रिय निवेश)' : '• My Active Portfolio'}</span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                     </button>
                   </div>
 
-                  {/* Category 2: Wallet */}
-                  <div className="space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-emerald-400 px-2">
-                      {isHi ? 'वॉलेट व लेनदेन' : 'Wallet Actions'}
-                    </div>
-                    {onOpenDeposit && (
-                      <button
-                        onClick={() => {
-                          setIsMobileMenuOpen(false);
-                          onOpenDeposit();
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
-                      >
-                        <span>{isHi ? '• पैसे जोड़ें (Deposit via UPI/QR)' : '• Deposit Funds (UPI/QR)'}</span>
-                        <PlusCircle className="w-3.5 h-3.5 text-emerald-400" />
-                      </button>
-                    )}
-                    {onOpenWithdraw && (
-                      <button
-                        onClick={() => {
-                          setIsMobileMenuOpen(false);
-                          onOpenWithdraw();
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
-                      >
-                        <span>{isHi ? '• निकासी अनुरोध (Withdrawal)' : '• Withdrawal Request'}</span>
-                        <ArrowDownToLine className="w-3.5 h-3.5 text-purple-400" />
-                      </button>
-                    )}
-                    {onOpenSwap && (
-                      <button
-                        onClick={() => {
-                          setIsMobileMenuOpen(false);
-                          onOpenSwap();
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
-                      >
-                        <span>{isHi ? '• फंड स्वैप (Cash ⇄ G-Points)' : '• Swap Cash ⇄ GP'}</span>
-                        <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        onTabChange('wallet');
-                        setIsMobileMenuOpen(false);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
-                    >
-                      <span>{isHi ? '• पासबुक व स्टेटमेंट' : '• Wallet Passbook'}</span>
-                      <Receipt className="w-3.5 h-3.5 text-slate-500" />
-                    </button>
-                  </div>
-
-                  {/* Category 3: Rules & Referral */}
-                  <div className="space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-teal-400 px-2">
-                      {isHi ? 'नीतियां, प्रोफाइल व शेयर' : 'Profile, Rules & Rewards'}
+                  {/* Category 4: Account & Referrals */}
+                  <div className="pt-2 border-t border-slate-800/80 space-y-1">
+                    <div className="text-[11px] font-bold text-purple-400 px-2 py-0.5">
+                      {isHi ? 'खाता, प्रोफाइल व रेफरल' : 'Account & Referrals'}
                     </div>
                     {onOpenProfile && (
                       <button
+                        type="button"
                         onClick={() => {
                           setIsMobileMenuOpen(false);
                           onOpenProfile();
                         }}
-                        className="w-full text-left px-3 py-2 rounded-lg bg-cyan-950/40 border border-cyan-500/30 hover:bg-cyan-900/40 text-cyan-200 flex items-center justify-between"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
                       >
                         <span className="flex items-center gap-2">
                           <User className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>{isHi ? '• प्रोफ़ाइल व बैंक विवरण (Profile Edit)' : '• Edit Profile & Bank Details'}</span>
+                          <span>{isHi ? 'प्रोफ़ाइल व बैंक विवरण' : 'Profile & Bank Details'}</span>
                         </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-cyan-400" />
-                      </button>
-                    )}
-                    {onOpenRules && (
-                      <button
-                        onClick={() => {
-                          setIsMobileMenuOpen(false);
-                          onOpenRules();
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
-                      >
-                        <span>{isHi ? '• नियम व शर्तें (Rules)' : '• Official Rules'}</span>
-                        <FileText className="w-3.5 h-3.5 text-teal-400" />
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                       </button>
                     )}
                     {onOpenReferral && (
                       <button
+                        type="button"
                         onClick={() => {
                           setIsMobileMenuOpen(false);
                           onOpenReferral();
                         }}
-                        className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/40 hover:bg-slate-800 text-slate-200 flex items-center justify-between"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
                       >
-                        <span>{isHi ? '• रेफरल लिंक व टीम बोनस' : '• Share & Earn Referral'}</span>
-                        <Gift className="w-3.5 h-3.5 text-amber-400" />
+                        <span className="flex items-center gap-2">
+                          <Gift className="w-3.5 h-3.5 text-amber-400" />
+                          <span>{isHi ? 'रेफरल लिंक व टीम बोनस' : 'Share & Earn Referral'}</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                      </button>
+                    )}
+                    {isAdmin && onToggleAdminHub && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleAdminHub();
+                          setIsMobileMenuOpen(false);
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-semibold flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Award className="w-3.5 h-3.5 text-amber-400" />
+                          <span>{isHi ? 'कंपनी एडमिन पैनल' : 'Company Admin Panel'}</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-amber-400" />
                       </button>
                     )}
                   </div>
-                </>
+                </div>
               )}
-
             </div>
 
             {/* Drawer Footer */}

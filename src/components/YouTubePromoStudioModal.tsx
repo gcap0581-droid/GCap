@@ -159,9 +159,9 @@ const COMMERCIAL_CHAPTERS: CommercialChapter[] = [
     titleHi: 'सासाराम हेड ऑफिस व 24×7 सपोर्ट — आज ही जुड़ें!',
     titleEn: 'Sasaram Bihar HQ & 24×7 Support — Join Today!',
     summaryHi:
-      'HQ: खरी, बभनगवाँ, श्री नगर, सासाराम, रोहतास, बिहार - 821113 • Helpline: +91 8603504808 / +91 8503504808 • Email: support@gcapopc.com • www.gcapopc.com',
+      'HQ: खरी, बभनगवाँ, श्री नगर, सासाराम, रोहतास, बिहार - 821113 • Helpline: +91 8603504808 • Email: support@gcapopc.com • www.gcapopc.com',
     summaryEn:
-      'HQ: Sasaram, Rohtas, Bihar - 821113 • Helpline: +91 8603504808 / +91 8503504808 • support@gcapopc.com • www.gcapopc.com',
+      'HQ: Sasaram, Rohtas, Bihar - 821113 • Helpline: +91 8603504808 • support@gcapopc.com • www.gcapopc.com',
     voiceText:
       'बिहार के सासाराम में हमारा मुख्य कार्यालय आपकी सेवा में तत्पर है। आज ही अपना सुरक्षित निवेश खाता खोलें और अपने परिवार के उज्ज्वल भविष्य की नींव रखें।',
     imageUrl: '/assets/commercial/scene6_team.jpg',

@@ -991,7 +991,7 @@ export async function generateGCapEbookPdf({
     y = drawKeyValueGrid(
       ctx,
       [
-        { label: isHi ? 'हेल्पलाइन फोन' : 'Support Phone', value: companyProfile.supportPhone || rules.supportPhone || '+91 8503504808', mono: true },
+        { label: isHi ? 'हेल्पलाइन फोन' : 'Support Phone', value: companyProfile.supportPhone || rules.supportPhone || '+91 8603504808', mono: true },
         { label: isHi ? 'आधिकारिक ईमेल' : 'Official Email', value: companyProfile.supportEmail || rules.supportEmail || 'support@gcapopc.com', mono: true },
         { label: isHi ? 'WhatsApp डेस्क' : 'Admin WhatsApp', value: companyProfile.adminWhatsAppNumber || rules.adminWhatsAppNumber || '+91 8603504808', mono: true },
         { label: isHi ? 'आधिकारिक वेबसाइट' : 'Corporate Website', value: companyProfile.websiteUrl || 'https://www.gcapopc.com', mono: true },

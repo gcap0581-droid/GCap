@@ -25,7 +25,7 @@ export const DEFAULT_SEED_USERS: UserProfile[] = [
     loginId: 'admin',
     name: 'GCap System Administrator',
     role: 'ADMIN',
-    phone: '+91 98000 12345',
+    phone: '+91 8603504808',
     email: 'support@gcapopc.com',
     joinedDate: '2026-01-01',
     status: 'ACTIVE',
@@ -87,7 +87,7 @@ export const DEFAULT_SEED_USERS: UserProfile[] = [
 ];
 
 const PROTECTED_CORE_KEYS = new Set([
-  'usr-admin-01', 'admin', '9800012345',
+  'usr-admin-01', 'admin', '8603504808', '9800012345',
   'usr-1789384741169', '7808056040',
   'usr-1789962044130', '8409803181',
   'usr-1790000000555', '9123456789', '7564841400'
@@ -278,7 +278,18 @@ export function mergeUsers(existingUsers: UserProfile[], incomingUsers: UserProf
     }
   }
 
-  return Array.from(new Set(map.values())).filter(u => u && u.id && !isUserDeleted(u));
+  const normalizeAdminPhone = (u: UserProfile): UserProfile => {
+    const isAdminAcc = u.id === 'usr-admin-01' || (u.role === 'ADMIN' && (u.loginId || '').toLowerCase() === 'admin');
+    const digits = String(u.phone || '').replace(/[^0-9]/g, '').slice(-10);
+    if (isAdminAcc && (!digits || digits === '9800012345' || digits === '8503504808')) {
+      return { ...u, phone: '+91 8603504808' };
+    }
+    return u;
+  };
+
+  return Array.from(new Set(map.values()))
+    .filter(u => u && u.id && !isUserDeleted(u))
+    .map(normalizeAdminPhone);
 }
 
 // Live presence cache for 0ms flicker-free online status
@@ -535,6 +546,9 @@ export async function loginUserAsync(
       lastActiveAt: new Date().toISOString(),
     };
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(adminUser));
+    try {
+      localStorage.setItem('gcap_last_active_ts', String(Date.now()));
+    } catch {}
     cachedUsers = mergeUsers(cachedUsers, [adminUser]);
     loadFirestoreBridge().then(b => b.updatePresenceInFirestore(adminUser, true)).catch(() => {});
     if (typeof window !== 'undefined') {
@@ -567,6 +581,9 @@ export async function loginUserAsync(
       if (!user.passwordHash) user.passwordHash = trimmedPass;
       if (!user.password) user.password = trimmedPass;
       localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+      try {
+        localStorage.setItem('gcap_last_active_ts', String(Date.now()));
+      } catch {}
       loadFirestoreBridge().then(b => b.updatePresenceInFirestore(user, true)).catch(() => {});
       cachedUsers = mergeUsers(cachedUsers, [user]);
       if (typeof window !== 'undefined') {
@@ -616,6 +633,9 @@ export async function loginUserAsync(
         matched.lastLoginAt = nowIso;
         matched.lastActiveAt = nowIso;
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(matched));
+        try {
+          localStorage.setItem('gcap_last_active_ts', String(Date.now()));
+        } catch {}
         bridge.updatePresenceInFirestore(matched, true).catch(() => {});
         return { success: true, user: matched };
       } else {
@@ -705,6 +725,9 @@ export async function registerUserAsync(data: {
       if (cleanPhone) unrecordDeletedUserId(cleanPhone);
 
       localStorage.setItem(AUTH_USER_KEY, JSON.stringify(createdUser));
+      try {
+        localStorage.setItem('gcap_last_active_ts', String(Date.now()));
+      } catch {}
 
       cachedUsers = mergeUsers(cachedUsers, [createdUser]);
 
@@ -842,7 +865,16 @@ export async function registerUserAsync(data: {
 export function getCurrentUser(): UserProfile | null {
   try {
     const raw = localStorage.getItem(AUTH_USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfile;
+    if (parsed && (parsed.id === 'usr-admin-01' || (parsed.role === 'ADMIN' && (parsed.loginId || '').toLowerCase() === 'admin'))) {
+      const digits = String(parsed.phone || '').replace(/[^0-9]/g, '').slice(-10);
+      if (!digits || digits === '9800012345' || digits === '8503504808') {
+        parsed.phone = '+91 8603504808';
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(parsed));
+      }
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -851,7 +883,11 @@ export function getCurrentUser(): UserProfile | null {
 export function logoutUser(userId?: string): void {
   const current = getCurrentUser();
   const targetUser = current || (userId ? { id: userId } as UserProfile : null);
-  localStorage.removeItem(AUTH_USER_KEY);
+  try {
+    localStorage.removeItem(AUTH_USER_KEY);
+    localStorage.removeItem('gcap_last_active_ts');
+    sessionStorage.removeItem(AUTH_USER_KEY);
+  } catch {}
   
   const nowIso = new Date().toISOString();
   if (targetUser) {

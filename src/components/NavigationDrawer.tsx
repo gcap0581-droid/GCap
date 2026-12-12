@@ -157,29 +157,54 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   const isHi = language === 'hi';
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF';
 
-  // State to expand/collapse each menu section (investors keep single accordion; admins can toggle sections independently)
-  const [expandedMenu, setExpandedMenu] = useState<string | null>(() =>
-    isAdmin ? 'CORE' : 'investments'
-  );
+  // Expand/collapse categories cleanly (auto-opens the active category)
   const [expandedAdminSections, setExpandedAdminSections] = useState<Record<string, boolean>>({
-    CORE: true,
-    OPERATIONS: false,
-    TOOLS: true,
+    DASHBOARD_PLANS: true,
+    FINANCE_LEDGER: false,
+    USERS_TEAM: false,
+    COMMUNICATION: false,
+    DOCUMENTS_LEGAL: false,
+    BRANDING: false,
+    SYSTEM_SETTINGS: false,
+  });
+
+  const [expandedInvestorSections, setExpandedInvestorSections] = useState<Record<string, boolean>>({
+    INVESTMENTS: true,
+    WALLET: false,
+    DOCUMENTS: false,
+    REWARDS: false,
+    MEDIA_APP: false,
   });
 
   React.useEffect(() => {
     if (!isOpen) return;
     if (isAdmin) {
       const tab = activeAdminSubTab || 'OVERVIEW';
-      if (['BRANCH_TEAM', 'MESSAGES', 'WHATSAPP_HUB', 'CURRENT_ACTIVITY', 'DEDUCTIONS'].includes(tab)) {
-        setExpandedAdminSections((prev) => ({ ...prev, OPERATIONS: true }));
-      } else if (['ROI_CALCULATOR', 'BACKUP', 'OTA', 'COMPANY_PROFILE', 'COMPANY_SEAL', 'COMPANY_LOGO', 'EBOOK'].includes(tab)) {
-        setExpandedAdminSections((prev) => ({ ...prev, TOOLS: true }));
+      if (['TRANSACTIONS', 'TREASURY', 'CURRENT_ACTIVITY', 'DEDUCTIONS'].includes(tab)) {
+        setExpandedAdminSections((prev) => ({ ...prev, FINANCE_LEDGER: true }));
+      } else if (['USERS', 'BRANCH_TEAM'].includes(tab)) {
+        setExpandedAdminSections((prev) => ({ ...prev, USERS_TEAM: true }));
+      } else if (['MESSAGES', 'WHATSAPP_HUB'].includes(tab)) {
+        setExpandedAdminSections((prev) => ({ ...prev, COMMUNICATION: true }));
+      } else if (['EBOOK'].includes(tab)) {
+        setExpandedAdminSections((prev) => ({ ...prev, DOCUMENTS_LEGAL: true }));
+      } else if (['COMPANY_PROFILE', 'COMPANY_SEAL', 'COMPANY_LOGO'].includes(tab)) {
+        setExpandedAdminSections((prev) => ({ ...prev, BRANDING: true }));
+      } else if (['BACKUP', 'OTA'].includes(tab)) {
+        setExpandedAdminSections((prev) => ({ ...prev, SYSTEM_SETTINGS: true }));
       } else {
-        setExpandedAdminSections((prev) => ({ ...prev, CORE: true }));
+        setExpandedAdminSections((prev) => ({ ...prev, DASHBOARD_PLANS: true }));
+      }
+    } else {
+      if (activeTab === 'wallet') {
+        setExpandedInvestorSections((prev) => ({ ...prev, WALLET: true }));
+      } else if (activeTab === 'ebook' || activeTab === 'rules') {
+        setExpandedInvestorSections((prev) => ({ ...prev, DOCUMENTS: true }));
+      } else {
+        setExpandedInvestorSections((prev) => ({ ...prev, INVESTMENTS: true }));
       }
     }
-  }, [isOpen, isAdmin, activeAdminSubTab]);
+  }, [isOpen, isAdmin, activeAdminSubTab, activeTab]);
 
   const [textSize, setTextSize] = useState<'100%' | '108%' | '116%'>(() => {
     try {
@@ -201,7 +226,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
     if (isAdmin) {
       setExpandedAdminSections((prev) => ({ ...prev, [section]: !prev[section] }));
     } else {
-      setExpandedMenu((prev) => (prev === section ? null : section));
+      setExpandedInvestorSections((prev) => ({ ...prev, [section]: !prev[section] }));
     }
   };
 
@@ -313,7 +338,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           </div>
         </div>
 
-        {/* Clean Navigation Menu Area */}
+        {/* Clean Category-Wise Navigation Menu Area */}
         <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2 scrollbar-thin scrollbar-thumb-slate-800">
           {isAdmin ? (
             (() => {
@@ -327,41 +352,45 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               };
 
               const adminSections: Array<{
-                key: 'CORE' | 'OPERATIONS' | 'TOOLS';
+                key:
+                  | 'DASHBOARD_PLANS'
+                  | 'FINANCE_LEDGER'
+                  | 'USERS_TEAM'
+                  | 'COMMUNICATION'
+                  | 'DOCUMENTS_LEGAL'
+                  | 'BRANDING'
+                  | 'SYSTEM_SETTINGS';
                 title: string;
                 icon: React.ComponentType<{ className?: string }>;
                 accentClass: string;
                 items: DrawerAdminItem[];
               }> = [
                 {
-                  key: 'CORE',
-                  title: isHi ? 'मुख्य संचालन' : 'Core Operations',
-                  icon: Layers,
+                  key: 'DASHBOARD_PLANS',
+                  title: isHi ? 'डैशबोर्ड व निवेश योजनाएं' : 'Dashboard & Investments',
+                  icon: TrendingUp,
                   accentClass: 'text-emerald-400',
                   items: [
                     { id: 'OVERVIEW', label: isHi ? 'डैशबोर्ड' : 'Overview', icon: TrendingUp },
-                    { id: 'USERS', label: isHi ? 'यूज़र्स व पासवर्ड' : 'Users & Accounts', icon: Users },
+                    { id: 'PLANS', label: isHi ? 'निवेश प्लान्स' : 'Investment Plans', icon: Layers },
+                    { id: 'INVESTMENTS', label: isHi ? 'सभी पोर्टफोलियो' : 'All Portfolios', icon: BarChart3 },
+                    { id: 'ROI_CALCULATOR', label: isHi ? 'ROI कैलकुलेटर' : 'ROI Calculator', icon: Calculator },
+                  ],
+                },
+                {
+                  key: 'FINANCE_LEDGER',
+                  title: isHi ? 'वित्त, लेन-देन व लेजर' : 'Finance, Ledger & Tax',
+                  icon: WalletIcon,
+                  accentClass: 'text-cyan-400',
+                  items: [
                     {
                       id: 'TRANSACTIONS',
-                      label: isHi ? 'लेन-देन व अप्रूवल' : 'Transactions',
+                      label: isHi ? 'लेन-देन व अप्रूवल' : 'Transactions & Approvals',
                       icon: Clock,
                       badgeCount: pendingTxCount > 0 ? pendingTxCount : undefined,
                       isAlert: pendingTxCount > 0,
                     },
                     { id: 'TREASURY', label: isHi ? 'कंपनी ट्रेजरी' : 'Company Treasury', icon: Building2 },
-                    { id: 'PLANS', label: isHi ? 'निवेश प्लान्स' : 'Investment Plans', icon: Layers },
-                    { id: 'INVESTMENTS', label: isHi ? 'सभी पोर्टफोलियो' : 'All Portfolios', icon: BarChart3 },
-                  ],
-                },
-                {
-                  key: 'OPERATIONS',
-                  title: isHi ? 'टीम, संचार व रिपोर्ट्स' : 'Team, Comms & Audit',
-                  icon: Users,
-                  accentClass: 'text-cyan-400',
-                  items: [
-                    { id: 'BRANCH_TEAM', label: isHi ? 'शाखा व ऑफिस टीम' : 'Branch & Team', icon: Building2 },
-                    { id: 'MESSAGES', label: isHi ? 'ब्रॉडकास्ट संदेश' : 'Broadcast Alerts', icon: Bell },
-                    { id: 'WHATSAPP_HUB', label: isHi ? 'WhatsApp हब' : 'WhatsApp Hub', icon: MessageCircle },
                     ...(currentUser?.role === 'ADMIN'
                       ? [
                           {
@@ -375,11 +404,32 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                   ],
                 },
                 {
-                  key: 'TOOLS',
-                  title: isHi ? 'मास्टर टूल्स व सेटिंग्स' : 'Master Tools & Settings',
-                  icon: Sliders,
+                  key: 'USERS_TEAM',
+                  title: isHi ? 'यूज़र्स व टीम प्रबंधन' : 'Users & Team',
+                  icon: Users,
+                  accentClass: 'text-sky-400',
+                  items: [
+                    { id: 'USERS', label: isHi ? 'यूज़र्स व पासवर्ड' : 'Users & Accounts', icon: Users },
+                    { id: 'BRANCH_TEAM', label: isHi ? 'शाखा व ऑफिस टीम' : 'Branch & Office Team', icon: Building2 },
+                  ],
+                },
+                {
+                  key: 'COMMUNICATION',
+                  title: isHi ? 'संचार व संदेश' : 'Alerts & Messaging',
+                  icon: Bell,
+                  accentClass: 'text-violet-400',
+                  items: [
+                    { id: 'MESSAGES', label: isHi ? 'ब्रॉडकास्ट संदेश' : 'Broadcast Alerts', icon: Bell },
+                    { id: 'WHATSAPP_HUB', label: isHi ? 'WhatsApp हब' : 'WhatsApp Hub', icon: MessageCircle },
+                  ],
+                },
+                {
+                  key: 'DOCUMENTS_LEGAL',
+                  title: isHi ? 'दस्तावेज़ व कानूनी रिकॉर्ड' : 'Documents & Legal',
+                  icon: BookOpen,
                   accentClass: 'text-amber-400',
                   items: [
+                    { id: 'EBOOK', label: isHi ? 'GCap कॉरपोरेट ई-बुक (PDF)' : 'GCap E-Book (Live PDF)', icon: BookOpen },
                     ...(onOpenCertificateSample
                       ? [
                           {
@@ -394,17 +444,31 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                       ? [
                           {
                             id: 'LEGAL_AGREEMENT' as const,
-                            label: isHi ? 'कानूनी अनुबंध (PDF)' : 'Legal Agreement',
+                            label: isHi ? 'कानूनी अनुबंध (PDF)' : 'Legal Agreement (PDF)',
                             icon: FileCheck,
                             customClick: onOpenLegalAgreement,
                           },
                         ]
                       : []),
-                    { id: 'EBOOK', label: isHi ? 'GCap कॉरपोरेट ई-बुक (PDF)' : 'GCap E-Book (Live PDF)', icon: BookOpen },
-                    { id: 'ROI_CALCULATOR', label: isHi ? 'ROI कैलकुलेटर' : 'ROI Calculator', icon: Calculator },
+                  ],
+                },
+                {
+                  key: 'BRANDING',
+                  title: isHi ? 'कंपनी पहचान व ब्रांडिंग' : 'Company Branding',
+                  icon: Building2,
+                  accentClass: 'text-teal-400',
+                  items: [
                     { id: 'COMPANY_PROFILE', label: isHi ? 'कंपनी प्रोफाइल' : 'Company Profile', icon: Building2 },
                     { id: 'COMPANY_SEAL', label: isHi ? 'मुहर एवं सील' : 'Stamps & Seals', icon: Award },
                     { id: 'COMPANY_LOGO', label: isHi ? 'कंपनी HD लोगो' : 'Company Logo', icon: Sparkles },
+                  ],
+                },
+                {
+                  key: 'SYSTEM_SETTINGS',
+                  title: isHi ? 'सिस्टम बैकअप व सेटिंग्स' : 'System & Settings',
+                  icon: Sliders,
+                  accentClass: 'text-slate-300',
+                  items: [
                     { id: 'BACKUP', label: isHi ? 'सिस्टम बैकअप' : 'System Backup', icon: Database },
                     { id: 'OTA', label: isHi ? 'लाइव OTA सेटिंग' : 'Live OTA Config', icon: Radio },
                     ...(onResetSystemFresh
@@ -505,417 +569,409 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               });
             })()
           ) : (
-            <>
-              {/* YouTube Video Studio Trigger Card */}
-              {onOpenYouTubeStudio && (
-                <div className="p-3 bg-gradient-to-r from-red-950/80 via-slate-900 to-amber-950/80 rounded-xl border border-red-500/40 shadow-lg shadow-red-950/40">
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenYouTubeStudio();
-                    }}
-                    className="w-full flex items-center justify-between text-left cursor-pointer group"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-red-600 via-rose-600 to-amber-600 flex items-center justify-center text-white shadow-md shadow-red-500/30 shrink-0">
-                        <Video className="w-5 h-5 animate-pulse text-white" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-white text-xs">{isHi ? 'यूट्यूब वीडियो स्टूडियो' : 'YouTube Video Studio'}</span>
-                          <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-red-600/30 text-red-300 font-bold border border-red-500/40">🎥 HD PROMO</span>
-                        </div>
-                        <p className="text-[10px] text-slate-400">{isHi ? '1-क्लिक में वीडियो डाउनलोड करें' : 'Download 1080p Promo Video'}</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-red-400 group-hover:translate-x-1 transition-transform" />
-                  </button>
-                </div>
-              )}
+            (() => {
+              type DrawerInvestorItem = {
+                id: string;
+                elementId?: string;
+                label: string;
+                icon: React.ComponentType<{ className?: string }>;
+                meta?: string;
+                isActive?: boolean;
+                href?: string;
+                onClick?: () => void;
+              };
 
-              {/* MENU 1: निवेश योजनाएँ (Investments) */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 overflow-hidden">
-                <button
-                  onClick={() => toggleSection('investments')}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left font-bold text-sm text-white hover:bg-slate-800/50 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
-                      <Layers className="w-5 h-5" />
-                    </div>
-                    <span>Investment Schemes</span>
-                  </div>
-                  {expandedMenu === 'investments' ? (
-                    <ChevronDown className="w-5 h-5 text-slate-400" />
-                  ) : (
-                    <ChevronRight className="w-5 h-5 text-slate-400" />
-                  )}
-                </button>
-
-                {expandedMenu === 'investments' && (
-                  <div className="px-3 pb-2.5 pt-1 space-y-1 bg-slate-950/80 border-t border-slate-800/80">
-                    <button
-                      onClick={() => {
+              const investorSections: Array<{
+                key: 'INVESTMENTS' | 'WALLET' | 'DOCUMENTS' | 'REWARDS' | 'MEDIA_APP';
+                title: string;
+                icon: React.ComponentType<{ className?: string }>;
+                accentClass: string;
+                items: DrawerInvestorItem[];
+              }> = [
+                {
+                  key: 'INVESTMENTS',
+                  title: isHi ? 'निवेश व कैलकुलेटर' : 'Investments & Yield',
+                  icon: Layers,
+                  accentClass: 'text-amber-400',
+                  items: [
+                    {
+                      id: 'dashboard',
+                      label: isHi ? 'मुख्य डैशबोर्ड' : 'Home Dashboard',
+                      icon: TrendingUp,
+                      isActive: activeTab === 'dashboard',
+                      onClick: () => {
+                        onSelectTab('dashboard');
+                        onClose();
+                      },
+                    },
+                    {
+                      id: 'plans',
+                      label: isHi ? 'सभी निवेश प्लान्स' : 'All Investment Plans',
+                      icon: Layers,
+                      meta: '1.8%–3.5%',
+                      isActive: activeTab === 'plans',
+                      onClick: () => {
                         onSelectTab('plans');
                         onClose();
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between transition-colors ${
-                        activeTab === 'plans'
-                          ? 'bg-amber-500/20 text-amber-300 font-bold'
-                          : 'text-slate-300 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                        <span>All Investment Plans</span>
-                      </div>
-                      <span className="text-[11px] text-amber-400 font-mono">1.8% - 3.5%</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                    {
+                      id: 'investments',
+                      label: isHi ? 'माई सक्रिय पोर्टफोलियो' : 'My Active Portfolio',
+                      icon: BarChart3,
+                      meta: isHi ? 'लाइव' : 'Live',
+                      isActive: activeTab === 'investments',
+                      onClick: () => {
                         onSelectTab('investments');
                         onClose();
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between transition-colors ${
-                        activeTab === 'investments'
-                          ? 'bg-amber-500/20 text-amber-300 font-bold'
-                          : 'text-slate-300 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        <span>My Active Portfolio</span>
-                      </div>
-                      <span className="text-[11px] text-emerald-400 font-bold">Live</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                    {
+                      id: 'calculator',
+                      label: isHi ? 'दैनिक ROI कैलकुलेटर' : 'Daily ROI Calculator',
+                      icon: Calculator,
+                      isActive: activeTab === 'calculator',
+                      onClick: () => {
                         onSelectTab('calculator');
                         onClose();
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between transition-colors ${
-                        activeTab === 'calculator'
-                          ? 'bg-amber-500/20 text-amber-300 font-bold'
-                          : 'text-slate-300 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                        <span>Daily ROI Calculator</span>
-                      </div>
-                      <Calculator className="w-4 h-4 text-cyan-400" />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* MENU 2: वॉलेट व बैंकिंग (Wallet & Banking) */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 overflow-hidden">
-                <button
-                  onClick={() => toggleSection('wallet')}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left font-bold text-sm text-white hover:bg-slate-800/50 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
-                      <WalletIcon className="w-5 h-5" />
-                    </div>
-                    <span>{isHi ? 'वॉलेट व बैंकिंग (Wallet)' : 'Wallet & Banking'}</span>
-                  </div>
-                  {expandedMenu === 'wallet' ? (
-                    <ChevronDown className="w-5 h-5 text-slate-400" />
-                  ) : (
-                    <ChevronRight className="w-5 h-5 text-slate-400" />
-                  )}
-                </button>
-
-                {expandedMenu === 'wallet' && (
-                  <div className="px-3 pb-2.5 pt-1 space-y-1 bg-slate-950/80 border-t border-slate-800/80">
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                  ],
+                },
+                {
+                  key: 'WALLET',
+                  title: isHi ? 'वॉलेट व बैंकिंग' : 'Wallet & Banking',
+                  icon: WalletIcon,
+                  accentClass: 'text-emerald-400',
+                  items: [
+                    {
+                      id: 'deposit',
+                      label: isHi ? 'पैसे जोड़ें (UPI / QR)' : 'Deposit Funds (UPI/QR)',
+                      icon: PlusCircle,
+                      meta: isHi ? '0% शुल्क' : '0% Fee',
+                      onClick: () => {
                         onClose();
                         onOpenDeposit();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-slate-300 hover:bg-slate-800/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <PlusCircle className="w-4 h-4 text-emerald-400" />
-                        <span>{isHi ? 'पैसे जोड़ें (Deposit via UPI/QR)' : 'Deposit Funds (UPI/QR)'}</span>
-                      </div>
-                      <span className="text-[11px] text-emerald-400 font-bold">0% Fee</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                    {
+                      id: 'withdraw',
+                      label: isHi ? 'निकासी अनुरोध' : 'Withdrawal Request',
+                      icon: ArrowDownToLine,
+                      meta: '24x7',
+                      onClick: () => {
                         onClose();
                         onOpenWithdraw();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-slate-300 hover:bg-slate-800/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <ArrowDownToLine className="w-4 h-4 text-purple-400" />
-                        <span>{isHi ? 'निकासी अनुरोध (Withdrawal)' : 'Instant Withdrawal'}</span>
-                      </div>
-                      <span className="text-[11px] text-purple-300 font-bold">24x7</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                    {
+                      id: 'swap',
+                      label: isHi ? 'फंड स्वैप (CP ⇄ GP)' : 'Swap CP ⇄ GP',
+                      icon: RefreshCw,
+                      meta: '1:1',
+                      onClick: () => {
                         onClose();
                         onOpenSwap();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-slate-300 hover:bg-slate-800/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <RefreshCw className="w-4 h-4 text-amber-400" />
-                        <span>{isHi ? 'फंड स्वैप (Cash ⇄ G-Points)' : 'Swap Cash ⇄ GP'}</span>
-                      </div>
-                      <span className="text-[11px] text-amber-400 font-mono">1:1</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                    {
+                      id: 'wallet',
+                      label: isHi ? 'पासबुक व लेनदेन इतिहास' : 'Passbook & Ledger',
+                      icon: Receipt,
+                      isActive: activeTab === 'wallet',
+                      onClick: () => {
                         onSelectTab('wallet');
                         onClose();
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between transition-colors ${
-                        activeTab === 'wallet'
-                          ? 'bg-amber-500/20 text-amber-300 font-bold'
-                          : 'text-slate-300 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                        <span>{isHi ? 'पासबुक व लेनदेन इतिहास' : 'Passbook & Ledger'}</span>
-                      </div>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* MENU 3: नीतियां व सुरक्षा (Rules & Security) */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 overflow-hidden">
-                <button
-                  onClick={() => toggleSection('rules')}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left font-bold text-sm text-white hover:bg-slate-800/50 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-1.5 rounded-lg bg-teal-500/10 text-teal-400">
-                      <ShieldCheck className="w-5 h-5" />
-                    </div>
-                    <span>{isHi ? 'नीतियां व सुरक्षा (Rules)' : 'Rules & Assured'}</span>
-                  </div>
-                  {expandedMenu === 'rules' ? (
-                    <ChevronDown className="w-5 h-5 text-slate-400" />
-                  ) : (
-                    <ChevronRight className="w-5 h-5 text-slate-400" />
-                  )}
-                </button>
-
-                {expandedMenu === 'rules' && (
-                  <div className="px-3 pb-2.5 pt-1 space-y-1 bg-slate-950/80 border-t border-slate-800/80">
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                  ],
+                },
+                {
+                  key: 'DOCUMENTS',
+                  title: isHi ? 'दस्तावेज़, नियम व गाइड्स' : 'Documents, Rules & Guides',
+                  icon: ShieldCheck,
+                  accentClass: 'text-teal-400',
+                  items: [
+                    {
+                      id: 'rules',
+                      label: isHi ? 'आधिकारिक नियम व शर्तें' : 'Official Rules & Policies',
+                      icon: FileText,
+                      onClick: () => {
                         onClose();
                         onOpenRules();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-slate-300 hover:bg-slate-800/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-emerald-400" />
-                        <span>{isHi ? 'आधिकारिक नियम व शर्तें' : 'Official Rules & Policies'}</span>
-                      </div>
-                      <span className="text-[11px] text-emerald-400 font-bold">100% Safe</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        onClose();
-                        if (onOpenGuides) onOpenGuides('SHORT_TERM');
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-slate-300 hover:bg-slate-800/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Zap className="w-4 h-4 text-amber-400" />
-                        <span>{isHi ? '⚡ 641D शॉर्ट टर्म योजना विवरण PDF' : '⚡ 641D Short Term Guide PDF'}</span>
-                      </div>
-                      <span className="text-[11px] text-amber-400 font-mono">PDF</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        onClose();
-                        if (onOpenGuides) onOpenGuides('LONG_TERM');
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-slate-300 hover:bg-slate-800/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-emerald-400" />
-                        <span>{isHi ? '📈 365D लॉन्ग टर्म योजना विवरण PDF' : '📈 365D Long Term Guide PDF'}</span>
-                      </div>
-                      <span className="text-[11px] text-emerald-400 font-mono">PDF</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        onClose();
-                        if (onOpenGuides) onOpenGuides('TDS_REFUND');
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-cyan-300 hover:bg-slate-800/60 transition-colors font-semibold"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Building2 className="w-4 h-4 text-cyan-400" />
-                        <span>{isHi ? '🏛️ सरकारी TDS रिफंड प्रक्रिया गाइड PDF' : '🏛️ Govt TDS Refund Process PDF'}</span>
-                      </div>
-                      <span className="text-[11px] bg-cyan-500/20 text-cyan-300 font-mono px-1.5 py-0.5 rounded border border-cyan-500/30">
-                        ITR
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        onClose();
-                        if (onOpenManual) onOpenManual();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-emerald-300 hover:bg-slate-800/60 transition-colors font-semibold"
-                    >
-                      <div className="flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-emerald-400" />
-                        <span>{isHi ? '📖 GCap संचालन SOP एवं यूज़र मैन्युअल' : '📖 GCap Operations SOP & User Manual'}</span>
-                      </div>
-                      <span className="text-[11px] bg-emerald-500/20 text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-emerald-500/30">
-                        SOP
-                      </span>
-                    </button>
-
-                    <button
-                      id="btn-drawer-gcap-ebook"
-                      onClick={() => {
+                      },
+                    },
+                    ...(onOpenGuides
+                      ? [
+                          {
+                            id: 'guide-short',
+                            label: isHi ? '641D शॉर्ट टर्म गाइड' : '641D Short Term Guide',
+                            icon: Zap,
+                            meta: 'PDF',
+                            onClick: () => {
+                              onClose();
+                              onOpenGuides('SHORT_TERM');
+                            },
+                          },
+                          {
+                            id: 'guide-long',
+                            label: isHi ? '365D लॉन्ग टर्म गाइड' : '365D Long Term Guide',
+                            icon: TrendingUp,
+                            meta: 'PDF',
+                            onClick: () => {
+                              onClose();
+                              onOpenGuides('LONG_TERM');
+                            },
+                          },
+                          {
+                            id: 'guide-tds',
+                            label: isHi ? 'सरकारी TDS रिफंड गाइड' : 'Govt TDS Refund Guide',
+                            icon: Building2,
+                            meta: 'ITR',
+                            onClick: () => {
+                              onClose();
+                              onOpenGuides('TDS_REFUND');
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(onOpenManual
+                      ? [
+                          {
+                            id: 'manual',
+                            label: isHi ? 'संचालन SOP व यूज़र मैन्युअल' : 'Operations SOP & Manual',
+                            icon: BookOpen,
+                            meta: 'SOP',
+                            onClick: () => {
+                              onClose();
+                              onOpenManual();
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'ebook',
+                      elementId: 'btn-drawer-gcap-ebook',
+                      label: isHi ? 'GCap कॉरपोरेट ई-बुक' : 'GCap Corporate E-Book',
+                      icon: BookOpen,
+                      meta: 'PDF',
+                      isActive: activeTab === 'ebook',
+                      onClick: () => {
                         onClose();
                         if (onOpenEbook) {
                           onOpenEbook();
                         } else {
                           onSelectTab('ebook');
                         }
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 transition-colors font-bold cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-amber-400" />
-                        <span>{isHi ? '📘 GCap कॉरपोरेट ई-बुक (Live PDF)' : '📘 GCap Corporate E-Book (Live PDF)'}</span>
-                      </div>
-                      <span className="text-[11px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded font-mono">
-                        PDF
-                      </span>
-                    </button>
-
-                    <button
-                      id="btn-drawer-legal-agreement"
-                      onClick={() => {
-                        onClose();
-                        if (onOpenAgreement) onOpenAgreement();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-colors font-bold"
-                    >
-                      <div className="flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-amber-400" />
-                        <span>{isHi ? '📜 GCap & निवेशक कानूनी अनुबंध (PDF)' : '📜 GCap & Investor Agreement (PDF)'}</span>
-                      </div>
-                      <span className="text-[11px] bg-amber-500 text-slate-950 font-bold px-1.5 py-0.5 rounded">
-                        LEGAL
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* MENU 4: रेफरल व रिवार्ड्स (Referral & Rewards) */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 overflow-hidden">
-                <button
-                  onClick={() => toggleSection('rewards')}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-left font-bold text-sm text-white hover:bg-slate-800/50 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400">
-                      <Gift className="w-5 h-5" />
-                    </div>
-                    <span>{isHi ? 'रेफरल व रिवार्ड्स (Rewards)' : 'Referral & Rewards'}</span>
-                  </div>
-                  {expandedMenu === 'rewards' ? (
-                    <ChevronDown className="w-5 h-5 text-slate-400" />
-                  ) : (
-                    <ChevronRight className="w-5 h-5 text-slate-400" />
-                  )}
-                </button>
-
-                {expandedMenu === 'rewards' && (
-                  <div className="px-3 pb-2.5 pt-1 space-y-1 bg-slate-950/80 border-t border-slate-800/80">
-                    <button
-                      onClick={() => {
+                      },
+                    },
+                    ...(onOpenAgreement
+                      ? [
+                          {
+                            id: 'agreement',
+                            elementId: 'btn-drawer-legal-agreement',
+                            label: isHi ? 'निवेशक कानूनी अनुबंध' : 'Investor Legal Agreement',
+                            icon: FileCheck,
+                            meta: 'PDF',
+                            onClick: () => {
+                              onClose();
+                              onOpenAgreement();
+                            },
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+                {
+                  key: 'REWARDS',
+                  title: isHi ? 'खाता, प्रोफाइल व रेफरल' : 'Account & Referrals',
+                  icon: Gift,
+                  accentClass: 'text-purple-400',
+                  items: [
+                    ...(onOpenProfile
+                      ? [
+                          {
+                            id: 'profile',
+                            label: isHi ? 'प्रोफ़ाइल व बैंक विवरण' : 'Profile & Bank Details',
+                            icon: User,
+                            onClick: () => {
+                              onClose();
+                              onOpenProfile();
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'referral',
+                      label: isHi ? 'ऐप शेयर करें व कमाएं' : 'Share App & Earn',
+                      icon: Gift,
+                      meta: '5% + 2%',
+                      onClick: () => {
                         onClose();
                         onOpenReferral();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-slate-300 hover:bg-slate-800/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Gift className="w-4 h-4 text-amber-400" />
-                        <span>{isHi ? 'ऐप शेयर करें (Referral Link)' : 'Share App & Earn'}</span>
-                      </div>
-                      <span className="text-[11px] text-amber-400 font-bold">5% + 2%</span>
-                    </button>
+                      },
+                    },
+                  ],
+                },
+                {
+                  key: 'MEDIA_APP',
+                  title: isHi ? 'मीडिया, ऐप व वेबसाइट' : 'Media, App & Website',
+                  icon: Globe,
+                  accentClass: 'text-rose-400',
+                  items: [
+                    ...(onOpenSocialHub
+                      ? [
+                          {
+                            id: 'social-hub',
+                            elementId: 'btn-drawer-social-hub',
+                            label: isHi ? 'यूट्यूब व सोशल मीडिया हब' : 'YouTube & Social Hub',
+                            icon: Youtube,
+                            onClick: () => {
+                              onClose();
+                              onOpenSocialHub();
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(onOpenYouTubeChannel
+                      ? [
+                          {
+                            id: 'youtube-channel',
+                            label: isHi ? 'GCap Official यूट्यूब चैनल' : 'GCap Official YouTube',
+                            icon: Sparkles,
+                            onClick: () => {
+                              onClose();
+                              onOpenYouTubeChannel();
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(onOpenYouTubeStudio
+                      ? [
+                          {
+                            id: 'youtube-studio',
+                            label: isHi ? 'यूट्यूब वीडियो स्टूडियो' : 'YouTube Video Studio',
+                            icon: Video,
+                            meta: 'HD',
+                            onClick: () => {
+                              onClose();
+                              onOpenYouTubeStudio();
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'apk-download',
+                      label: isHi ? 'एंड्रॉइड APK डाउनलोड' : 'Download Android APK',
+                      icon: Smartphone,
+                      meta: '.apk',
+                      href: OFFICIAL_APK_DOWNLOAD_URL,
+                    },
+                    ...(onOpenWebsite
+                      ? [
+                          {
+                            id: 'website',
+                            label: isHi ? 'ऑफिशियल वेबसाइट' : 'Official Website',
+                            icon: Globe,
+                            onClick: () => {
+                              onClose();
+                              onOpenWebsite();
+                            },
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+              ];
 
-                    <a
-                      href={OFFICIAL_APK_DOWNLOAD_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-emerald-300 hover:bg-emerald-500/10 transition-colors font-bold border border-emerald-500/30 bg-emerald-500/5 mt-1"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Smartphone className="w-4 h-4 text-emerald-400" />
-                        <span>{isHi ? '📲 एंड्रॉइड APK डायरेक्ट डाउनलोड (.apk)' : '📲 Download Android APK (.apk)'}</span>
-                      </div>
-                      <span className="text-[11px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-mono">APK</span>
-                    </a>
-
+              return investorSections.map((section, idx) => {
+                const isExpanded = Boolean(expandedInvestorSections[section.key]);
+                const SectionIcon = section.icon;
+                return (
+                  <div
+                    key={section.key}
+                    className={idx > 0 ? 'pt-2 border-t border-slate-800/70' : ''}
+                  >
                     <button
-                      id="btn-drawer-social-hub"
-                      onClick={() => {
-                        onClose();
-                        if (onOpenSocialHub) onOpenSocialHub();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-red-300 hover:bg-red-500/15 transition-colors font-bold border border-red-500/30 bg-red-500/10 mt-1 cursor-pointer"
+                      type="button"
+                      onClick={() => toggleSection(section.key)}
+                      className="w-full px-2.5 py-2 rounded-lg flex items-center justify-between text-left text-[13px] font-bold text-slate-200 hover:bg-slate-900 hover:text-white transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-2">
-                        <Youtube className="w-4 h-4 text-red-500" />
-                        <span>{isHi ? '📺 यूट्यूब व सोशल मीडिया हब' : '📺 YouTube & Social Hub'}</span>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <SectionIcon className={`w-4 h-4 shrink-0 ${section.accentClass}`} />
+                        <span className="truncate">{section.title}</span>
                       </div>
-                      <span className="text-[10px] bg-red-600 text-white font-black px-1.5 py-0.5 rounded uppercase">
-                        HUB
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                          {section.items.length}
+                        </span>
+                        {isExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-500" />
+                        )}
+                      </div>
                     </button>
 
-                    {onOpenYouTubeChannel && (
-                      <button
-                        onClick={() => {
-                          onClose();
-                          onOpenYouTubeChannel();
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between text-amber-300 hover:bg-amber-500/15 transition-colors font-bold border border-amber-500/30 bg-amber-500/10 mt-1 cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-amber-400" />
-                          <span>{isHi ? '🔴 GCap Official यूट्यूब चैनल पेज' : '🔴 GCap Official YouTube Channel'}</span>
-                        </div>
-                        <span className="text-[10px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded uppercase">
-                          PAGE
-                        </span>
-                      </button>
+                    {isExpanded && (
+                      <div className="mt-1 pl-2 space-y-0.5">
+                        {section.items.map((item) => {
+                          const ItemIcon = item.icon;
+                          if (item.href) {
+                            return (
+                              <a
+                                key={item.id}
+                                href={item.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full text-left px-3 py-2 rounded-lg text-[13px] flex items-center justify-between gap-2 text-slate-300 hover:bg-slate-900 hover:text-white transition-colors"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <ItemIcon className="w-4 h-4 shrink-0 text-slate-500" />
+                                  <span className="truncate">{item.label}</span>
+                                </div>
+                                {item.meta && (
+                                  <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+                                    {item.meta}
+                                  </span>
+                                )}
+                              </a>
+                            );
+                          }
+                          return (
+                            <button
+                              key={item.id}
+                              id={item.elementId}
+                              type="button"
+                              onClick={item.onClick}
+                              className={`w-full text-left px-3 py-2 rounded-lg text-[13px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                item.isActive
+                                  ? 'bg-emerald-500/15 text-emerald-300 font-semibold'
+                                  : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <ItemIcon
+                                  className={`w-4 h-4 shrink-0 ${
+                                    item.isActive ? 'text-emerald-400' : 'text-slate-500'
+                                  }`}
+                                />
+                                <span className="truncate">{item.label}</span>
+                              </div>
+                              {item.meta && (
+                                <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+                                  {item.meta}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
-            </>
+                );
+              });
+            })()
           )}
         </div>
 
@@ -987,24 +1043,6 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               ))}
             </div>
           </div>
-
-          {/* Investor-only Footer Shortcuts */}
-          {!isAdmin && onOpenWebsite && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenWebsite();
-              }}
-              className="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-amber-300 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <Globe className="w-3.5 h-3.5 text-amber-400" />
-                <span>{isHi ? 'ऑफिशियल वेबसाइट' : 'Official Website'}</span>
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-            </button>
-          )}
 
           {!isAdmin && (
             <button

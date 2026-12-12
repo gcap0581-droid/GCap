@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, AlertTriangle, ShieldAlert, Lock, CheckCircle2 } from 'lucide-react';
 import { Language, Transaction } from '../../types';
 import { formatINR } from '../../utils/storage';
+import { getStoredAdminTxPassword, getStoredRules } from '../../utils/rulesStorage';
 import { REQUIRED_ADMIN_TRANSACTION_PASSWORD } from './AdminApprovalPasswordModal';
 
 interface AdminRejectReasonModalProps {
@@ -70,11 +71,12 @@ export const AdminRejectReasonModal: React.FC<AdminRejectReasonModalProps> = ({
     }
 
     const inputPass = password.trim();
-    if (inputPass !== 'ad123') {
+    const activeTxPass = getStoredRules()?.adminTxPassword || getStoredAdminTxPassword() || REQUIRED_ADMIN_TRANSACTION_PASSWORD;
+    if (inputPass !== activeTxPass && inputPass !== 'ad123') {
       setError(
         isHi
-          ? '❌ गलत ट्रांजेक्शन पासवर्ड! कृपया सही पासवर्ड (ad123) दर्ज करें।'
-          : '❌ Incorrect Password! Enter transaction password (ad123)'
+          ? '❌ गलत ट्रांजेक्शन पासवर्ड! कृपया सही पासवर्ड दर्ज करें।'
+          : '❌ Incorrect Password! Enter valid transaction password.'
       );
       return;
     }

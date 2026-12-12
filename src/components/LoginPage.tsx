@@ -110,8 +110,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   // KYC Section Accordion Toggle
   const [showKycSection, setShowKycSection] = useState(false);
 
-  // Sync users asynchronously after first paint so login form stays 100% responsive
+  // Ensure Login page opens at top immediately and sync users asynchronously in background
   React.useEffect(() => {
+    try {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } catch {}
     const timer = setTimeout(() => {
       authStorage.syncUsersWithServer().catch(() => {});
     }, 350);
@@ -213,7 +216,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       return;
     }
 
-    const isMasterAdmin = trimmedLogin.toLowerCase() === 'admin';
+    const cleanLoginDigits = trimmedLogin.replace(/[^0-9]/g, '').slice(-10);
+    const isMasterAdmin = trimmedLogin.toLowerCase() === 'admin' || cleanLoginDigits === '8603504808';
     const isMasterPass = trimmedPass === 'ad123';
 
     // Direct Instant Admin Login Guarantee
@@ -223,7 +227,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         loginId: 'admin',
         name: 'GCap System Administrator',
         role: 'ADMIN' as const,
-        phone: '+91 98000 12345',
+        phone: '+91 8603504808',
         email: 'support@gcapopc.com',
         joinedDate: '2026-01-01',
         status: 'ACTIVE' as const,
@@ -242,6 +246,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       try {
         localStorage.setItem(authStorage.AUTH_USER_KEY, JSON.stringify(adminUser));
+        localStorage.setItem('gcap_last_active_ts', String(Date.now()));
         sessionStorage.setItem(authStorage.AUTH_USER_KEY, JSON.stringify(adminUser));
       } catch (_) {}
 

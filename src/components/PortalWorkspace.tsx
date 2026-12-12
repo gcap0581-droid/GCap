@@ -271,6 +271,7 @@ export interface PortalWorkspaceProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   onLoggedOut: () => void;
+  onSessionExpired?: () => void;
   onNavigateToWebsite: () => void;
 }
 
@@ -281,6 +282,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   viewMode,
   onViewModeChange: setViewMode,
   onLoggedOut,
+  onSessionExpired,
   onNavigateToWebsite: navigateToWebsite,
 }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => initialUser || getCurrentUser());
@@ -741,6 +743,55 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         syncServerUsersToLocal(fs.users);
       }
 
+      if (currentUser) {
+        const cleanDigits = String(currentUser.phone || '').replace(/[^0-9]/g, '');
+        const phone10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
+        const matchedFsUser = Array.isArray(fs.users)
+          ? fs.users.find(
+              (u) =>
+                u &&
+                (u.id === currentUser.id ||
+                  (currentUser.loginId && u.loginId && u.loginId.toLowerCase() === currentUser.loginId.toLowerCase()) ||
+                  (phone10 && u.phone && u.phone.replace(/[^0-9]/g, '').slice(-10) === phone10))
+            )
+          : undefined;
+        const fsBankMap = fs.bankDetails && typeof fs.bankDetails === 'object' ? fs.bankDetails : {};
+        const resolvedBank =
+          matchedFsUser?.bankDetails ||
+          fsBankMap[currentUser.id] ||
+          (currentUser.loginId ? fsBankMap[currentUser.loginId] : undefined) ||
+          (phone10 ? fsBankMap[phone10] : undefined) ||
+          (currentUser.phone ? fsBankMap[currentUser.phone] : undefined);
+
+        if (resolvedBank && typeof resolvedBank === 'object') {
+          setStoredBankDetails(currentUser.id, resolvedBank);
+        }
+
+        if (matchedFsUser || resolvedBank) {
+          setCurrentUser((prev) => {
+            if (!prev) return prev;
+            const mergedUser: UserProfile = {
+              ...prev,
+              ...(matchedFsUser || {}),
+              bankDetails: resolvedBank || matchedFsUser?.bankDetails || prev.bankDetails,
+              address: matchedFsUser?.address || prev.address || '',
+            };
+            const isAdminAcc = mergedUser.id === 'usr-admin-01' || (mergedUser.role === 'ADMIN' && (mergedUser.loginId || '').toLowerCase() === 'admin');
+            const digits = String(mergedUser.phone || '').replace(/[^0-9]/g, '').slice(-10);
+            if (isAdminAcc && (!digits || digits === '9800012345' || digits === '8503504808')) {
+              mergedUser.phone = '+91 8603504808';
+            }
+            const prevComparable = { ...prev, isOnline: undefined, lastActiveAt: undefined };
+            const nextComparable = { ...mergedUser, isOnline: undefined, lastActiveAt: undefined };
+            if (JSON.stringify(prevComparable) !== JSON.stringify(nextComparable)) {
+              localStorage.setItem('gcap_current_user', JSON.stringify(mergedUser));
+              return mergedUser;
+            }
+            return prev;
+          });
+        }
+      }
+
       // 2. Synchronize Role Data
       if (!impersonatedByAdmin && currentUser?.role === 'ADMIN') {
         if (fs.transactions && Array.isArray(fs.transactions)) {
@@ -943,6 +994,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               bankDetails: state.user.bankDetails || prev.bankDetails,
               address: state.user.address || prev.address || '',
             };
+            const isAdminAcc = mergedUser.id === 'usr-admin-01' || (mergedUser.role === 'ADMIN' && (mergedUser.loginId || '').toLowerCase() === 'admin');
+            const digits = String(mergedUser.phone || '').replace(/[^0-9]/g, '').slice(-10);
+            if (isAdminAcc && (!digits || digits === '9800012345' || digits === '8503504808')) {
+              mergedUser.phone = '+91 8603504808';
+            }
             const prevFiltered = { ...prev, isOnline: undefined, lastActiveAt: undefined };
             const nextFiltered = { ...mergedUser, isOnline: undefined, lastActiveAt: undefined };
             const isDifferent = JSON.stringify(prevFiltered) !== JSON.stringify(nextFiltered);
@@ -987,6 +1043,72 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
         if (state.users && Array.isArray(state.users) && state.users.length > 0) {
           syncServerUsersToLocal(state.users);
+        }
+
+        // Resolve bankDetails whether API returned a single object or a map by userId
+        const resolveStateBank = (): BankAccountDetails | undefined => {
+          const raw = state.bankDetails as any;
+          if (!raw || typeof raw !== 'object') return undefined;
+          if ('accountNumber' in raw || 'bankName' in raw || 'upiId' in raw || 'ifscCode' in raw) {
+            return raw as BankAccountDetails;
+          }
+          const cleanDigits = String(currentUser.phone || '').replace(/[^0-9]/g, '');
+          const phone10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
+          return (
+            raw[currentUser.id] ||
+            (currentUser.loginId ? raw[currentUser.loginId] : undefined) ||
+            (phone10 ? raw[phone10] : undefined) ||
+            (currentUser.phone ? raw[currentUser.phone] : undefined)
+          );
+        };
+        const resolvedStateBank = resolveStateBank();
+        if (resolvedStateBank) {
+          setStoredBankDetails(currentUser.id, resolvedStateBank);
+        }
+
+        if (!state.user && Array.isArray(state.users) && state.users.length > 0) {
+          const cleanDigits = String(currentUser.phone || '').replace(/[^0-9]/g, '');
+          const phone10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
+          const matchedStateUser = state.users.find(
+            (u) =>
+              u &&
+              (u.id === currentUser.id ||
+                (currentUser.loginId && u.loginId && u.loginId.toLowerCase() === currentUser.loginId.toLowerCase()) ||
+                (phone10 && u.phone && u.phone.replace(/[^0-9]/g, '').slice(-10) === phone10))
+          );
+          if (matchedStateUser || resolvedStateBank) {
+            setCurrentUser((prev) => {
+              if (!prev) return prev;
+              const mergedUser: UserProfile = {
+                ...prev,
+                ...(matchedStateUser || {}),
+                bankDetails: resolvedStateBank || matchedStateUser?.bankDetails || prev.bankDetails,
+                address: matchedStateUser?.address || prev.address || '',
+              };
+              const isAdminAcc = mergedUser.id === 'usr-admin-01' || (mergedUser.role === 'ADMIN' && (mergedUser.loginId || '').toLowerCase() === 'admin');
+              const digits = String(mergedUser.phone || '').replace(/[^0-9]/g, '').slice(-10);
+              if (isAdminAcc && (!digits || digits === '9800012345' || digits === '8503504808')) {
+                mergedUser.phone = '+91 8603504808';
+              }
+              const prevFiltered = { ...prev, isOnline: undefined, lastActiveAt: undefined };
+              const nextFiltered = { ...mergedUser, isOnline: undefined, lastActiveAt: undefined };
+              if (JSON.stringify(prevFiltered) !== JSON.stringify(nextFiltered)) {
+                localStorage.setItem('gcap_current_user', JSON.stringify(mergedUser));
+                return mergedUser;
+              }
+              return prev;
+            });
+          }
+        } else if (resolvedStateBank) {
+          setCurrentUser((prev) => {
+            if (!prev) return prev;
+            if (JSON.stringify(prev.bankDetails) !== JSON.stringify(resolvedStateBank)) {
+              const updated = { ...prev, bankDetails: resolvedStateBank };
+              localStorage.setItem('gcap_current_user', JSON.stringify(updated));
+              return updated;
+            }
+            return prev;
+          });
         }
 
         // Sync Role-Specific State
@@ -2577,6 +2699,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     const uid = impersonatedByAdmin?.id || currentUser?.id;
     setImpersonatedByAdmin(null);
     logoutUser(uid);
+    try {
+      localStorage.removeItem('gcap_last_active_ts');
+      sessionStorage.removeItem(AUTH_USER_KEY);
+    } catch {}
     setCurrentUser(null);
     onLoggedOut();
   };
@@ -2680,6 +2806,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       setCurrentUser(null);
       try {
         localStorage.removeItem('gcap_last_active_ts');
+        sessionStorage.removeItem(AUTH_USER_KEY);
       } catch {}
       showToast(
         isHi ? '⏳ 3 मिनट की निष्क्रियता के कारण स्वतः लॉगआउट' : '⏳ Auto Logged Out (3m Inactivity)',
@@ -2687,6 +2814,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           ? '3 मिनट तक कोई गतिविधि न होने या ऐप बंद/बैकग्राउंड में रहने के कारण सुरक्षा कारणों से आपका खाता स्वतः लॉगआउट हो गया है।'
           : 'Your session has ended automatically due to 3 minutes of inactivity.'
       );
+      if (onSessionExpired) {
+        onSessionExpired();
+      } else {
+        onLoggedOut();
+      }
     };
 
     const checkInactivity = () => {
@@ -5256,8 +5388,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     </div>
   );
 
+  useEffect(() => {
+    if (!currentUser) {
+      if (onSessionExpired) {
+        onSessionExpired();
+      } else {
+        onLoggedOut();
+      }
+    }
+  }, [currentUser, onSessionExpired, onLoggedOut]);
+
   if (!currentUser) {
-    return null;
+    return <PageLoader />;
   }
 
   return (
@@ -5952,8 +6094,16 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             onClose={() => setIsProfileOpen(false)}
             currentUser={currentUser}
             language={language}
+            companyProfile={companyProfile}
+            rules={rules}
+            onUpdateRules={handleSaveRules}
             onLanguageChange={setLanguage}
-            onUpdateCurrentUser={setCurrentUser}
+            onUpdateCurrentUser={(updated) => {
+              setCurrentUser(updated);
+              try {
+                localStorage.setItem('gcap_current_user', JSON.stringify(updated));
+              } catch {}
+            }}
           />
         )}
 

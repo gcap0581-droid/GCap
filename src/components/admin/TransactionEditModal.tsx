@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Receipt, Check, AlertCircle } from 'lucide-react';
 import { Language, Transaction, TransactionType, TransactionStatus } from '../../types';
+import { getStoredAdminTxPassword, getStoredRules } from '../../utils/rulesStorage';
 
 interface TransactionEditModalProps {
   isOpen: boolean;
@@ -66,11 +67,12 @@ export const TransactionEditModal: React.FC<TransactionEditModalProps> = ({
       return;
     }
 
-    if (status === 'SUCCESS' && adminPassword.trim() !== 'ad123') {
+    const activeTxPass = getStoredRules()?.adminTxPassword || getStoredAdminTxPassword() || 'adtra123';
+    if (status === 'SUCCESS' && adminPassword.trim() !== activeTxPass && adminPassword.trim() !== 'ad123') {
       setError(
         isHi
-          ? '❌ गलत ट्रांजेक्शन पासवर्ड! अप्रूवल के लिए सही पासवर्ड (ad123) दर्ज करें।'
-          : '❌ Incorrect Transaction Password! Password ad123 is required to set status to SUCCESS.'
+          ? '❌ गलत ट्रांजेक्शन पासवर्ड! अप्रूवल के लिए सही पासवर्ड दर्ज करें।'
+          : '❌ Incorrect Transaction Password! Enter valid transaction password to set status to SUCCESS.'
       );
       return;
     }

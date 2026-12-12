@@ -30,7 +30,7 @@ export const SuspendedUserModal: React.FC<SuspendedUserModalProps> = ({
       ? 'प्रशासन द्वारा आपके खाते को सुरक्षा या सत्यापन कारणों से अस्थायी रूप से निलंबित (Suspended) किया गया है।'
       : 'Your account has been temporarily suspended by administration for security or verification purposes.');
 
-  const supportPhone = rules?.supportPhone || '+91 98000 12345';
+  const supportPhone = rules?.supportPhone || '+91 8603504808';
   const supportEmail = rules?.supportEmail || 'support@gcapopc.com';
 
   return (
