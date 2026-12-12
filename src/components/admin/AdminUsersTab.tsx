@@ -606,21 +606,21 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 {/* Live Balances Grid on Card */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 bg-slate-950/80 rounded-xl border border-slate-800/80">
                   <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/20">
-                    <span className="text-[10px] text-slate-400 block">{isHi ? 'नकद शेष (Cash)' : 'Cash Balance'}</span>
+                    <span className="text-[10px] text-slate-400 block">{isHi ? 'मुख्य CP बैलेंस' : 'Main CP Bal'}</span>
                     <span className="text-xs font-bold text-emerald-400 font-mono">
-                      ₹{userWallet.cashBalance.toLocaleString('en-IN')}
+                      {((userWallet.cpBalance || 0) + (userWallet.cashBalance || 0)).toLocaleString('en-IN')} CP
                     </span>
                   </div>
                   <div className="p-2 rounded-lg bg-cyan-950/30 border border-cyan-500/20">
-                    <span className="text-[10px] text-slate-400 block">{isHi ? 'GP पॉइंट्स' : 'GP Points'}</span>
+                    <span className="text-[10px] text-slate-400 block">{isHi ? 'GP (प्लान हेतु)' : 'GP (Plan Work)'}</span>
                     <span className="text-xs font-bold text-cyan-300 font-mono">
                       {userWallet.gpBalance.toLocaleString('en-IN')} GP
                     </span>
                   </div>
                   <div className="p-2 rounded-lg bg-amber-950/30 border border-amber-500/20">
-                    <span className="text-[10px] text-slate-400 block">{isHi ? 'कुल कमाई (शेष)' : 'Net Earned'}</span>
+                    <span className="text-[10px] text-slate-400 block">{isHi ? 'कलेक्ट प्लान GP' : 'Collected GP'}</span>
                     <span className="text-xs font-bold text-amber-400 font-mono">
-                      ₹{userWallet.totalEarned.toLocaleString('en-IN')}
+                      {userWallet.totalEarned.toLocaleString('en-IN')} GP
                     </span>
                     {userWithdrawnTotal > 0 && (
                       <span className="text-[9px] text-rose-400 font-mono block mt-0.5">
@@ -629,10 +629,15 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     )}
                   </div>
                   <div className="p-2 rounded-lg bg-purple-950/30 border border-purple-500/20">
-                    <span className="text-[10px] text-slate-400 block">{isHi ? 'रॉयल्टी' : 'Royalty'}</span>
+                    <span className="text-[10px] text-slate-400 block">{isHi ? 'रॉयल्टी GP/CP' : 'Royalty'}</span>
                     <span className="text-xs font-bold text-purple-300 font-mono">
-                      ₹{userWallet.royaltyEarned.toLocaleString('en-IN')}
+                      {userWallet.royaltyEarned.toLocaleString('en-IN')} GP
                     </span>
+                    {(userWallet.royaltyCpBalance || 0) > 0 && (
+                      <span className="text-[9px] text-amber-300 font-mono block mt-0.5">
+                        {(userWallet.royaltyCpBalance || 0).toLocaleString('en-IN')} CP
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -937,21 +942,21 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             <span className="text-[11px] px-2 py-0.5 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-mono font-bold">
-                              💵 ₹{userWallet.cashBalance.toLocaleString('en-IN')}
+                              💎 {((userWallet.cpBalance || 0) + (userWallet.cashBalance || 0)).toLocaleString('en-IN')} CP
                             </span>
                             <span className="text-[11px] px-2 py-0.5 rounded-lg bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-mono font-bold">
                               🪙 {userWallet.gpBalance.toLocaleString('en-IN')} GP
                             </span>
                           </div>
                           <div className="flex items-center gap-2 flex-wrap text-[10px] text-slate-400">
-                            <span>{isHi ? 'शेष:' : 'Net Bal:'} <strong className="text-amber-300 font-mono">₹{userWallet.totalEarned.toLocaleString('en-IN')}</strong></span>
+                            <span>{isHi ? 'प्लान GP:' : 'Plan GP:'} <strong className="text-amber-300 font-mono">{userWallet.totalEarned.toLocaleString('en-IN')} GP</strong></span>
                             {(userWallet.totalWithdrawn || 0) > 0 && (
                               <span className="text-rose-400 font-mono">
                                 ({isHi ? 'निकाला:' : 'Withdrawn:'} -₹{(userWallet.totalWithdrawn || 0).toLocaleString('en-IN')})
                               </span>
                             )}
                             {userWallet.royaltyEarned > 0 && (
-                              <span>Royalty: <strong className="text-purple-300 font-mono">₹{userWallet.royaltyEarned.toLocaleString('en-IN')}</strong></span>
+                              <span>Royalty: <strong className="text-purple-300 font-mono">{userWallet.royaltyEarned.toLocaleString('en-IN')} GP</strong></span>
                             )}
                           </div>
                         </div>

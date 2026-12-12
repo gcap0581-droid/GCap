@@ -104,6 +104,8 @@ export const AdminTransactionsTab: React.FC<AdminTransactionsTabProps> = ({
         return <Sparkles className="w-4 h-4 text-amber-400" />;
       case 'SWAP_GP':
         return <RefreshCw className="w-4 h-4 text-teal-400" />;
+      case 'SWAP_GP_TO_CP':
+        return <RefreshCw className="w-4 h-4 text-amber-400" />;
       case 'CAPITAL_RETURN':
         return <CheckCircle2 className="w-4 h-4 text-cyan-400" />;
       case 'REFERRAL_BONUS':
@@ -125,6 +127,8 @@ export const AdminTransactionsTab: React.FC<AdminTransactionsTabProps> = ({
         return isHi ? 'दैनिक रिटर्न (ROI)' : 'Daily ROI';
       case 'SWAP_GP':
         return isHi ? 'GP स्वैप (GP Swap)' : 'GP Swap';
+      case 'SWAP_GP_TO_CP':
+        return isHi ? 'GP ➔ CP रूपांतरण' : 'GP ➔ CP Swap';
       case 'CAPITAL_RETURN':
         return isHi ? 'मूलधन वापसी' : 'Capital Refund';
       case 'REFERRAL_BONUS':
@@ -183,8 +187,8 @@ export const AdminTransactionsTab: React.FC<AdminTransactionsTabProps> = ({
                 </div>
                 <p className="text-xs text-amber-200/80 mt-0.5">
                   {isHi
-                    ? 'नियम: अप्रूव करने पर राशि कंपनी के मुख्य बैलेंस से डिडक्ट होकर यूज़र वॉलेट कैश में जुड़ेगी।'
-                    : 'Rule: Approving deducts funds from Company Main Balance & credits user cash balance for GP swap.'}
+                    ? 'नियम: अप्रूव करने पर राशि यूज़र के मुख्य CP बैलेंस (₹1 = 1 CP) में सीधे जुड़ेगी।'
+                    : 'Rule: Approving deducts funds from Company Main Balance & credits user Main CP Balance (₹1 = 1 CP).'}
                 </p>
               </div>
             </div>
@@ -341,7 +345,8 @@ export const AdminTransactionsTab: React.FC<AdminTransactionsTabProps> = ({
             <option value="RETURN_PAYOUT">RETURN_PAYOUT (रिटर्न)</option>
             <option value="CAPITAL_REFUND">CAPITAL_REFUND (मूलधन)</option>
             <option value="REFERRAL_BONUS">REFERRAL_BONUS (बोनस)</option>
-            <option value="SWAP_GP">SWAP_GP (स्वैप)</option>
+            <option value="SWAP_GP">SWAP_GP (CP ➔ GP)</option>
+            <option value="SWAP_GP_TO_CP">SWAP_GP_TO_CP (GP ➔ CP)</option>
           </select>
 
           {/* Status Filter */}

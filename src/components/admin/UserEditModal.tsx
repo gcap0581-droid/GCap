@@ -46,7 +46,7 @@ export interface UserEditModalProps {
     walletUpdates?: Partial<Wallet>;
     walletAdjustment?: {
       type: 'ADD' | 'DEDUCT' | 'SET';
-      targetWallet: 'cashBalance' | 'gpBalance' | 'totalEarned' | 'royaltyEarned';
+      targetWallet: 'cpBalance' | 'royaltyCpBalance' | 'cashBalance' | 'gpBalance' | 'totalEarned' | 'royaltyEarned';
       amount: number;
       reason?: string;
     };
@@ -97,14 +97,14 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [permManageBroadcast, setPermManageBroadcast] = useState<boolean>(false);
 
   // Wallet Management Fields
-  const [cashBalance, setCashBalance] = useState<number | string>(0);
+  const [cpBalance, setCpBalance] = useState<number | string>(0);
   const [gpBalance, setGpBalance] = useState<number | string>(0);
   const [totalEarned, setTotalEarned] = useState<number | string>(0);
   const [royaltyEarned, setRoyaltyEarned] = useState<number | string>(0);
 
   // Quick Adjustment Fields
   const [adjType, setAdjType] = useState<'ADD' | 'DEDUCT' | 'SET'>('ADD');
-  const [adjTarget, setAdjTarget] = useState<'cashBalance' | 'gpBalance' | 'totalEarned' | 'royaltyEarned'>('cashBalance');
+  const [adjTarget, setAdjTarget] = useState<'cpBalance' | 'royaltyCpBalance' | 'cashBalance' | 'gpBalance' | 'totalEarned' | 'royaltyEarned'>('cpBalance');
   const [adjAmount, setAdjAmount] = useState<string>('');
   const [adjReason, setAdjReason] = useState<string>('');
 
@@ -149,7 +149,11 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setReferralCode(user.referralCode || '');
         setReferredBy(user.referredBy || '');
 
-        setCashBalance(wallet?.cashBalance || 0);
+        setCpBalance(
+          user.role === 'ADMIN'
+            ? (wallet?.cashBalance || 0)
+            : Math.round(((wallet?.cpBalance || 0) + (wallet?.cashBalance || 0)) * 100) / 100
+        );
         setGpBalance(wallet?.gpBalance || 0);
         setTotalEarned(wallet?.totalEarned || 0);
         setRoyaltyEarned(wallet?.royaltyEarned || 0);
@@ -185,7 +189,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setReferralCode('');
         setReferredBy('');
 
-        setCashBalance(0);
+        setCpBalance(0);
         setGpBalance(0);
         setTotalEarned(0);
         setRoyaltyEarned(0);
@@ -240,17 +244,22 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       const parsedAdjAmount = parseFloat(safeAdjAmount);
       const hasAdjustment = !isNaN(parsedAdjAmount) && parsedAdjAmount > 0;
 
-      let finalCash = cashBalance;
+      let finalCp = cpBalance;
       let finalGp = gpBalance;
       let finalTotalEarned = totalEarned;
       let finalRoyalty = royaltyEarned;
 
+      const isEditingAdmin = role === 'ADMIN';
+      const initialPrimaryBal = isEditingAdmin
+        ? (wallet?.cashBalance || 0)
+        : Math.round(((wallet?.cpBalance || 0) + (wallet?.cashBalance || 0)) * 100) / 100;
+
       // If user typed in adjustment box without pressing 'Apply' beforehand, calculate final value
       if (hasAdjustment) {
-        if (adjTarget === 'cashBalance') {
-          if (adjType === 'ADD') finalCash = Number(cashBalance) + parsedAdjAmount;
-          else if (adjType === 'DEDUCT') finalCash = Math.max(0, Number(cashBalance) - parsedAdjAmount);
-          else if (adjType === 'SET') finalCash = Math.max(0, parsedAdjAmount);
+        if (adjTarget === 'cpBalance' || adjTarget === 'cashBalance') {
+          if (adjType === 'ADD') finalCp = Number(cpBalance) + parsedAdjAmount;
+          else if (adjType === 'DEDUCT') finalCp = Math.max(0, Number(cpBalance) - parsedAdjAmount);
+          else if (adjType === 'SET') finalCp = Math.max(0, parsedAdjAmount);
         } else if (adjTarget === 'gpBalance') {
           if (adjType === 'ADD') finalGp = Number(gpBalance) + parsedAdjAmount;
           else if (adjType === 'DEDUCT') finalGp = Math.max(0, Number(gpBalance) - parsedAdjAmount);
@@ -267,28 +276,32 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       }
 
       const walletUpdates: any = {};
-      if (finalCash !== (wallet?.cashBalance || 0)) walletUpdates.cashBalance = finalCash;
-      if (finalGp !== (wallet?.gpBalance || 0)) walletUpdates.gpBalance = finalGp;
-      if (finalTotalEarned !== (wallet?.totalEarned || 0)) walletUpdates.totalEarned = finalTotalEarned;
-      if (finalRoyalty !== (wallet?.royaltyEarned || 0)) walletUpdates.royaltyEarned = finalRoyalty;
+      if (Number(finalCp) !== initialPrimaryBal) {
+        if (isEditingAdmin) walletUpdates.cashBalance = Number(finalCp);
+        else walletUpdates.cpBalance = Number(finalCp);
+      }
+      if (Number(finalGp) !== (wallet?.gpBalance || 0)) walletUpdates.gpBalance = Number(finalGp);
+      if (Number(finalTotalEarned) !== (wallet?.totalEarned || 0)) walletUpdates.totalEarned = Number(finalTotalEarned);
+      if (Number(finalRoyalty) !== (wallet?.royaltyEarned || 0)) walletUpdates.royaltyEarned = Number(finalRoyalty);
 
       // Ensure walletAdjustment accurately reflects whether via Quick Tool or direct input
       let resolvedAdjustment: any = undefined;
       if (hasAdjustment) {
         resolvedAdjustment = {
           type: adjType,
-          targetWallet: adjTarget,
+          targetWallet: isEditingAdmin && adjTarget === 'cpBalance' ? 'cashBalance' : adjTarget,
           amount: parsedAdjAmount,
           reason: adjReason.trim() || (isHi ? 'एडमिन द्वारा मैनुअल समायोजन' : 'Admin manual balance adjustment'),
         };
-      } else if (walletUpdates.cashBalance !== undefined) {
-        const cashDiff = walletUpdates.cashBalance - (wallet?.cashBalance || 0);
-        if (cashDiff !== 0) {
+      } else if (walletUpdates.cpBalance !== undefined || walletUpdates.cashBalance !== undefined) {
+        const nextVal = isEditingAdmin ? walletUpdates.cashBalance : walletUpdates.cpBalance;
+        const primaryDiff = nextVal - initialPrimaryBal;
+        if (primaryDiff !== 0) {
           resolvedAdjustment = {
-            type: cashDiff > 0 ? 'ADD' : 'DEDUCT',
-            targetWallet: 'cashBalance',
-            amount: Math.abs(cashDiff),
-            reason: isHi ? 'एडमिन द्वारा कैश बैलेंस अपडेट' : 'Admin manual cash balance update',
+            type: primaryDiff > 0 ? 'ADD' : 'DEDUCT',
+            targetWallet: isEditingAdmin ? 'cashBalance' : 'cpBalance',
+            amount: Math.abs(primaryDiff),
+            reason: isHi ? 'एडमिन द्वारा CP बैलेंस अपडेट' : 'Admin manual CP balance update',
           };
         }
       } else if (walletUpdates.gpBalance !== undefined) {
@@ -430,7 +443,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             <WalletIcon className="w-3.5 h-3.5 text-emerald-400" />
             <span>{isHi ? '💰 वॉलेट राशि प्रबंधन' : '💰 Wallet & Balances'}</span>
             <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/30 text-[10px] text-emerald-200">
-              ₹{(Number(cashBalance) + Number(totalEarned)).toLocaleString('en-IN')}
+              {Number(cpBalance || 0).toLocaleString('en-IN')} CP
             </span>
           </button>
 
@@ -763,23 +776,24 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 <div className="p-3 bg-gradient-to-b from-slate-900 to-slate-950 border border-emerald-500/30 rounded-2xl shadow-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1">
-                      <span>💵</span>
-                      <span>{isHi ? 'नकद शेष' : 'Cash (₹)'}</span>
+                      <span>💎</span>
+                      <span>{role === 'ADMIN' ? (isHi ? 'ट्रेजरी कैश (₹)' : 'Treasury Cash (₹)') : (isHi ? 'मुख्य CP बैलेंस' : 'Main CP Bal')}</span>
                     </span>
                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-mono font-bold">
-                      LIVE
+                      {role === 'ADMIN' ? 'INR' : 'CP'}
                     </span>
                   </div>
                   <div className="mt-2">
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-emerald-400 font-bold">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-emerald-400 font-bold">
+                        {role === 'ADMIN' ? '₹' : 'CP'}
+                      </span>
                       <input
                         type="text" inputMode="decimal"
-                        
                         step="any"
-                        value={cashBalance}
-                        onChange={(e) => setCashBalance(parseFloat(e.target.value) || 0)}
-                        className="w-full pl-6 pr-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs font-bold text-emerald-400 font-mono focus:border-emerald-400 focus:outline-none"
+                        value={cpBalance}
+                        onChange={(e) => setCpBalance(parseFloat(e.target.value) || 0)}
+                        className="w-full pl-7 pr-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs font-bold text-emerald-400 font-mono focus:border-emerald-400 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -789,16 +803,15 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-cyan-300 flex items-center gap-1">
                       <span>🪙</span>
-                      <span>{isHi ? 'GP पॉइंट्स' : 'GP Points'}</span>
+                      <span>{isHi ? 'GP (प्लान हेतु)' : 'GP (Plan Work)'}</span>
                     </span>
                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-400 font-mono font-bold">
-                      POINTS
+                      GP
                     </span>
                   </div>
                   <div className="mt-2">
                     <input
                       type="text" inputMode="decimal"
-                      
                       step="any"
                       value={gpBalance}
                       onChange={(e) => setGpBalance(parseFloat(e.target.value) || 0)}
@@ -811,19 +824,18 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1">
                       <span>📈</span>
-                      <span>{isHi ? 'कुल कमाई' : 'Earned (₹)'}</span>
+                      <span>{isHi ? 'कलेक्ट प्लान GP' : 'Plan GP'}</span>
                     </span>
                   </div>
                   <div className="mt-2">
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-amber-400 font-bold">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-amber-400 font-bold">GP</span>
                       <input
                         type="text" inputMode="decimal"
-                        
                         step="any"
                         value={totalEarned}
                         onChange={(e) => setTotalEarned(parseFloat(e.target.value) || 0)}
-                        className="w-full pl-6 pr-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs font-bold text-amber-400 font-mono focus:border-amber-400 focus:outline-none"
+                        className="w-full pl-7 pr-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs font-bold text-amber-400 font-mono focus:border-amber-400 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -833,19 +845,18 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1">
                       <span>👑</span>
-                      <span>{isHi ? 'रॉयल्टी' : 'Royalty (₹)'}</span>
+                      <span>{isHi ? 'रॉयल्टी GP' : 'Royalty GP'}</span>
                     </span>
                   </div>
                   <div className="mt-2">
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-purple-300 font-bold">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-purple-300 font-bold">GP</span>
                       <input
                         type="text" inputMode="decimal"
-                        
                         step="any"
                         value={royaltyEarned}
                         onChange={(e) => setRoyaltyEarned(parseFloat(e.target.value) || 0)}
-                        className="w-full pl-6 pr-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs font-bold text-purple-300 font-mono focus:border-purple-400 focus:outline-none"
+                        className="w-full pl-7 pr-2 py-1.5 bg-slate-950 border border-slate-700/80 rounded-xl text-xs font-bold text-purple-300 font-mono focus:border-purple-400 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -876,7 +887,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                           : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
                       }`}
                     >
-                      +₹{amt.toLocaleString('en-IN')}
+                      +{amt.toLocaleString('en-IN')}
                     </button>
                   ))}
                 </div>
@@ -906,10 +917,11 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                       onChange={(e) => setAdjTarget(e.target.value as any)}
                       className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-medium focus:border-cyan-400 focus:outline-none"
                     >
-                      <option value="cashBalance">💵 {isHi ? 'नकद बैलेंस (Cash ₹)' : 'Cash Balance (₹)'}</option>
-                      <option value="gpBalance">🪙 {isHi ? 'GP पॉइंट्स (GP)' : 'GP Balance (GP)'}</option>
-                      <option value="totalEarned">📈 {isHi ? 'कुल कमाई (Total Earned ₹)' : 'Total Earnings (₹)'}</option>
-                      <option value="royaltyEarned">👑 {isHi ? 'रॉयल्टी बैलेंस (Royalty ₹)' : 'Royalty Balance (₹)'}</option>
+                      <option value="cpBalance">💎 {isHi ? 'मुख्य CP बैलेंस (Main CP)' : 'Main CP Balance (CP)'}</option>
+                      <option value="gpBalance">🪙 {isHi ? 'GP पॉइंट्स (प्लान हेतु GP)' : 'GP Balance (Plan GP)'}</option>
+                      <option value="totalEarned">📈 {isHi ? 'कलेक्ट प्लान GP (Plan GP)' : 'Collected Plan GP'}</option>
+                      <option value="royaltyEarned">👑 {isHi ? 'रॉयल्टी GP (Royalty GP)' : 'Royalty GP'}</option>
+                      <option value="royaltyCpBalance">🏆 {isHi ? 'रॉयल्टी CP (Royalty CP)' : 'Royalty CP Balance'}</option>
                     </select>
                   </div>
 

@@ -525,8 +525,8 @@ export function reconcileAllInvestmentsWithTime(
           timestamp: fdStatus.maturityTs,
           status: 'SUCCESS',
           referenceId: `FD${fdStatus.durationDays}${String(inv.id || '').slice(-6)}`,
-          note: `Fixed Deposit (${fdStatus.tenureYears}Y / ${fdStatus.durationDays}d @ ${fdStatus.annualRate}% p.a.) matured! Fixed return: +₹${fdStatus.expectedProfit} (Total payout ₹${fdStatus.maturityAmount})`,
-          noteHi: `सावधि जमा FD (${fdStatus.tenureYears} साल / ${fdStatus.durationDays} दिन @ ${fdStatus.annualRate}% वार्षिक) परिपक्व! फिक्स्ड लाभ: +₹${fdStatus.expectedProfit} (कुल ₹${fdStatus.maturityAmount})`,
+          note: `Fixed Deposit (${fdStatus.tenureYears}Y / ${fdStatus.durationDays}d @ ${fdStatus.annualRate}% p.a.) matured! Fixed return: +${fdStatus.expectedProfit} GP (Total payout ${fdStatus.maturityAmount} GP)`,
+          noteHi: `सावधि जमा FD (${fdStatus.tenureYears} साल / ${fdStatus.durationDays} दिन @ ${fdStatus.annualRate}% वार्षिक) परिपक्व! फिक्स्ड लाभ: +${fdStatus.expectedProfit} GP (कुल ${fdStatus.maturityAmount} GP)`,
         });
       }
 
@@ -580,8 +580,8 @@ export function reconcileAllInvestmentsWithTime(
               timestamp: mEntry.timestamp,
               status: 'SUCCESS',
               referenceId: `DDRD${String(mEntry.month).padStart(2, '0')}${String(inv.id || '').slice(-6)}`,
-              note: `1-Year RD Month #${mEntry.month} Interest (${status.rate}% p.a. on ₹${mEntry.principalAtMonthEnd} cumulative RD principal): +₹${mEntry.interestAmount} (Unlocks at 360d maturity)`,
-              noteHi: `दैनिक RD माह #${mEntry.month}/12 ब्याज (कुल जमा ₹${mEntry.principalAtMonthEnd} पर ${status.rate}% वार्षिक): +₹${mEntry.interestAmount} (1 साल / 360 दिन परिपक्वता पर निकासी)`,
+              note: `1-Year RD Month #${mEntry.month} Interest (${status.rate}% p.a. on ${mEntry.principalAtMonthEnd} GP cumulative RD principal): +${mEntry.interestAmount} GP (Unlocks at 360d maturity)`,
+              noteHi: `दैनिक RD माह #${mEntry.month}/12 ब्याज (कुल जमा ${mEntry.principalAtMonthEnd} GP पर ${status.rate}% वार्षिक): +${mEntry.interestAmount} GP (1 साल / 360 दिन परिपक्वता पर निकासी)`,
             });
           }
         }
@@ -734,11 +734,11 @@ export function reconcileAllInvestmentsWithTime(
               status: 'SUCCESS',
               referenceId: deterministicRef,
               note: isRoyaltyPlan
-                ? `6-Hour Cycle #${cycleNum} return of ₹${cyclePayout} credited to Royalty Earning (${inv.planName})`
-                : `6-Hour Cycle #${cycleNum} return of ₹${cyclePayout} credited to Total Earning (${inv.planName})`,
+                ? `6-Hour Cycle #${cycleNum} return of +${cyclePayout} GP credited to Collected Royalty GP (${inv.planName})`
+                : `6-Hour Cycle #${cycleNum} return of +${cyclePayout} GP credited to Collected Plan GP (${inv.planName})`,
               noteHi: isRoyaltyPlan
-                ? `6 घंटे के चक्र #${cycleNum} का रिटर्न ₹${cyclePayout} स्वतः कुल रॉयल्टी अर्निंग में जमा हुआ (${inv.planName})`
-                : `6 घंटे के चक्र #${cycleNum} का रिटर्न ₹${cyclePayout} स्वतः कुल अर्निंग में जमा हुआ (${inv.planName})`,
+                ? `6 घंटे के चक्र #${cycleNum} का रिटर्न +${cyclePayout} GP स्वतः रॉयल्टी GP में जमा हुआ (${inv.planName})`
+                : `6 घंटे के चक्र #${cycleNum} का रिटर्न +${cyclePayout} GP स्वतः प्लान अर्निंग GP में जमा हुआ (${inv.planName})`,
             });
           }
         }

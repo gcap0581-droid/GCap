@@ -63,7 +63,7 @@ function createSyntheticErrorResponse(errorMessage = 'सर्वर से स
 export async function apiFetch(endpoint: string, options?: RequestInit): Promise<Response> {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const isDirect = isDirectServerHost();
-  const timeoutMs = isDirect ? 5000 : 2500; // 2.5s timeout on Vercel to prevent long hanging
+  const timeoutMs = isDirect ? 3000 : 2000;
 
   // 1. Try local or current origin
   try {
@@ -83,6 +83,11 @@ export async function apiFetch(endpoint: string, options?: RequestInit): Promise
     }
   } catch (_) {}
 
+  // On direct hosts (localhost / Cloud Run dev/pre), don't burn extra seconds polling other origins
+  if (isDirect) {
+    return createSyntheticErrorResponse('सर्वर से संपर्क हो रहा है...', 503);
+  }
+
   // 2. On static hosts (like Vercel), try Cloud Run endpoints fast
   const fallbackUrls = [
     `${CLOUD_RUN_DEV_URL}${cleanEndpoint}`,
@@ -95,7 +100,7 @@ export async function apiFetch(endpoint: string, options?: RequestInit): Promise
     }
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2000); // 2s fast check
+      const timeoutId = setTimeout(() => controller.abort(), 1500);
 
       const res = await fetch(url, {
         ...options,

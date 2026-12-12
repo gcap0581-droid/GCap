@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Language, Wallet, AppRules, WithdrawalSource, UserProfile, Transaction } from '../types';
-import { formatINR, getStoredBankDetails, setStoredBankDetails } from '../utils/storage';
+import { formatINR, formatGP, formatCP, getStoredBankDetails, setStoredBankDetails } from '../utils/storage';
 import { apiSaveBankDetails } from '../utils/centralSync';
 import { BankAccountDetails } from '../types';
 import { sendWhatsAppAlert, createAdminWithdrawalAlertMessage, createWithdrawalWhatsAppAlert } from '../utils/whatsappHelper';
@@ -36,7 +36,7 @@ interface WithdrawModalProps {
     withdrawalSource: WithdrawalSource,
     voucherDetails?: Partial<Transaction>
   ) => void;
-  onOpenSwap?: () => void;
+  onOpenSwap?: (direction?: 'CASH_TO_GP' | 'GP_TO_CP' | 'GP_TO_CASH') => void;
   lockedDailyDepositSummary?: { amount: number; remainingDays: number } | null;
 }
 
@@ -57,12 +57,14 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     totalInvested: 0,
     totalEarned: 0,
     royaltyEarned: 0,
+    cpBalance: 0,
+    royaltyCpBalance: 0,
     pendingWithdrawals: 0,
     pendingDeposits: 0,
   };
   const isHi = language === 'hi';
   const minWithdrawal = rules ? rules.minWithdrawal : 200;
-  const feePercent = rules ? rules.withdrawalFeePercent : 0;
+  const gpToCpRate = rules?.gpToCpRate && rules.gpToCpRate > 0 ? rules.gpToCpRate : 1;
 
   // Real calendar day of the month
   const realDate = new Date();
@@ -72,21 +74,30 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   const [simulatedDay, setSimulatedDay] = useState<number | null>(null);
   const currentDay = simulatedDay !== null ? simulatedDay : realDay;
 
-  // Rule 1: Earning withdrawal window is active ONLY on 1st to 5th of every month
+  // Rule 1: Earning CP withdrawal window is active ONLY on 1st to 5th of every month
   const isEarningWindowActive = currentDay >= 1 && currentDay <= 5;
 
-  // Rule 2: Royalty withdrawal window is active ONLY on 6th to 10th of every month
+  // Rule 2: Royalty CP withdrawal window is active ONLY on 6th to 10th of every month
   const isRoyaltyWindowActive = currentDay >= 6 && currentDay <= 10;
 
-  // Rule 3: Only Total Earning Amount and Royalty Earning Amount are shown
-  const totalEarning = wallet.totalEarned || 0;
-  const royaltyEarning = wallet.royaltyEarned || 0;
-  const cashEarning = wallet.cashBalance || 0;
-  const hasRoyalty = (wallet.royaltyEarned !== undefined && wallet.royaltyEarned > 0) || royaltyEarning > 0;
+  // Rule 3: ONLY CP (Main Deposited CP, Plan Earning CP, Royalty CP) is withdrawable. Collected GP must convert to CP first.
+  const totalUserCp = Math.max(0, Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0)) * 100) / 100);
+  const convertedEarningCp = Math.min(totalUserCp, Math.max(0, wallet.earningCpBalance ?? 0));
+  const convertedRoyaltyCp = Math.max(0, wallet.royaltyCpBalance || 0);
+  const unconvertedPlanGp = Math.max(0, wallet.totalEarned || 0);
+  const unconvertedRoyaltyGp = Math.max(0, wallet.royaltyEarned || 0);
+  const mainCpAvailable = Math.max(0, Math.round((totalUserCp - convertedEarningCp) * 100) / 100);
+  const hasRoyalty = convertedRoyaltyCp > 0 || unconvertedRoyaltyGp > 0;
 
-  // Default active tab based on which window is active or default to EARNING
+  // Default active tab based on which window & CP balance is available
   const [withdrawalSource, setWithdrawalSource] = useState<WithdrawalSource>(
-    isRoyaltyWindowActive && hasRoyalty ? 'ROYALTY' : 'EARNING'
+    isRoyaltyWindowActive && convertedRoyaltyCp > 0
+      ? 'ROYALTY'
+      : isEarningWindowActive && convertedEarningCp > 0
+      ? 'EARNING'
+      : mainCpAvailable > 0
+      ? 'CASH'
+      : 'EARNING'
   );
 
   const activeWindowValid =
@@ -98,10 +109,10 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
 
   const maxWithdrawable =
     withdrawalSource === 'EARNING'
-      ? totalEarning
+      ? convertedEarningCp
       : withdrawalSource === 'ROYALTY'
-      ? royaltyEarning
-      : cashEarning;
+      ? convertedRoyaltyCp
+      : mainCpAvailable;
 
   const [amountInput, setAmountInput] = useState<string>('');
   const amount = parseFloat(amountInput) || 0;
@@ -234,13 +245,30 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     prevSourceRef.current = withdrawalSource;
 
     if (isOpen) {
-      if (justOpened || sourceChanged) {
+      if (justOpened) {
+        const defaultSrc: WithdrawalSource =
+          isRoyaltyWindowActive && convertedRoyaltyCp > 0
+            ? 'ROYALTY'
+            : isEarningWindowActive && convertedEarningCp > 0
+            ? 'EARNING'
+            : mainCpAvailable > 0
+            ? 'CASH'
+            : 'EARNING';
+        setWithdrawalSource(defaultSrc);
+        const newMax =
+          defaultSrc === 'EARNING'
+            ? convertedEarningCp
+            : defaultSrc === 'ROYALTY'
+            ? convertedRoyaltyCp
+            : mainCpAvailable;
+        setAmountInput(newMax > 0 ? String(newMax) : '0');
+      } else if (sourceChanged) {
         const newMax =
           withdrawalSource === 'EARNING'
-            ? totalEarning
+            ? convertedEarningCp
             : withdrawalSource === 'ROYALTY'
-            ? royaltyEarning
-            : cashEarning;
+            ? convertedRoyaltyCp
+            : mainCpAvailable;
         setAmountInput(newMax > 0 ? String(newMax) : '0');
       }
 
@@ -266,7 +294,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
         }
       }
     }
-  }, [isOpen, withdrawalSource, currentUser, totalEarning, royaltyEarning, cashEarning]);
+  }, [isOpen, withdrawalSource, currentUser, convertedEarningCp, convertedRoyaltyCp, mainCpAvailable]);
 
 
   const isBankConfigured = destinationType === "BANK"
@@ -293,7 +321,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
   const handleSelectSource = (src: WithdrawalSource) => {
     setWithdrawalSource(src);
     setError('');
-    const newMax = src === 'EARNING' ? totalEarning : src === 'ROYALTY' ? royaltyEarning : cashEarning;
+    const newMax = src === 'EARNING' ? convertedEarningCp : src === 'ROYALTY' ? convertedRoyaltyCp : mainCpAvailable;
     setAmountInput(newMax > 0 ? String(newMax) : '0');
   };
 
@@ -304,8 +332,8 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     if (withdrawalSource === 'EARNING' && !isEarningWindowActive) {
       setError(
         isHi
-          ? `नियम #1: अर्निंग निकासी केवल हर महीने की 1 से 5 तारीख तक ही की जा सकती है। आज ${currentDay} तारीख है, इसलिए यह विकल्प अभी बंद है।`
-          : `Rule #1: Earning withdrawals can strictly be requested from the 1st to the 5th of each month. Today is the ${currentDay}th.`
+          ? `नियम #1: अर्निंग CP निकासी केवल हर महीने की 1 से 5 तारीख तक ही की जा सकती है। आज ${currentDay} तारीख है, इसलिए यह विकल्प अभी बंद है।`
+          : `Rule #1: Earning CP withdrawals can strictly be requested from the 1st to the 5th of each month. Today is the ${currentDay}th.`
       );
       return;
     }
@@ -314,17 +342,19 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     if (withdrawalSource === 'ROYALTY' && !isRoyaltyWindowActive) {
       setError(
         isHi
-          ? `नियम #2: रॉयल्टी निकासी केवल हर महीने की 6 से 10 तारीख तक ही की जा सकती है। आज ${currentDay} तारीख है, इसलिए यह विकल्प अभी बंद है।`
-          : `Rule #2: Royalty withdrawals can strictly be requested from the 6th to the 10th of each month. Today is the ${currentDay}th.`
+          ? `नियम #2: रॉयल्टी CP निकासी केवल हर महीने की 6 से 10 तारीख तक ही की जा सकती है। आज ${currentDay} तारीख है, इसलिए यह विकल्प अभी बंद है।`
+          : `Rule #2: Royalty CP withdrawals can strictly be requested from the 6th to the 10th of each month. Today is the ${currentDay}th.`
       );
       return;
     }
 
     if (maxWithdrawable <= 0) {
       setError(
-        isHi
-          ? `आपके पास निकासी हेतु उपलब्ध ${withdrawalSource === 'EARNING' ? 'अर्निंग' : 'रॉयल्टी'} बैलेंस ₹0 है।`
-          : `You have ₹0 available in your ${withdrawalSource === 'EARNING' ? 'Earning' : 'Royalty'} balance.`
+        withdrawalSource === 'CASH'
+          ? (isHi ? 'आपके मुख्य / जमा CP बैलेंस में 0 CP उपलब्ध है।' : 'You have 0 CP available in your main CP balance.')
+          : (isHi
+              ? `आपके पास निकासी योग्य ${withdrawalSource === 'EARNING' ? 'अर्निंग CP' : 'रॉयल्टी CP'} बैलेंस 0 CP है। कृपया पहले अपना इकट्ठा GP कन्वर्ट करके CP में बदलें।`
+              : `You have 0 CP in your ${withdrawalSource === 'EARNING' ? 'Earning CP' : 'Royalty CP'} balance. Please convert your collected GP to CP first.`)
       );
       return;
     }
@@ -332,8 +362,8 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     if (amount < minWithdrawal) {
       setError(
         isHi
-          ? `न्यूनतम निकासी राशि ${formatINR(minWithdrawal)} है।`
-          : `Minimum withdrawal amount is ${formatINR(minWithdrawal)}.`
+          ? `न्यूनतम निकासी सीमा ${formatCP(minWithdrawal)} है।`
+          : `Minimum withdrawal is ${formatCP(minWithdrawal)}.`
       );
       return;
     }
@@ -341,8 +371,8 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
     if (amount > maxWithdrawable) {
       setError(
         isHi
-          ? `आप उपलब्ध राशि (${formatINR(maxWithdrawable)}) से अधिक नहीं निकाल सकते।`
-          : `You cannot withdraw more than the available balance (${formatINR(maxWithdrawable)}).`
+          ? `आप उपलब्ध राशि (${formatCP(maxWithdrawable)}) से अधिक नहीं निकाल सकते।`
+          : `You cannot withdraw more than the available balance (${formatCP(maxWithdrawable)}).`
       );
       return;
     }
@@ -600,19 +630,53 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
             </div>
           </div>
 
-          {/* RULE 3: ONLY Total Earning Amount and Royalty Earning Amount are displayed */}
+          {/* UNCONVERTED PLAN GP NOTICE — GP IS NEVER WITHDRAWABLE DIRECTLY */}
+          {(unconvertedPlanGp > 0 || unconvertedRoyaltyGp > 0) && (
+            <div className="bg-gradient-to-r from-amber-950/60 via-slate-950 to-purple-950/50 border border-amber-500/40 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-1">
+                <div className="font-bold text-amber-300 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>
+                    {isHi
+                      ? `आपके प्लान खाते में ${formatGP(unconvertedPlanGp)}${unconvertedRoyaltyGp > 0 ? ` + रॉयल्टी ${formatGP(unconvertedRoyaltyGp)}` : ''} इकट्ठा है (Direct विथड्रॉ नहीं होगा)`
+                      : `Collected Plan Balance: ${formatGP(unconvertedPlanGp)}${unconvertedRoyaltyGp > 0 ? ` + Royalty ${formatGP(unconvertedRoyaltyGp)}` : ''} (Direct withdrawal disabled)`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  {isHi
+                    ? `नियम: GP सीधे निकासी योग्य राशि में नहीं जुड़ता। पहले कलेक्ट GP को CP (1 GP = ${gpToCpRate} CP) में बदलें — उसके बाद आपका CP बैलेंस नीचे निकासी के लिए दिखेगा।`
+                    : `Rule: GP does not appear in withdrawable amount. Convert collected GP to CP (1 GP = ${gpToCpRate} CP) first so your CP balance updates below.`}
+                </p>
+              </div>
+              {onOpenSwap && (
+                <button
+                  id="btn-withdraw-convert-gp-to-cp"
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenSwap('GP_TO_CP');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-xs shrink-0 cursor-pointer shadow-md"
+                >
+                  {isHi ? '🔄 GP → CP बदलें' : '🔄 Convert GP → CP'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* RULE 3: ONLY CP Balance (Main/Deposited, Earning CP, Royalty CP) is withdrawable */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                {isHi ? 'निकासी योग्य बैलेंस (Withdrawable Balances):' : 'Available Withdrawable Balances:'}
+                {isHi ? 'निकासी योग्य CP बैलेंस:' : 'Withdrawable CP Balances:'}
               </span>
               <span className="text-[11px] text-amber-400/90 font-medium">
-                {isHi ? 'केवल अर्निंग व रॉयल्टी मान्य' : 'Rule 3: Pure Earnings & Royalty Only'}
+                {isHi ? `केवल CP निकासी (1 GP = ${gpToCpRate} CP)` : `CP Payouts Only (1 GP = ${gpToCpRate} CP)`}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Option A: Total Earning Amount */}
+              {/* Option A: Converted Earning CP */}
               <div
                 onClick={() => handleSelectSource('EARNING')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
@@ -628,7 +692,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                     </div>
                     <div>
                       <span className="text-xs font-bold text-white block">
-                        {isHi ? 'कुल अर्निंग' : 'Total Earning'}
+                        {isHi ? 'अर्निंग CP बैलेंस' : 'Earning CP Balance'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
                         {isHi ? '1 से 5 तारीख' : '1st - 5th'}
@@ -649,17 +713,17 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
 
                 <div className="mt-2">
                   <span className="text-2xl font-extrabold font-mono text-purple-400">
-                    {formatINR(totalEarning)}
+                    {formatCP(convertedEarningCp)}
                   </span>
                   <p className="text-[10px] text-slate-400 mt-1">
                     {isHi
-                      ? 'दैनिक निवेश रिटर्न व मुनाफा'
-                      : 'Accrued daily ROI returns'}
+                      ? (unconvertedPlanGp > 0 ? `${formatGP(unconvertedPlanGp)} कन्वर्ज़न बाकी है` : 'कन्वर्टेड प्लान CP (1 CP = ₹1)')
+                      : (unconvertedPlanGp > 0 ? `${formatGP(unconvertedPlanGp)} pending GP→CP` : 'Converted Plan CP (1 CP = ₹1)')}
                   </p>
                 </div>
               </div>
 
-              {/* Option B: Royalty Earning Amount */}
+              {/* Option B: Converted Royalty CP */}
               {hasRoyalty ? (
                 <div
                   onClick={() => handleSelectSource('ROYALTY')}
@@ -676,7 +740,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                       </div>
                       <div>
                         <span className="text-xs font-bold text-white block">
-                          {isHi ? 'रॉयल्टी अर्निंग' : 'Royalty Earning'}
+                          {isHi ? 'रॉयल्टी CP बैलेंस' : 'Royalty CP Balance'}
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
                           {isHi ? '6 से 10 तारीख' : '6th - 10th'}
@@ -697,12 +761,12 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
 
                   <div className="mt-2">
                     <span className="text-2xl font-extrabold font-mono text-amber-400">
-                      {formatINR(royaltyEarning)}
+                      {formatCP(convertedRoyaltyCp)}
                     </span>
                     <p className="text-[10px] text-slate-400 mt-1">
                       {isHi
-                        ? 'रेफरल रॉयल्टी रिवॉर्ड'
-                        : 'Leadership/referral royalty'}
+                        ? (unconvertedRoyaltyGp > 0 ? `रॉयल्टी ${formatGP(unconvertedRoyaltyGp)} बाकी है` : 'कन्वर्टेड रॉयल्टी CP')
+                        : (unconvertedRoyaltyGp > 0 ? `${formatGP(unconvertedRoyaltyGp)} pending GP→CP` : 'Converted Royalty CP')}
                     </p>
                   </div>
                 </div>
@@ -710,17 +774,17 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                 <div className="p-4 rounded-xl border border-slate-800/80 bg-slate-950/40 flex flex-col justify-center text-slate-500 text-xs">
                   <div className="flex items-center gap-2 mb-1 text-slate-400 font-semibold">
                     <Award className="w-4 h-4 text-slate-500" />
-                    <span>{isHi ? 'रॉयल्टी अर्निंग' : 'Royalty Earning'}</span>
+                    <span>{isHi ? 'रॉयल्टी CP बैलेंस' : 'Royalty CP'}</span>
                   </div>
                   <p className="text-[11px] text-slate-500">
                     {isHi
-                      ? 'वर्तमान में कोई रॉयल्टी अर्निंग नहीं है।'
-                      : 'No royalty bonuses generated.'}
+                      ? 'वर्तमान में कोई रॉयल्टी CP नहीं है।'
+                      : 'No royalty CP bonuses generated.'}
                   </p>
                 </div>
               )}
 
-              {/* Option C: Wallet Cash Balance */}
+              {/* Option C: Main / Deposited CP Balance */}
               <div
                 onClick={() => handleSelectSource('CASH')}
                 className={`p-4 rounded-xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
@@ -736,7 +800,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                     </div>
                     <div>
                       <span className="text-xs font-bold text-white block">
-                        {isHi ? 'वॉलेट कैश बैलेंस' : 'Wallet Cash'}
+                        {isHi ? 'मुख्य / जमा CP बैलेंस' : 'Main / Deposited CP'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
                         {isHi ? 'कभी भी निकासी' : 'Anytime Withdrawal'}
@@ -750,12 +814,12 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
 
                 <div className="mt-2">
                   <span className="text-2xl font-extrabold font-mono text-emerald-400">
-                    {formatINR(cashEarning)}
+                    {formatCP(mainCpAvailable)}
                   </span>
                   <p className="text-[10px] text-slate-400 mt-1">
                     {isHi
-                      ? 'GP से परिवर्तित रुपए'
-                      : 'Rupees converted from GP'}
+                      ? 'जमा व मुख्य CP (1 CP = ₹1)'
+                      : 'Deposited & Main CP (1 CP = ₹1)'}
                   </p>
                 </div>
               </div>
@@ -768,13 +832,13 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
               <div className="space-y-1">
                 <span className="font-bold text-white block">
                   {isHi
-                    ? `🔒 दैनिक जमा RD योजना (1 साल / 360 दिन लॉक): ${formatINR(lockedDailyDepositSummary.amount)}`
-                    : `🔒 Daily Deposit RD Plan (1-Year / 360-Day Lock): ${formatINR(lockedDailyDepositSummary.amount)}`}
+                    ? `🔒 दैनिक जमा RD योजना (1 साल / 360 दिन लॉक): ${formatGP(lockedDailyDepositSummary.amount)}`
+                    : `🔒 Daily Deposit RD Plan (1-Year / 360-Day Lock): ${formatGP(lockedDailyDepositSummary.amount)}`}
                 </span>
                 <p className="text-[11px] text-amber-200/90 leading-relaxed">
                   {isHi
-                    ? `इस RD योजना में रोज़ की जमा राशि जुड़कर महीने की RD किस्त बनती है और निकासी बटन पूरे 1 साल (360 दिन / 12 माह) बाद सक्रिय होगा (${lockedDailyDepositSummary.remainingDays} दिन शेष)। परिपक्वता पर कुल जमा राशि व फायदा दोनों निकासी योग्य होंगे।`
-                    : `Daily deposits pool into monthly RD installments, and withdrawal unlocks strictly after 1 Year (360 days / 12 months; ${lockedDailyDepositSummary.remainingDays} days remaining) for both total deposited principal and RD profit.`}
+                    ? `इस RD योजना में रोज़ की GP जमा राशि जुड़कर महीने की RD किस्त बनती है और 1 साल (${lockedDailyDepositSummary.remainingDays} दिन शेष) बाद निकासी हेतु CP में बदली जा सकेगी।`
+                    : `Daily GP deposits pool into monthly RD installments and unlock for CP conversion after 1 Year (360 days; ${lockedDailyDepositSummary.remainingDays} days remaining).`}
                 </p>
               </div>
             </div>
@@ -818,16 +882,16 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
                 {isHi
-                  ? `${withdrawalSource === 'EARNING' ? 'अर्निंग' : withdrawalSource === 'ROYALTY' ? 'रॉयल्टी' : 'कैश'} निकासी राशि (Amount):`
-                  : `${withdrawalSource === 'EARNING' ? 'Earning' : withdrawalSource === 'ROYALTY' ? 'Royalty' : 'Cash'} Withdrawal Amount:`}
+                  ? `${withdrawalSource === 'EARNING' ? 'अर्निंग CP' : withdrawalSource === 'ROYALTY' ? 'रॉयल्टी CP' : 'मुख्य CP'} निकासी राशि:`
+                  : `${withdrawalSource === 'EARNING' ? 'Earning CP' : withdrawalSource === 'ROYALTY' ? 'Royalty CP' : 'Main CP'} Withdrawal Amount:`}
               </label>
               <span className="text-[11px] text-slate-400 font-mono">
-                {isHi ? 'अधिकतम:' : 'Max:'} {formatINR(maxWithdrawable)}
+                {isHi ? 'अधिकतम:' : 'Max:'} {formatCP(maxWithdrawable)}
               </span>
             </div>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg font-bold text-purple-400">
-                ₹
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-purple-400">
+                CP
               </span>
               <input
                 id="input-withdraw-amount"
@@ -839,7 +903,7 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
                   setAmountInput(e.target.value);
                   setError('');
                 }}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-9 pr-4 text-white font-mono text-xl font-bold focus:outline-none focus:border-purple-500 transition-colors"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-white font-mono text-xl font-bold focus:outline-none focus:border-purple-500 transition-colors"
                 placeholder="0"
               />
             </div>
@@ -1030,12 +1094,16 @@ export const WithdrawModal: React.FC<WithdrawModalProps> = ({
           {/* Deduction Breakdown Box */}
           <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2 text-xs">
             <span className="font-bold text-slate-300 block text-[11px] uppercase tracking-wider">
-              {isHi ? '📊 निकासी कटौती विवरण (Payout Breakdown):' : '📊 Deductions & Payout Summary:'}
+              {isHi ? '📊 CP निकासी व INR कटौती विवरण:' : '📊 CP Withdrawal & INR Payout Breakdown:'}
             </span>
             <div className="space-y-1.5 font-mono text-[11px]">
               <div className="flex items-center justify-between text-slate-300">
-                <span>{isHi ? 'अनुरोधित कुल निकासी' : 'Requested Gross Amount'}:</span>
-                <span className="font-bold text-white">{formatINR(amount)}</span>
+                <span>
+                  {isHi ? 'अनुरोधित CP निकासी (1 CP = ₹1)' : 'Requested CP (1 CP = ₹1)'}:
+                </span>
+                <span className="font-bold text-white">
+                  {`${formatCP(amount)} (${formatINR(amount)})`}
+                </span>
               </div>
               <div className="flex items-center justify-between text-rose-400">
                 <span className="flex items-center gap-1">

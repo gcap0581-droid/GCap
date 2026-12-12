@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Language, AppRules, CompanyProfile } from '../types';
-import { formatINR } from '../utils/storage';
+import { formatINR, formatCP } from '../utils/storage';
 import { getStoredRules } from '../utils/rulesStorage';
 import { getStoredCompanyProfile } from '../utils/companyStorage';
 import { sendWhatsAppAlert, createAdminDepositAlertMessage } from '../utils/whatsappHelper';
@@ -153,10 +153,10 @@ export const DepositModal: React.FC<DepositModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-white">
-                {isHi ? 'वॉलेट में राशि जोड़ें (Add Cash)' : 'Deposit Funds to Wallet'}
+                {isHi ? 'CP बैलेंस में पैसे जोड़ें (Add Funds → CP)' : 'Deposit Funds to CP Balance'}
               </h3>
               <p className="text-[11px] text-slate-400">
-                {isHi ? 'सुरक्षित भुगतान गेटवे एवं तुरंत क्रेडिट' : 'Instant deposit via UPI, QR, or Net Banking'}
+                {isHi ? 'सत्यापन के बाद सीधे मुख्य CP बैलेंस में क्रेडिट (₹1 = 1 CP)' : 'Credits directly to main CP Balance upon approval (₹1 = 1 CP)'}
               </p>
             </div>
           </div>
@@ -190,8 +190,8 @@ export const DepositModal: React.FC<DepositModalProps> = ({
 
             <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 text-xs space-y-2 text-left">
               <div className="flex justify-between border-b border-slate-800 pb-1.5">
-                <span className="text-slate-400">{isHi ? 'जमा राशि:' : 'Amount:'}</span>
-                <span className="font-bold text-emerald-400 font-mono text-sm">{formatINR(submittedData.amount)}</span>
+                <span className="text-slate-400">{isHi ? 'जमा राशि (CP क्रेडिट):' : 'Amount (CP Credit):'}</span>
+                <span className="font-bold text-emerald-400 font-mono text-sm">{formatINR(submittedData.amount)} ({formatCP(submittedData.amount)})</span>
               </div>
               <div className="flex justify-between border-b border-slate-800 pb-1.5">
                 <span className="text-slate-400">{isHi ? 'रेफरेंस / UTR:' : 'Ref / UTR:'}</span>
@@ -424,8 +424,8 @@ export const DepositModal: React.FC<DepositModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
                   {isHi
-                    ? 'बैंक भुगतान पावती सत्यापन के बाद राशि सीधे आपके वॉलेट में क्रेडिट कर दी जाएगी।'
-                    : 'Deposit verification will reflect in your wallet upon admin confirmation.'}
+                    ? 'बैंक भुगतान पावती सत्यापन के बाद राशि सीधे आपके मुख्य CP बैलेंस (₹1 = 1 CP) में क्रेडिट कर दी जाएगी।'
+                    : 'Upon verification, funds will credit directly to your main CP balance (₹1 = 1 CP).'}
                 </span>
               </div>
 
@@ -435,10 +435,11 @@ export const DepositModal: React.FC<DepositModalProps> = ({
             <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3">
               <div>
                 <span className="text-[10px] text-slate-400 uppercase tracking-wider block">
-                  {isHi ? 'जमा राशि:' : 'Deposit Amount:'}
+                  {isHi ? 'जमा राशि (CP मिलेगा):' : 'Deposit (CP Credit):'}
                 </span>
                 <span className="text-lg font-mono font-bold text-white">
-                  {formatINR(amount)}
+                  {formatINR(amount)}{' '}
+                  <span className="text-xs text-emerald-400 font-bold">→ {formatCP(amount)}</span>
                 </span>
               </div>
 

@@ -80,9 +80,9 @@ export const RestoreConfirmModal: React.FC<RestoreConfirmModalProps> = ({
                 <span className="text-white font-bold font-mono">{backup.payload.users.length}</span>
               </div>
               <div>
-                <span>{isHi ? 'वॉलेट कैश:' : 'Wallet Cash:'}</span>{' '}
+                <span>{isHi ? 'मुख्य CP / कैश:' : 'Main CP / Cash:'}</span>{' '}
                 <span className="text-blue-400 font-bold font-mono">
-                  {formatINR(backup.payload.wallet.cashBalance)}
+                  {((backup.payload.wallet.cpBalance || 0) + (backup.payload.wallet.cashBalance || 0)).toLocaleString('en-IN')} CP
                 </span>
               </div>
               <div>

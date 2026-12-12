@@ -108,6 +108,9 @@ interface Wallet {
   totalInvested: number;
   totalEarned: number;
   royaltyEarned: number;
+  cpBalance: number;
+  earningCpBalance?: number;
+  royaltyCpBalance: number;
   pendingWithdrawals: number;
   pendingDeposits: number;
   totalWithdrawn?: number;
@@ -170,6 +173,7 @@ interface Transaction {
   userName?: string;
   userPhone?: string;
   panNumber?: string;
+  exchangeRate?: number;
 }
 
 interface InvestmentPlan {
@@ -217,6 +221,7 @@ interface AppRules {
   lastUpdated: string;
   shortTerm6hRate?: number;
   longTerm6hRate?: number;
+  gpToCpRate?: number;
   earningResetTimestamp?: number;
   companyUpiId?: string;
   companyBankAccountHolder?: string;
@@ -446,6 +451,9 @@ const DEFAULT_WALLET: Wallet = {
   totalInvested: 0,
   totalEarned: 0,
   royaltyEarned: 0,
+  cpBalance: 0,
+  earningCpBalance: 0,
+  royaltyCpBalance: 0,
   pendingWithdrawals: 0,
   pendingDeposits: 0,
 };
@@ -568,6 +576,7 @@ const DEFAULT_PLANS: InvestmentPlan[] = [
 const DEFAULT_RULES: AppRules = {
   platformName: "GCap",
   gpRatePerRupee: 0.98,
+  gpToCpRate: 1,
   minDeposit: 10000,
   maxDeposit: 5000000,
   minWithdrawal: 200,
@@ -1768,6 +1777,11 @@ function reconcileUserWalletOnServer(
     totalInvested: typeof primaryCandidate?.totalInvested === "number" ? round2Server(primaryCandidate.totalInvested) : 0,
     totalEarned: typeof primaryCandidate?.totalEarned === "number" ? round2Server(primaryCandidate.totalEarned) : 0,
     royaltyEarned: typeof primaryCandidate?.royaltyEarned === "number" ? round2Server(primaryCandidate.royaltyEarned) : 0,
+    cpBalance: typeof primaryCandidate?.cpBalance === "number" ? round2Server(primaryCandidate.cpBalance) : 0,
+    ...(typeof primaryCandidate?.earningCpBalance === "number"
+      ? { earningCpBalance: round2Server(primaryCandidate.earningCpBalance) }
+      : {}),
+    royaltyCpBalance: typeof primaryCandidate?.royaltyCpBalance === "number" ? round2Server(primaryCandidate.royaltyCpBalance) : 0,
     pendingDeposits: typeof primaryCandidate?.pendingDeposits === "number" ? round2Server(primaryCandidate.pendingDeposits) : 0,
     pendingWithdrawals: typeof primaryCandidate?.pendingWithdrawals === "number" ? round2Server(primaryCandidate.pendingWithdrawals) : 0,
     totalWithdrawn: typeof primaryCandidate?.totalWithdrawn === "number" ? round2Server(primaryCandidate.totalWithdrawn) : 0,
@@ -1869,13 +1883,56 @@ function reconcileUserWalletOnServer(
       .reduce((sum: number, t: any) => sum + (Number(t.amount) || 0), 0)
   );
 
-  const totalEarned = Math.max(0, round2Server(grossNormalEarned + adminBonusEarned - earningWithdrawn));
-  const royaltyEarned = Math.max(0, round2Server(grossRoyaltyEarned - royaltyWithdrawn));
+  // Reconcile GP -> CP conversions cleanly
+  const gpToCpTxns = userTxns.filter((t: any) => {
+    const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+    return t.type === "SWAP_GP_TO_CP" && t.status !== "REJECTED" && t.status !== "FAILED" && ts >= EARNING_RESET_CUTOFF_MS;
+  });
+
+  let convertedEarningGp = 0;
+  let creditedEarningCp = 0;
+  let convertedRoyaltyGp = 0;
+  let creditedRoyaltyCp = 0;
+  for (const s of gpToCpTxns) {
+    const gpUsed = Math.abs(Number(s.gpEarned ?? s.grossAmount ?? s.amount ?? 0));
+    const cpGained = Number(s.amount || 0);
+    if (s.withdrawalSource === "ROYALTY") {
+      convertedRoyaltyGp += gpUsed;
+      creditedRoyaltyCp += cpGained;
+    } else {
+      convertedEarningGp += gpUsed;
+      creditedEarningCp += cpGained;
+    }
+  }
+  convertedEarningGp = round2Server(convertedEarningGp);
+  creditedEarningCp = round2Server(creditedEarningCp);
+  convertedRoyaltyGp = round2Server(convertedRoyaltyGp);
+  creditedRoyaltyCp = round2Server(creditedRoyaltyCp);
+
+  const legacyEarningWithdrawn = Math.max(0, round2Server(earningWithdrawn - creditedEarningCp));
+  const legacyRoyaltyWithdrawn = Math.max(0, round2Server(royaltyWithdrawn - creditedRoyaltyCp));
+
+  // Unify deposits & main balance into cpBalance (migrate any legacy cashBalance cleanly once)
+  const legacyCash = Math.max(0, round2Server(Number(baseWallet.cashBalance || 0)));
+  const rawCpBalance = Math.max(0, round2Server(Number(baseWallet.cpBalance || 0) + legacyCash));
+  const netLedgerEarningCp = Math.max(0, round2Server(creditedEarningCp - earningWithdrawn));
+  const hasTrackedEarningCp = typeof baseWallet.earningCpBalance === "number";
+  const cpBalance = hasTrackedEarningCp
+    ? rawCpBalance
+    : Math.max(rawCpBalance, netLedgerEarningCp);
+  const earningCpBalance = hasTrackedEarningCp
+    ? Math.min(cpBalance, Math.max(0, round2Server(Number(baseWallet.earningCpBalance || 0))))
+    : Math.min(cpBalance, netLedgerEarningCp);
+
+  const royaltyCpBalance = Math.max(0, round2Server(creditedRoyaltyCp - royaltyWithdrawn));
+
+  const totalEarned = Math.max(0, round2Server(grossNormalEarned + adminBonusEarned - convertedEarningGp - legacyEarningWithdrawn));
+  const royaltyEarned = Math.max(0, round2Server(grossRoyaltyEarned - convertedRoyaltyGp - legacyRoyaltyWithdrawn));
   const totalInvested = dynamicInvested;
 
-  // Sync per-investment totalWithdrawn cleanly across normal earning investments
+  // Sync per-investment totalWithdrawn cleanly across normal earning & royalty investments
   if (userInvs.length > 0) {
-    let remToAllocate = earningWithdrawn;
+    let remToAllocate = round2Server(convertedEarningGp + legacyEarningWithdrawn);
     const normalInvs = userInvs.filter((i: any) => i.royaltyStage !== "1825D_ROYALTY");
     for (const inv of normalInvs) {
       const invEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0;
@@ -1883,7 +1940,7 @@ function reconcileUserWalletOnServer(
       inv.totalWithdrawn = round2Server(alloc);
       remToAllocate = round2Server(Math.max(0, remToAllocate - alloc));
     }
-    let remRoyalty = royaltyWithdrawn;
+    let remRoyalty = round2Server(convertedRoyaltyGp + legacyRoyaltyWithdrawn);
     const royaltyInvs = userInvs.filter((i: any) => i.royaltyStage === "1825D_ROYALTY");
     for (const inv of royaltyInvs) {
       const invEarned = Number(inv.earnedSoFar ?? inv.totalEarnedSoFar ?? 0) || 0;
@@ -1894,11 +1951,14 @@ function reconcileUserWalletOnServer(
   }
 
   const reconciled: Wallet = {
-    cashBalance: baseWallet.cashBalance,
+    cashBalance: 0,
     gpBalance: baseWallet.gpBalance,
     totalInvested,
     totalEarned,
     royaltyEarned,
+    cpBalance,
+    earningCpBalance,
+    royaltyCpBalance,
     pendingDeposits: Math.max(pendingDeposits, baseWallet.pendingDeposits),
     pendingWithdrawals: pendingWithdrawals,
     totalWithdrawn,
@@ -2349,11 +2409,11 @@ function processServerSideCycles(db: ServerDB): boolean {
                 status: "SUCCESS",
                 referenceId: refId,
                 note: isRoyaltyPlan
-                  ? `6-Hour Cycle #${cNum} return of ₹${cyclePayout} credited to Royalty Earning (${inv.planName})`
-                  : `6-Hour Cycle #${cNum} return of ₹${cyclePayout} credited to Total Earning (${inv.planName})`,
+                  ? `6-Hour Cycle #${cNum} return of +${cyclePayout} GP credited to Collected Royalty GP (${inv.planName})`
+                  : `6-Hour Cycle #${cNum} return of +${cyclePayout} GP credited to Collected Plan GP (${inv.planName})`,
                 noteHi: isRoyaltyPlan
-                  ? `6 घंटे के चक्र #${cNum} का रिटर्न ₹${cyclePayout} स्वतः कुल रॉयल्टी अर्निंग में जमा हुआ (${inv.planName})`
-                  : `6 घंटे के चक्र #${cNum} का रिटर्न ₹${cyclePayout} स्वतः कुल अर्निंग में जमा हुआ (${inv.planName})`,
+                  ? `6 घंटे के चक्र #${cNum} का रिटर्न +${cyclePayout} GP स्वतः रॉयल्टी GP में जमा हुआ (${inv.planName})`
+                  : `6 घंटे के चक्र #${cNum} का रिटर्न +${cyclePayout} GP स्वतः प्लान अर्निंग GP में जमा हुआ (${inv.planName})`,
               });
             }
           }
@@ -2390,6 +2450,8 @@ function ensureDb(): ServerDB {
         totalInvested: 110000,
         totalEarned: 2251.6,
         royaltyEarned: 0,
+        cpBalance: 0,
+        royaltyCpBalance: 0,
         pendingWithdrawals: 0,
         pendingDeposits: 0,
       };
@@ -2400,6 +2462,8 @@ function ensureDb(): ServerDB {
         totalInvested: 100000,
         totalEarned: 40,
         royaltyEarned: 0,
+        cpBalance: 0,
+        royaltyCpBalance: 0,
         pendingWithdrawals: 0,
         pendingDeposits: 0,
       };
@@ -2698,6 +2762,10 @@ function ensureDb(): ServerDB {
     }
     if (parsed.rules.gpRatePerRupee !== 0.98) {
       parsed.rules.gpRatePerRupee = 0.98;
+      needsSave = true;
+    }
+    if (!parsed.rules.gpToCpRate || Number(parsed.rules.gpToCpRate) <= 0) {
+      parsed.rules.gpToCpRate = 1;
       needsSave = true;
     }
     if (!parsed.liveConfig || typeof parsed.liveConfig !== "object") parsed.liveConfig = DEFAULT_LIVE_CONFIG;
@@ -4588,7 +4656,7 @@ async function startServer() {
     const allMessages = db.messages || [];
     const hasInvestments = userInvs.some((inv) => inv.status === "ACTIVE");
     const hasPositiveBalance =
-      (userWallet.cashBalance || 0) > 0 || (userWallet.gpBalance || 0) > 0 || (userWallet.totalEarned || 0) > 0;
+      (userWallet.cpBalance || 0) > 0 || (userWallet.cashBalance || 0) > 0 || (userWallet.gpBalance || 0) > 0 || (userWallet.totalEarned || 0) > 0;
 
     const userMessages = allMessages.filter((m) => {
       if (m.targetType === "ALL" || !m.targetType || m.targetUserId === "ALL") return true;
@@ -4697,17 +4765,38 @@ async function startServer() {
     } else if (transaction.type === "SWAP_GP") {
       const swapAmt = Number(transaction.amount || 0);
       const gpEarned = Number(transaction.gpEarned || swapAmt);
-      wallet.cashBalance = Math.max(0, (wallet.cashBalance || 0) - swapAmt);
+      wallet.cpBalance = Math.max(0, (wallet.cpBalance || 0) - swapAmt);
+      if (typeof wallet.earningCpBalance === "number") {
+        wallet.earningCpBalance = Math.min(wallet.earningCpBalance, wallet.cpBalance);
+      }
       wallet.gpBalance = (wallet.gpBalance || 0) + gpEarned;
+    } else if (transaction.type === "SWAP_GP_TO_CP") {
+      const cpCredited = Number(transaction.amount || 0);
+      const gpUsed = Math.abs(Number(transaction.gpEarned ?? transaction.grossAmount ?? cpCredited));
+      if (transaction.withdrawalSource === "ROYALTY") {
+        wallet.royaltyEarned = Math.max(0, (wallet.royaltyEarned || 0) - gpUsed);
+        wallet.royaltyCpBalance = (wallet.royaltyCpBalance || 0) + cpCredited;
+      } else {
+        wallet.totalEarned = Math.max(0, (wallet.totalEarned || 0) - gpUsed);
+        wallet.cpBalance = (wallet.cpBalance || 0) + cpCredited;
+        wallet.earningCpBalance = (wallet.earningCpBalance || 0) + cpCredited;
+      }
     } else if (transaction.type === "DEPOSIT" && transaction.status === "PENDING") {
       wallet.pendingDeposits = (wallet.pendingDeposits || 0) + Number(transaction.amount || 0);
+    } else if ((transaction.type === "DEPOSIT" || transaction.type === "ADMIN_ADD") && transaction.status === "SUCCESS") {
+      wallet.cpBalance = (wallet.cpBalance || 0) + Number(transaction.amount || 0);
     } else if (transaction.type === "WITHDRAWAL") {
       const wAmt = Number(transaction.grossAmount || transaction.amount || 0);
-      if (transaction.withdrawalSource === "CASH") {
-        wallet.cashBalance = Math.max(0, (wallet.cashBalance || 0) - wAmt);
+      if (transaction.withdrawalSource === "ROYALTY") {
+        wallet.royaltyCpBalance = Math.max(0, (wallet.royaltyCpBalance || 0) - wAmt);
+      } else if (transaction.withdrawalSource === "EARNING") {
+        wallet.cpBalance = Math.max(0, (wallet.cpBalance || 0) - wAmt);
+        wallet.earningCpBalance = Math.max(0, (wallet.earningCpBalance || 0) - wAmt);
+      } else {
+        wallet.cpBalance = Math.max(0, (wallet.cpBalance || 0) - wAmt);
       }
     } else if (transaction.type === "REFERRAL_BONUS") {
-      wallet.cashBalance = (wallet.cashBalance || 0) + Number(transaction.amount || 0);
+      wallet.cpBalance = (wallet.cpBalance || 0) + Number(transaction.amount || 0);
     }
 
     wallet = reconcileUserWalletOnServer(db, effectiveUserId, user, wallet);
@@ -4768,9 +4857,9 @@ async function startServer() {
     // State transition handling
     if (transaction.type === "DEPOSIT") {
       if (transaction.status === "SUCCESS" && prevTxn?.status !== "SUCCESS") {
-        // Admin approves deposit! Credit to user cashBalance and deduct from pending
+        // Admin approves deposit! Credit directly to user's CP Balance and deduct from pending
         wallet.pendingDeposits = Math.max(0, (wallet.pendingDeposits || 0) - amount);
-        wallet.cashBalance = (wallet.cashBalance || 0) + amount;
+        wallet.cpBalance = (wallet.cpBalance || 0) + amount;
         
         // Increase Company Main Balance & update admin wallet
         const prevBal = db.treasury.balance || 0;
@@ -4784,14 +4873,14 @@ async function startServer() {
           amount: amount,
           balanceBefore: prevBal,
           balanceAfter: db.treasury.balance,
-          reason: `Deposit approved: ₹${amount} received from user ${effectiveUserId} -> Added to Company Main Balance (Ref: ${transaction.referenceId || transaction.id})`,
-          reasonHi: `डिपॉजिट स्वीकृत: यूज़र ${effectiveUserId} से ₹${amount} प्राप्त हुए -> कंपनी मुख्य बैलेंस में जमा (Ref: ${transaction.referenceId || transaction.id})`,
+          reason: `Deposit approved: ₹${amount} received from user ${effectiveUserId} -> Credited ${amount} CP & Added to Company Main Balance (Ref: ${transaction.referenceId || transaction.id})`,
+          reasonHi: `डिपॉजिट स्वीकृत: यूज़र ${effectiveUserId} से ₹${amount} प्राप्त हुए -> ${amount} CP क्रेडिट व कंपनी मुख्य बैलेंस में जमा (Ref: ${transaction.referenceId || transaction.id})`,
           actor: 'Super Admin (admin)',
           referenceId: transaction.referenceId || transaction.id,
         };
         db.treasuryLogs.unshift(treasuryLog);
         syncAdminWalletWithTreasury(db);
-        console.log(`[GCap DB] Deposit Approved: ₹${amount} allocated to user ${effectiveUserId}. Treasury Main Balance updated to ₹${db.treasury.balance}`);
+        console.log(`[GCap DB] Deposit Approved: ${amount} CP allocated to user ${effectiveUserId}. Treasury Main Balance updated to ₹${db.treasury.balance}`);
       } else if (transaction.status === "REJECTED" && prevTxn?.status === "PENDING") {
         wallet.pendingDeposits = Math.max(0, (wallet.pendingDeposits || 0) - amount);
       }
@@ -4802,11 +4891,16 @@ async function startServer() {
         // Admin approves withdrawal
         db.treasury.balance = Math.max(0, (db.treasury.balance || 0) - amount);
         syncAdminWalletWithTreasury(db);
-        console.log(`[GCap DB] Withdrawal Approved: ₹${amount} (gross ₹${grossAmt}) paid to user ${effectiveUserId}`);
-      } else if (transaction.status === "REJECTED" && prevTxn?.status === "PENDING") {
-        // Admin rejects withdrawal: restore cashBalance if source was CASH (EARNING/ROYALTY auto-restore via reconciliation)
-        if (src === "CASH") {
-          wallet.cashBalance = (wallet.cashBalance || 0) + grossAmt;
+        console.log(`[GCap DB] Withdrawal Approved: ₹${amount} (gross ${grossAmt} CP) paid to user ${effectiveUserId}`);
+      } else if (transaction.status === "REJECTED" && prevTxn?.status !== "REJECTED") {
+        // Admin rejects withdrawal: restore CP balance
+        if (src === "ROYALTY") {
+          wallet.royaltyCpBalance = (wallet.royaltyCpBalance || 0) + grossAmt;
+        } else if (src === "EARNING") {
+          wallet.cpBalance = (wallet.cpBalance || 0) + grossAmt;
+          wallet.earningCpBalance = (wallet.earningCpBalance || 0) + grossAmt;
+        } else {
+          wallet.cpBalance = (wallet.cpBalance || 0) + grossAmt;
         }
       }
     }
@@ -5122,19 +5216,24 @@ async function startServer() {
     const wallet: Wallet = { ...DEFAULT_WALLET, ...existingWallet };
 
     const gpBal = Number(wallet.gpBalance || 0);
-    const cashBal = Number(wallet.cashBalance || 0);
+    const cpBal = Number(wallet.cpBalance || 0);
+    const gpRate = db.rules?.gpRatePerRupee && Number(db.rules.gpRatePerRupee) > 0 ? Number(db.rules.gpRatePerRupee) : 0.98;
     let swappedCash = 0;
 
     if (gpBal < depositAmount) {
       const shortfall = depositAmount - gpBal;
-      if (!autoSwapCash || cashBal < shortfall) {
+      const cpNeeded = round2Server(shortfall / gpRate);
+      if (!autoSwapCash || cpBal < cpNeeded) {
         return res.status(400).json({
           success: false,
-          error: `Insufficient GP/Cash balance. Required: ₹${depositAmount}, Available GP: ₹${gpBal}, Cash: ₹${cashBal}`,
+          error: `Insufficient GP/CP balance. Required: ${depositAmount} GP, Available GP: ${gpBal} GP, CP: ${cpBal} CP`,
         });
       }
-      swappedCash = shortfall;
-      wallet.cashBalance = round2Server(cashBal - shortfall);
+      swappedCash = cpNeeded;
+      wallet.cpBalance = round2Server(cpBal - cpNeeded);
+      if (typeof wallet.earningCpBalance === "number") {
+        wallet.earningCpBalance = Math.min(wallet.earningCpBalance, wallet.cpBalance);
+      }
       wallet.gpBalance = round2Server(gpBal + shortfall);
     }
 
@@ -5419,6 +5518,9 @@ async function startServer() {
         totalInvested: typeof wallet.totalInvested === 'number' ? wallet.totalInvested : existingWallet.totalInvested,
         totalEarned: typeof wallet.totalEarned === 'number' ? wallet.totalEarned : existingWallet.totalEarned,
         royaltyEarned: typeof wallet.royaltyEarned === 'number' ? wallet.royaltyEarned : existingWallet.royaltyEarned,
+        cpBalance: typeof wallet.cpBalance === 'number' ? wallet.cpBalance : (existingWallet.cpBalance || 0),
+        earningCpBalance: typeof wallet.earningCpBalance === 'number' ? wallet.earningCpBalance : (existingWallet.earningCpBalance || 0),
+        royaltyCpBalance: typeof wallet.royaltyCpBalance === 'number' ? wallet.royaltyCpBalance : (existingWallet.royaltyCpBalance || 0),
         pendingWithdrawals: typeof wallet.pendingWithdrawals === 'number' ? wallet.pendingWithdrawals : existingWallet.pendingWithdrawals,
         pendingDeposits: typeof wallet.pendingDeposits === 'number' ? wallet.pendingDeposits : existingWallet.pendingDeposits,
       };
@@ -5428,7 +5530,8 @@ async function startServer() {
     if (adjustment && typeof adjustment.amount === 'number' && adjustment.amount !== 0) {
       const amount = Number(adjustment.amount);
       const adjType = adjustment.type || 'ADD'; // 'ADD' | 'DEDUCT' | 'SET'
-      const targetWallet = adjustment.targetWallet || 'cashBalance'; // 'cashBalance' | 'gpBalance' | 'totalEarned' | 'royaltyEarned' | 'pendingDeposits' | 'pendingWithdrawals'
+      const rawTarget = adjustment.targetWallet || 'cpBalance';
+      const targetWallet = (!isTargetAdmin && rawTarget === 'cashBalance') ? 'cpBalance' : rawTarget;
 
       const currentVal = (existingWallet as any)[targetWallet] || 0;
 
@@ -5442,6 +5545,9 @@ async function startServer() {
       }
 
       (updatedWallet as any)[targetWallet] = calculatedVal;
+      if (targetWallet === 'cpBalance' && typeof updatedWallet.earningCpBalance === 'number') {
+        updatedWallet.earningCpBalance = Math.min(updatedWallet.earningCpBalance, calculatedVal);
+      }
 
       // Special handling for Admin cashBalance adjustment: sync with treasury immediately
       if (isTargetAdmin && targetWallet === 'cashBalance') {
@@ -5474,14 +5580,18 @@ async function startServer() {
       }
 
       const reason = adjustment.reason?.trim() || 'Admin manual balance adjustment';
-      const targetLabelEn = targetWallet === 'cashBalance' ? 'Cash Balance' : targetWallet === 'gpBalance' ? 'GP Balance' : targetWallet === 'totalEarned' ? 'Total Earnings' : targetWallet === 'pendingDeposits' ? 'Pending Deposits' : targetWallet === 'pendingWithdrawals' ? 'Pending Withdrawals' : 'Royalty Balance';
-      const targetLabelHi = targetWallet === 'cashBalance' ? 'नकद बैलेंस' : targetWallet === 'gpBalance' ? 'GP बैलेंस' : targetWallet === 'totalEarned' ? 'कुल कमाई' : targetWallet === 'pendingDeposits' ? 'लंबित जमा' : targetWallet === 'pendingWithdrawals' ? 'लंबित निकासी' : 'रॉयल्टी बैलेंस';
+      const targetLabelEn = targetWallet === 'cashBalance' ? 'Cash Balance' : targetWallet === 'gpBalance' ? 'GP Balance' : targetWallet === 'cpBalance' ? 'Main CP Balance' : targetWallet === 'royaltyCpBalance' ? 'Royalty CP Balance' : targetWallet === 'totalEarned' ? 'Collected Plan GP' : targetWallet === 'pendingDeposits' ? 'Pending Deposits' : targetWallet === 'pendingWithdrawals' ? 'Pending Withdrawals' : 'Royalty GP Balance';
+      const targetLabelHi = targetWallet === 'cashBalance' ? 'नकद बैलेंस' : targetWallet === 'gpBalance' ? 'GP बैलेंस' : targetWallet === 'cpBalance' ? 'मुख्य CP बैलेंस' : targetWallet === 'royaltyCpBalance' ? 'रॉयल्टी CP बैलेंस' : targetWallet === 'totalEarned' ? 'कलेक्ट प्लान GP' : targetWallet === 'pendingDeposits' ? 'लंबित जमा' : targetWallet === 'pendingWithdrawals' ? 'लंबित निकासी' : 'रॉयल्टी GP बैलेंस';
 
       const txnType = adjType === 'ADD'
-        ? (targetWallet === 'totalEarned' ? 'RETURN_PAYOUT' : 'DEPOSIT')
+        ? (targetWallet === 'royaltyCpBalance' ? 'SWAP_GP_TO_CP' : targetWallet === 'totalEarned' ? 'RETURN_PAYOUT' : 'DEPOSIT')
         : 'WITHDRAWAL';
-      const wSource = txnType === 'WITHDRAWAL'
-        ? (targetWallet === 'royaltyEarned' ? 'ROYALTY' : targetWallet === 'cashBalance' ? 'CASH' : 'EARNING')
+      const wSource = (targetWallet === 'royaltyEarned' || targetWallet === 'royaltyCpBalance')
+        ? 'ROYALTY'
+        : targetWallet === 'cpBalance'
+        ? 'CASH'
+        : (txnType === 'WITHDRAWAL' || txnType === 'SWAP_GP_TO_CP')
+        ? 'EARNING'
         : undefined;
 
       const newTxn: Transaction = {
@@ -5493,13 +5603,14 @@ async function startServer() {
         type: txnType,
         ...(wSource ? { withdrawalSource: wSource } : {}),
         amount: amount,
+        ...(txnType === 'SWAP_GP_TO_CP' ? { gpEarned: 0, grossAmount: 0 } : {}),
         ...(txnType === 'WITHDRAWAL' ? { grossAmount: amount } : {}),
         date: new Date().toISOString(),
         timestamp: Date.now(),
         status: 'SUCCESS',
         referenceId: 'ADM' + Math.floor(10000000 + Math.random() * 90000000),
-        note: `Admin (${adminName || 'Super Admin'}) ${adjType === 'ADD' ? 'credited' : 'deducted'} ₹${amount} ${adjType === 'ADD' ? 'to' : 'from'} ${targetLabelEn}. Reason: ${reason}`,
-        noteHi: `एडमिन द्वारा ₹${amount} ${targetLabelHi} में ${adjType === 'ADD' ? 'जोड़ा (Credit)' : 'घटाया (Debit)'} गया। कारण: ${reason}`,
+        note: `Admin (${adminName || 'Super Admin'}) ${adjType === 'ADD' ? 'credited' : 'deducted'} ${amount} ${adjType === 'ADD' ? 'to' : 'from'} ${targetLabelEn}. Reason: ${reason}`,
+        noteHi: `एडमिन द्वारा ${amount} ${targetLabelHi} में ${adjType === 'ADD' ? 'जोड़ा (Credit)' : 'घटाया (Debit)'} गया। कारण: ${reason}`,
       };
 
       db.transactions.unshift(newTxn);
@@ -5515,7 +5626,8 @@ async function startServer() {
       if (adjustment && typeof adjustment.amount === 'number' && adjustment.amount !== 0) {
         const amount = Number(adjustment.amount);
         const adjType = adjustment.type || 'ADD';
-        const targetWallet = adjustment.targetWallet || 'cashBalance';
+        const rawTarget = adjustment.targetWallet || 'cpBalance';
+        const targetWallet = (!isTargetAdmin && rawTarget === 'cashBalance') ? 'cpBalance' : rawTarget;
         if (adjType === 'ADD') {
           netTransferToUser = amount;
         } else if (adjType === 'DEDUCT') {
@@ -5525,11 +5637,12 @@ async function startServer() {
           netTransferToUser = amount - currentVal;
         }
       } else if (wallet && typeof wallet === 'object') {
+        const cpDiff = typeof wallet.cpBalance === 'number' ? (wallet.cpBalance - (existingWallet.cpBalance || 0)) : 0;
         const cashDiff = typeof wallet.cashBalance === 'number' ? (wallet.cashBalance - (existingWallet.cashBalance || 0)) : 0;
         const gpDiff = typeof wallet.gpBalance === 'number' ? (wallet.gpBalance - (existingWallet.gpBalance || 0)) : 0;
         const earnDiff = typeof wallet.totalEarned === 'number' ? (wallet.totalEarned - (existingWallet.totalEarned || 0)) : 0;
         const royDiff = typeof wallet.royaltyEarned === 'number' ? (wallet.royaltyEarned - (existingWallet.royaltyEarned || 0)) : 0;
-        netTransferToUser = cashDiff + gpDiff + earnDiff + royDiff;
+        netTransferToUser = cpDiff + cashDiff + gpDiff + earnDiff + royDiff;
       }
     } else if (!isTargetAdmin && isDepositApproval && adjustment?.amount) {
       // For deposit approvals, ensure treasury receives the deposit
@@ -5706,7 +5819,7 @@ async function startServer() {
       (inv) => inv.status === "ACTIVE" && aliasListLower.includes((inv.userId || "").toLowerCase())
     );
     const hasPositiveBalance =
-      (userWallet.cashBalance || 0) > 0 || (userWallet.gpBalance || 0) > 0 || (userWallet.totalEarned || 0) > 0;
+      (userWallet.cpBalance || 0) > 0 || (userWallet.cashBalance || 0) > 0 || (userWallet.gpBalance || 0) > 0 || (userWallet.totalEarned || 0) > 0;
 
     const userMessages = allMessages.filter((m) => {
       if (m.targetType === "ALL" || !m.targetType || m.targetUserId === "ALL") return true;

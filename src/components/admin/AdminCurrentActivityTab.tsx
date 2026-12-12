@@ -25,7 +25,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { ActiveInvestment, CompanyTreasury, Language, Transaction, UserProfile, Wallet } from '../../types';
-import { formatINR } from '../../utils/storage';
+import { formatINR, formatCP } from '../../utils/storage';
 
 interface AdminCurrentActivityTabProps {
   language: Language;
@@ -207,7 +207,10 @@ export const AdminCurrentActivityTab: React.FC<AdminCurrentActivityTabProps> = (
   }, [users, wallets]);
 
   const totalWalletCashBalance = useMemo(() => {
-    return uniqueUserWallets.reduce((sum, item) => sum + ((item.wallet as any)?.cashBalance || 0), 0);
+    return uniqueUserWallets.reduce(
+      (sum, item) => sum + ((item.wallet as any)?.cpBalance || 0) + ((item.wallet as any)?.cashBalance || 0),
+      0
+    );
   }, [uniqueUserWallets]);
 
   const totalWalletGpBalance = useMemo(() => {
@@ -550,11 +553,11 @@ export const AdminCurrentActivityTab: React.FC<AdminCurrentActivityTabProps> = (
 
             <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
               <span className="text-xs text-slate-400 block mb-1">
-                {isHi ? 'यूज़र्स का कुल कैश वॉलेट (User Wallets Cash):' : 'Total User Cash Wallets:'}
+                {isHi ? 'यूज़र्स का कुल मुख्य CP बैलेंस (User Wallets CP):' : 'Total User Main CP Wallets:'}
               </span>
-              <span className="text-lg font-black font-mono text-white">{formatINR(totalWalletCashBalance)}</span>
+              <span className="text-lg font-black font-mono text-cyan-300">{formatCP(totalWalletCashBalance)}</span>
               <span className="text-[10px] text-slate-500 block mt-1">
-                {uniqueUserWallets.length} {isHi ? 'यूज़र्स के वॉलेट्स में' : 'User Wallets'}
+                {uniqueUserWallets.length} {isHi ? 'यूज़र्स के CP वॉलेट्स में' : 'User CP Wallets'}
               </span>
             </div>
 
@@ -773,7 +776,7 @@ export const AdminCurrentActivityTab: React.FC<AdminCurrentActivityTabProps> = (
                 <tr className="bg-slate-950 text-slate-400 border-b border-slate-800 sticky top-0 z-10 whitespace-nowrap">
                   <th className="p-3">{isHi ? 'यूज़र नाम / फ़ोन' : 'User Name / Phone'}</th>
                   <th className="p-3">{isHi ? 'रोल / स्थिति' : 'Role / Status'}</th>
-                  <th className="p-3">{isHi ? 'कैश बैलेंस' : 'Cash Balance'}</th>
+                  <th className="p-3">{isHi ? 'मुख्य CP बैलेंस' : 'Main CP Balance'}</th>
                   <th className="p-3">{isHi ? 'GP बैलेंस' : 'GP Balance'}</th>
                   <th className="p-3">{isHi ? 'सक्रिय निवेश' : 'Invested'}</th>
                   <th className="p-3">{isHi ? 'कुल कमाई' : 'Total Earned'}</th>
@@ -804,7 +807,9 @@ export const AdminCurrentActivityTab: React.FC<AdminCurrentActivityTabProps> = (
                           {u.status} ({u.role})
                         </span>
                       </td>
-                      <td className="p-3 font-bold text-white whitespace-nowrap">{formatINR((w as any)?.cashBalance || 0)}</td>
+                      <td className="p-3 font-bold text-cyan-300 whitespace-nowrap">
+                        {formatCP(((w as any)?.cpBalance || 0) + ((w as any)?.cashBalance || 0))}
+                      </td>
                       <td className="p-3 font-bold text-amber-400 whitespace-nowrap">{((w as any)?.gpBalance || 0).toLocaleString()} GP</td>
                       <td className="p-3 font-bold text-cyan-400 whitespace-nowrap">{formatINR(userInvested || (w as any)?.totalInvested || 0)}</td>
                       <td className="p-3 font-bold text-emerald-400 whitespace-nowrap">{formatINR((w as any)?.totalEarnings || (w as any)?.totalEarned || 0)}</td>

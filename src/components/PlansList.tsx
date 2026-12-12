@@ -1,22 +1,16 @@
 import React, { useState } from 'react';
 import {
-  TrendingUp,
-  CheckCircle2,
   Shield,
-  Sparkles,
   ArrowRight,
   Zap,
-  Tag,
   Star,
   Flame,
-  Clock,
-  Award,
   Filter,
   Check,
 } from 'lucide-react';
 import { InvestmentPlan, Language } from '../types';
 import { INVESTMENT_PLANS } from '../utils/plansStorage';
-import { formatINR } from '../utils/storage';
+import { formatGP } from '../utils/storage';
 import { getStoredRules } from '../utils/rulesStorage';
 
 interface PlansListProps {
@@ -37,6 +31,9 @@ export const PlansList: React.FC<PlansListProps> = ({
   const isHi = language === 'hi';
   const allPlans = plans && plans.length > 0 ? plans : INVESTMENT_PLANS;
   const [selectedDurationFilter, setSelectedDurationFilter] = useState<'all' | '641' | '365' | 'lifetime'>('all');
+  const activeRules = getStoredRules();
+  const gpRate = activeRules.gpRatePerRupee ?? 0.98;
+  const gpToCpRate = activeRules.gpToCpRate ?? 1;
 
   // Filter based on search or duration filter
   const filteredPlans = allPlans.filter((plan) => {
@@ -64,24 +61,24 @@ export const PlansList: React.FC<PlansListProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm">
-                {isHi ? 'सर्वश्रेष्ठ डील्स' : 'BEST DEALS'}
+                {isHi ? 'सर्वश्रेष्ठ GP डील्स' : 'BEST GP DEALS'}
               </span>
               <h2 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2 font-display">
                 <Flame className="w-5 h-5 text-amber-400 animate-pulse" />
-                <span>{isHi ? 'दैनिक रिटर्न प्लान्स मार्केट' : 'Daily ROI Plan Showcase'}</span>
+                <span>{isHi ? 'GP निवेश प्लान्स मार्केट' : 'GP Investment Plan Showcase'}</span>
               </h2>
             </div>
             <p className="text-xs text-slate-400 mt-1">
               {isHi
-                ? 'सुरक्षित निवेश • हर 6 घंटे में स्वचालित रिटर्न क्रेडिट • 100% मूलधन सुरक्षा गारंटी'
-                : 'High-yield verified investment schemes • Auto payout every 6 hours • 100% principal safe'}
+                ? `सभी प्लान GP में सक्रिय होते हैं व सारी गणना GP में होती है • निकासी के लिए कलेक्ट GP को CP (1 GP = ${gpToCpRate} CP) में बदलें`
+                : `All plans purchase & calculate in GP • Convert collected GP to CP (1 GP = ${gpToCpRate} CP) for withdrawal`}
             </p>
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
             <div className="text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 rounded-xl flex items-center gap-1.5 font-mono shadow-sm">
               <Shield className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{isHi ? '100% वेरिफाइड' : '100% Verified'}</span>
+              <span>{isHi ? '100% GP आधारित' : '100% GP System'}</span>
             </div>
           </div>
         </div>
@@ -168,10 +165,10 @@ export const PlansList: React.FC<PlansListProps> = ({
                 <span className="text-[10px] text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm">
                   <Zap className="w-3 h-3 text-amber-400" />
                   {has6hCycle
-                    ? (isHi ? 'हर 6h में रिटर्न' : '6h Auto Payout')
+                    ? (isHi ? 'हर 6h में GP रिटर्न' : '6h GP Payout')
                     : isDailyDeposit
-                    ? (isHi ? '1 साल की RD (12 माह)' : '1-Year RD (12 Months)')
-                    : (isHi ? '1–5 साल FD (7.5% टॉप)' : '1–5Y FD (Up to 7.5%)')}
+                    ? (isHi ? '1 साल GP RD (12 माह)' : '1-Year GP RD (12M)')
+                    : (isHi ? '1–5 साल GP FD (7.5% टॉप)' : '1–5Y GP FD (Up to 7.5%)')}
                 </span>
               </div>
 
@@ -192,10 +189,10 @@ export const PlansList: React.FC<PlansListProps> = ({
                     <div>
                       <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
                         {isFixedDeposit
-                          ? (isHi ? 'FD वार्षिक ब्याज दर:' : 'FD Annual Rate:')
+                          ? (isHi ? 'FD वार्षिक ब्याज दर (GP):' : 'FD Annual Rate (GP):')
                           : isDailyDeposit
-                          ? (isHi ? 'RD वार्षिक ब्याज दर:' : 'RD Annual Rate:')
-                          : (isHi ? 'दैनिक ब्याज (ROI):' : 'Daily Earnings:')}
+                          ? (isHi ? 'RD वार्षिक ब्याज दर (GP):' : 'RD Annual Rate (GP):')
+                          : (isHi ? 'दैनिक GP रिटर्न (ROI):' : 'Daily GP Earnings:')}
                       </div>
                       <div className="flex items-baseline gap-1 mt-0.5">
                         <span className="text-3xl sm:text-4xl font-black text-emerald-400 font-mono tracking-tight">
@@ -206,7 +203,7 @@ export const PlansList: React.FC<PlansListProps> = ({
                             ? (isHi ? '/ वार्षिक (FD)' : '/ p.a. (FD)')
                             : isDailyDeposit
                             ? (isHi ? '/ वार्षिक (RD)' : '/ p.a. (RD)')
-                            : (isHi ? '/ प्रतिदिन' : '/ Day')}
+                            : (isHi ? '/ प्रतिदिन GP' : '/ Day GP')}
                         </span>
                       </div>
                     </div>
@@ -218,7 +215,7 @@ export const PlansList: React.FC<PlansListProps> = ({
                           : (isHi ? 'कुल संचयी लाभ:' : 'Total Growth:')}
                       </div>
                       <span className="text-lg sm:text-xl font-black text-amber-400 font-mono">
-                        +{totalRoi.toFixed(isDailyDeposit || isFixedDeposit ? 2 : 1)}%
+                        +{totalRoi.toFixed(isDailyDeposit || isFixedDeposit ? 2 : 1)}% GP
                       </span>
                     </div>
                   </div>
@@ -241,10 +238,10 @@ export const PlansList: React.FC<PlansListProps> = ({
                     {has6hCycle ? (
                       <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 shadow-sm">
                         <span className="text-[10px] text-slate-400 block font-medium">
-                          {isHi ? '6 घंटे का चक्र:' : '6-Hour Return:'}
+                          {isHi ? '6 घंटे का GP चक्र:' : '6-Hour GP Return:'}
                         </span>
                         <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
-                          +{cycleRoi}% / 6h
+                          +{cycleRoi}% GP / 6h
                         </span>
                       </div>
                     ) : isDailyDeposit ? (
@@ -253,7 +250,7 @@ export const PlansList: React.FC<PlansListProps> = ({
                           {isHi ? 'RD प्रणाली:' : 'RD Pooling:'}
                         </span>
                         <span className="font-black text-emerald-400 font-mono text-xs sm:text-sm">
-                          {isHi ? 'रोज़ जमा → 30 दिन मासिक RD किस्त' : 'Daily → 30d Monthly RD'}
+                          {isHi ? 'रोज़ GP → 30 दिन मासिक RD' : 'Daily GP → 30d Monthly RD'}
                         </span>
                       </div>
                     ) : (
@@ -269,25 +266,25 @@ export const PlansList: React.FC<PlansListProps> = ({
                   </div>
                 </div>
 
-                {/* Investment Price Range Bar */}
+                {/* Investment Price Range Bar (in GP) */}
                 <div className="space-y-2 text-xs mb-4 bg-slate-900/60 p-3 rounded-2xl border border-slate-800/80 shadow-sm">
                   <div className="flex justify-between items-center text-slate-400">
-                    <span className="font-medium">{isHi ? 'न्यूनतम निवेश (Min):' : 'Min Deposit:'}</span>
-                    <span className="font-mono font-black text-white text-sm">
-                      {formatINR(plan.minAmount)}
+                    <span className="font-medium">{isHi ? 'न्यूनतम निवेश (Min GP):' : 'Min Stake (GP):'}</span>
+                    <span className="font-mono font-black text-amber-300 text-sm">
+                      {formatGP(plan.minAmount)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-slate-400">
-                    <span className="font-medium">{isHi ? 'अधिकतम निवेश (Max):' : 'Max Deposit:'}</span>
-                    <span className="font-mono font-black text-white text-sm">
-                      {formatINR(plan.maxAmount)}
+                    <span className="font-medium">{isHi ? 'अधिकतम निवेश (Max GP):' : 'Max Stake (GP):'}</span>
+                    <span className="font-mono font-black text-amber-300 text-sm">
+                      {plan.maxAmount >= 1000000000 ? (isHi ? 'असीमित GP' : 'Unlimited GP') : formatGP(plan.maxAmount)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-slate-400 pt-1.5 border-t border-slate-800/50">
-                    <span className="font-medium">{isHi ? 'रिफंड सुरक्षा:' : 'Security:'}</span>
-                    <span className="font-bold text-emerald-300 flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 text-emerald-400" />
-                      {isHi ? '100% मूलधन सुरक्षित' : '100% Principal Safe'}
+                    <span className="font-medium">{isHi ? 'निकासी रूपांतरण:' : 'Withdrawal Flow:'}</span>
+                    <span className="font-bold text-purple-300 flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 text-purple-400" />
+                      {isHi ? `GP → CP (1 GP = ${gpToCpRate} CP)` : `GP → CP (1 GP = ${gpToCpRate} CP)`}
                     </span>
                   </div>
                 </div>
@@ -295,7 +292,7 @@ export const PlansList: React.FC<PlansListProps> = ({
                 {/* Key Benefits List */}
                 <ul className="space-y-2 text-xs text-slate-300 border-t border-slate-800/80 pt-3.5 mb-5">
                   {(isHi ? plan.featuresHi : plan.features).map((feat, idx) => {
-                    const dynamicFeat = feat.replace(/1\s*GP\s*=\s*₹1(\s*INR)?/gi, `₹1 = ${getStoredRules().gpRatePerRupee ?? 0.98} GP`);
+                    const dynamicFeat = feat.replace(/1\s*GP\s*=\s*₹1(\s*INR)?/gi, `₹1 = ${gpRate} GP | 1 GP = ${gpToCpRate} CP`);
                     return (
                       <li key={idx} className="flex items-start gap-2">
                         <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
@@ -316,7 +313,7 @@ export const PlansList: React.FC<PlansListProps> = ({
                     : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/25'
                 }`}
               >
-                <span>{isHi ? '⚡ अभी निवेश करें (Buy Deal)' : '⚡ Invest Now (Buy Deal)'}</span>
+                <span>{isHi ? '⚡ GP से निवेश करें (Buy Deal)' : '⚡ Invest with GP (Buy Deal)'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

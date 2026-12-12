@@ -99,14 +99,15 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
       if (!t) return false;
       if (filter === 'ALL') return true;
       if (filter === 'PENDING') return t.status === 'PENDING';
+      if (filter === 'SWAP_GP') return t.type === 'SWAP_GP' || t.type === 'SWAP_GP_TO_CP';
       return t.type === filter;
     });
 
-    // Priority Sort: Major user transactions (WITHDRAWAL, DEPOSIT, INVEST, SWAP_GP, or PENDING) sit at the top of ALL tab,
+    // Priority Sort: Major user transactions (WITHDRAWAL, DEPOSIT, INVEST, SWAP_GP, SWAP_GP_TO_CP, or PENDING) sit at the top of ALL tab,
     // so automated cycle payouts never flood or bury user withdrawals and deposits!
     return list.sort((a, b) => {
-      const isMajorA = a.status === 'PENDING' || a.type === 'WITHDRAWAL' || a.type === 'DEPOSIT' || a.type === 'INVEST' || a.type === 'SWAP_GP';
-      const isMajorB = b.status === 'PENDING' || b.type === 'WITHDRAWAL' || b.type === 'DEPOSIT' || b.type === 'INVEST' || b.type === 'SWAP_GP';
+      const isMajorA = a.status === 'PENDING' || a.type === 'WITHDRAWAL' || a.type === 'DEPOSIT' || a.type === 'INVEST' || a.type === 'SWAP_GP' || a.type === 'SWAP_GP_TO_CP';
+      const isMajorB = b.status === 'PENDING' || b.type === 'WITHDRAWAL' || b.type === 'DEPOSIT' || b.type === 'INVEST' || b.type === 'SWAP_GP' || b.type === 'SWAP_GP_TO_CP';
 
       if (isMajorA !== isMajorB) {
         return isMajorB ? 1 : -1;
@@ -132,6 +133,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
         return <CheckCircle2 className="w-4 h-4 text-cyan-400" />;
       case 'SWAP_GP':
         return <RefreshCw className="w-4 h-4 text-teal-400" />;
+      case 'SWAP_GP_TO_CP':
+        return <RefreshCw className="w-4 h-4 text-amber-400" />;
       case 'TRANSFER':
         if (tx.id.includes('-recv-') || (tx.note || '').toLowerCase().includes('received') || (tx.noteHi || '').includes('प्राप्त')) {
           return <ArrowDownLeft className="w-4 h-4 text-emerald-400" />;
@@ -158,6 +161,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
         return isHi ? 'मूलधन वापसी (Capital Return)' : 'Capital Returned';
       case 'SWAP_GP':
         return isHi ? 'GP कनवर्ट/स्वैप (GP Swap)' : 'GP Swap';
+      case 'SWAP_GP_TO_CP':
+        return isHi ? 'GP ➔ CP रूपांतरण' : 'GP ➔ CP Swap';
       case 'TRANSFER':
         if (tx.id.includes('-recv-') || (tx.note || '').toLowerCase().includes('received') || (tx.noteHi || '').includes('प्राप्त')) {
           return isHi ? 'GP प्राप्त हुआ (Received GP)' : 'GP Received';
@@ -275,12 +280,17 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                           )}
                           {tx.type === 'TRANSFER' && (
                             <span className="text-[9px] font-mono px-1 rounded font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/20">
-                              GP
+                              {(tx.method || '').includes('CP') || (tx.method || '').includes('Cash') ? 'GP➔CP' : 'GP'}
                             </span>
                           )}
                           {tx.type === 'SWAP_GP' && (
                             <span className="text-[9px] font-mono px-1 rounded font-black bg-teal-500/20 text-teal-300 border border-teal-500/20">
-                              CASH➔GP
+                              CP➔GP
+                            </span>
+                          )}
+                          {tx.type === 'SWAP_GP_TO_CP' && (
+                            <span className="text-[9px] font-mono px-1 rounded font-black bg-amber-500/20 text-amber-300 border border-amber-500/20">
+                              GP➔CP
                             </span>
                           )}
                         </div>
@@ -302,12 +312,22 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                     {/* Right: Amount & Status Badge */}
                     <div className="flex flex-col items-end gap-1.5 shrink-0 text-right">
                       {tx.type === 'TRANSFER' ? (
-                        <span className={`font-mono font-black text-sm ${isReceivedTransfer ? 'text-emerald-400' : 'text-indigo-300'}`}>
-                          {isReceivedTransfer ? '+' : '-'}{tx.gpEarned || tx.amount} GP
-                        </span>
+                        (tx.method || '').includes('CP') || (tx.method || '').includes('Cash') ? (
+                          <span className="font-mono font-black text-sm text-emerald-400">
+                            +{Number(tx.amount || 0).toLocaleString('en-IN')} CP
+                          </span>
+                        ) : (
+                          <span className={`font-mono font-black text-sm ${isReceivedTransfer ? 'text-emerald-400' : 'text-indigo-300'}`}>
+                            {isReceivedTransfer ? '+' : '-'}{tx.gpEarned || tx.amount} GP
+                          </span>
+                        )
                       ) : tx.type === 'SWAP_GP' ? (
                         <span className="font-mono font-black text-sm text-teal-300">
                           +{tx.gpEarned || tx.amount} GP
+                        </span>
+                      ) : tx.type === 'SWAP_GP_TO_CP' ? (
+                        <span className="font-mono font-black text-sm text-amber-300">
+                          +{Number(tx.amount || 0).toLocaleString('en-IN')} CP
                         </span>
                       ) : (
                         <span className={`font-mono font-black text-sm ${isPositive ? 'text-emerald-400' : 'text-slate-200'}`}>
@@ -404,12 +424,17 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                               )}
                               {tx.type === 'TRANSFER' && (
                                 <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                                  GP
+                                  {(tx.method || '').includes('CP') || (tx.method || '').includes('Cash') ? 'GP ➔ CP' : 'GP'}
                                 </span>
                               )}
                               {tx.type === 'SWAP_GP' && (
                                 <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30">
-                                  CASH ➔ GP
+                                  CP ➔ GP
+                                </span>
+                              )}
+                              {tx.type === 'SWAP_GP_TO_CP' && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                  GP ➔ CP
                                 </span>
                               )}
                             </div>
@@ -463,12 +488,22 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       <td className="py-3.5 pr-2 text-right">
                         <div className="flex flex-col items-end gap-1">
                           {tx.type === 'TRANSFER' ? (
-                            <span className={`font-mono font-bold text-sm ${isReceivedTransfer ? 'text-emerald-400' : 'text-indigo-300'}`}>
-                              {isReceivedTransfer ? '+' : '-'}{tx.gpEarned || tx.amount} GP
-                            </span>
+                            (tx.method || '').includes('CP') || (tx.method || '').includes('Cash') ? (
+                              <span className="font-mono font-bold text-sm text-emerald-400">
+                                +{Number(tx.amount || 0).toLocaleString('en-IN')} CP
+                              </span>
+                            ) : (
+                              <span className={`font-mono font-bold text-sm ${isReceivedTransfer ? 'text-emerald-400' : 'text-indigo-300'}`}>
+                                {isReceivedTransfer ? '+' : '-'}{tx.gpEarned || tx.amount} GP
+                              </span>
+                            )
                           ) : tx.type === 'SWAP_GP' ? (
                             <span className="font-mono font-bold text-sm text-teal-300">
                               +{tx.gpEarned || tx.amount} GP
+                            </span>
+                          ) : tx.type === 'SWAP_GP_TO_CP' ? (
+                            <span className="font-mono font-bold text-sm text-amber-300">
+                              +{Number(tx.amount || 0).toLocaleString('en-IN')} CP
                             </span>
                           ) : (
                             <span className={`font-mono font-bold text-sm ${isPositive ? 'text-emerald-400' : 'text-slate-200'}`}>

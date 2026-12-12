@@ -3,11 +3,14 @@ export type Language = 'en' | 'hi';
 export type ViewMode = 'web' | 'android';
 
 export interface Wallet {
-  cashBalance: number; // Deposited INR balance (from company account transfer, approved by admin)
-  gpBalance: number; // G-Points (GP) swapped from cashBalance (1 INR = 1 GP), used to purchase plans
+  cashBalance: number; // Legacy field (migrated into cpBalance for users; Admin wallet mirrors treasury)
+  gpBalance: number; // G-Points (GP) strictly for activating/working in plans (not directly withdrawable)
   totalInvested: number;
-  totalEarned: number; // Total Earning Amount (withdrawable 1st - 5th of month)
-  royaltyEarned: number; // Total Royalty Earning Amount (withdrawable 6th - 10th of month)
+  totalEarned: number; // Collected Plan GP Earnings (must convert GP -> CP before withdrawal)
+  royaltyEarned: number; // Collected Royalty GP Earnings (must convert GP -> CP before withdrawal)
+  cpBalance?: number; // Primary User CP Balance (Deposits + Converted Plan/Wallet GP->CP; 1 CP = ₹1)
+  earningCpBalance?: number; // Plan Earning portion of cpBalance (follows 1st - 5th withdrawal date rule)
+  royaltyCpBalance?: number; // Royalty Cash Points (CP) converted from Royalty GP (withdrawable 6th - 10th of month)
   pendingWithdrawals: number;
   pendingDeposits: number; // Deposits waiting for admin approval (Wait for approval)
   totalWithdrawn?: number;
@@ -125,6 +128,7 @@ export type TransactionType =
   | 'DEPOSIT'
   | 'ADMIN_ADD'
   | 'SWAP_GP'
+  | 'SWAP_GP_TO_CP'
   | 'INVEST'
   | 'RETURN_PAYOUT'
   | 'WITHDRAWAL'
@@ -154,6 +158,7 @@ export interface Transaction {
   actor?: string;
   withdrawalSource?: WithdrawalSource;
   gpEarned?: number;
+  exchangeRate?: number;
   // Payment voucher breakdown fields
   grossAmount?: number;
   tdsPercent?: number;
@@ -180,7 +185,8 @@ export interface BankAccountDetails {
 export interface AppRules {
   platformName: string;
   adminTxPassword?: string;
-  gpRatePerRupee?: number; // 1 Rupee = X GP (Default 1.0, e.g. 1 INR = 1 GP or 1 INR = 1.25 GP or 0.8 GP)
+  gpRatePerRupee?: number; // 1 Rupee = X GP (Default 0.98)
+  gpToCpRate?: number; // 1 GP = X CP (Default 1.0, admin configurable)
   minDeposit: number;
   maxDeposit: number;
   minWithdrawal: number;

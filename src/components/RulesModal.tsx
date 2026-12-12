@@ -209,7 +209,15 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+                <div className="bg-slate-950/60 p-3 rounded-xl border border-amber-500/30">
+                  <p className="text-[11px] text-amber-400 font-medium">
+                    {isHi ? 'GP → CP एक्सचेंज रेट' : 'GP → CP Rate'}
+                  </p>
+                  <p className="text-sm sm:text-base font-bold font-mono text-amber-300 mt-0.5">
+                    1 GP = {rules.gpToCpRate ?? 1} CP
+                  </p>
+                </div>
                 <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800">
                   <p className="text-[11px] text-slate-400 font-medium">
                     {isHi ? 'न्यूनतम डिपॉजिट' : 'Min Deposit'}
@@ -281,12 +289,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                     </span>
                     <div>
                       <strong className="text-white block mb-0.5">
-                        {isHi ? 'कंपनी खाते में सीधे बैंक ट्रांसफर एवं सुरक्षित फंड एलोकेशन:' : 'Direct Bank Deposit & Insured Fund Allocation:'}
+                        {isHi ? 'कंपनी खाते में सीधे बैंक ट्रांसफर एवं CP बैलेंस क्रेडिट:' : 'Direct Bank Deposit & Main CP Balance Credit:'}
                       </strong>
                       <p className="text-slate-300 leading-relaxed">
                         {isHi
-                          ? 'कोई भी यूज़र अपने वॉलेट में राशि अपने बैंक/UPI खाते से सीधे कंपनी के आधिकारिक खाते में जोड़ सकता है। फंड प्राप्त होते ही यह 100% सुरक्षित रूप से आपके वॉलेट में क्रेडिट हो जाता है।'
-                          : 'Any user can deposit funds from their bank/UPI directly to the official company account. Once received, funds are 100% securely credited to your wallet.'}
+                          ? 'कोई भी यूज़र अपने बैंक/UPI खाते से सीधे कंपनी के आधिकारिक खाते में राशि जोड़ सकता है। फंड प्राप्त होते ही यह सीधे आपके मुख्य CP बैलेंस (₹1 = 1 CP) में क्रेडिट हो जाता है और यही आपका मुख्य जमा व निकासी बैलेंस होता है।'
+                          : 'Users deposit funds from their bank/UPI directly to the company account. Once received, funds credit directly into your Main CP Balance (₹1 = 1 CP), which serves as your primary balance for deposits and withdrawals.'}
                       </p>
                     </div>
                   </div>
@@ -301,8 +309,8 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                       </strong>
                       <p className="text-slate-300 leading-relaxed">
                         {isHi
-                          ? 'जब तक बैंक पावती व UTR नंबर का मिलान और सत्यापन पूरा नहीं होता, तब तक यूज़र की राशि के साथ "Wait for approval" का संदेश प्रदर्शित होगा। सत्यापन पूर्ण होते ही राशि तुरंत कैश बैलेंस में आ जाएगी।'
-                          : 'Until bank UTR confirmation and receipt verification is complete, a "Wait for approval" status is displayed. Once verified, funds instantly reflect in your cash balance.'}
+                          ? 'जब तक बैंक पावती व UTR नंबर का मिलान और सत्यापन पूरा नहीं होता, तब तक यूज़र की राशि के साथ "Wait for approval" का संदेश प्रदर्शित होगा। सत्यापन पूर्ण होते ही राशि सीधे मुख्य CP बैलेंस में आ जाएगी।'
+                          : 'Until bank UTR confirmation and receipt verification is complete, a "Wait for approval" status is displayed. Once verified, funds instantly credit directly to your CP balance.'}
                       </p>
                     </div>
                   </div>
@@ -314,13 +322,13 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                     <div>
                       <strong className="text-white block mb-0.5">
                         {isHi
-                          ? `GP स्वैप विकल्प (1 ₹ = ${rules.gpRatePerRupee ?? 1} GP) एवं प्लान खरीद:`
-                          : `GP Swap (₹1 = ${rules.gpRatePerRupee ?? 1} GP) & Plan Purchase:`}
+                          ? `GP स्वैप (1 CP = ${rules.gpRatePerRupee ?? 1} GP) — केवल प्लान कार्य हेतु:`
+                          : `GP Swap (1 CP = ${rules.gpRatePerRupee ?? 1} GP) — Strictly for Plans:`}
                       </strong>
                       <p className="text-slate-300 leading-relaxed">
                         {isHi
-                          ? `सत्यापन के बाद यूज़र अपनी राशि को GP में स्वैप कर सकता है। वर्तमान दर अनुसार 1 रुपया = ${rules.gpRatePerRupee ?? 1} GP प्राप्त होता है। इसके बाद उस GP से यूज़र अपनी पसंद का निवेश प्लान सक्रिय कर सकता है।`
-                          : `Once verified, users swap their cash balance into GP (current official exchange rate: ₹1 = ${rules.gpRatePerRupee ?? 1} GP). Users can then purchase and activate any investment plan using this GP.`}
+                          ? `GP बैलेंस केवल प्लान लेने और प्लान में काम करने के लिए है। यूज़र अपने मुख्य CP बैलेंस से CP को GP में बदलकर (1 CP = ${rules.gpRatePerRupee ?? 1} GP) अपनी पसंद का निवेश प्लान सक्रिय कर सकता है।`
+                          : `GP balance is strictly for purchasing and working in investment plans. Users convert CP into GP (1 CP = ${rules.gpRatePerRupee ?? 1} GP) to activate plans.`}
                       </p>
                     </div>
                   </div>
@@ -331,12 +339,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                     </span>
                     <div>
                       <strong className="text-white block mb-0.5">
-                        {isHi ? 'मनचाही राशि का कभी भी GP बनाएं:' : 'Flexible GP Swap Anytime:'}
+                        {isHi ? 'मनचाही राशि का कभी भी CP से GP बनाएं:' : 'Flexible CP → GP Conversion Anytime:'}
                       </strong>
                       <p className="text-slate-300 leading-relaxed">
                         {isHi
-                          ? 'यूज़र अपने मन से जितना चाहे अपने वॉलेट कैश में से उतने का GP कभी भी बनाकर प्लान ले सकता है। बाकी का बचा हुआ अमाउंट वैसे ही वॉलेट में सुरक्षित पड़ा रहेगा।'
-                          : 'Users can freely convert any desired portion of their cash balance into GP at any time. The remainder stays intact in their cash balance.'}
+                          ? 'यूज़र अपने मन से जितना चाहे अपने मुख्य CP बैलेंस में से उतने CP का GP कभी भी बनाकर प्लान ले सकता है। बाकी बचा हुआ CP बैलेंस निकासी व उपयोग के लिए सुरक्षित पड़ा रहेगा।'
+                          : 'Users can freely convert any desired portion of their main CP balance into GP at any time. Remaining CP stays intact for withdrawals or future use.'}
                       </p>
                     </div>
                   </div>
@@ -347,12 +355,14 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                     </span>
                     <div>
                       <strong className="text-rose-300 block mb-0.5">
-                        {isHi ? 'वॉलेट अमाउंट नॉन-विथड्रॉएबल (निकासी पर प्रतिबंध):' : 'Wallet Capital Non-Withdrawable Rule:'}
+                        {isHi
+                          ? `GP सीधे निकासी योग्य नहीं — पहले CP में बदलें (1 GP = ${rules.gpToCpRate ?? 1} CP):`
+                          : `GP Not Directly Withdrawable — Convert GP to CP First (1 GP = ${rules.gpToCpRate ?? 1} CP):`}
                       </strong>
                       <p className="text-slate-300 leading-relaxed">
                         {isHi
-                          ? 'वॉलेट के मूल जमा अमाउंट को कभी भी विथड्रॉ नहीं किया जा सकता। इसे केवल GP बनाकर प्लान खरीदने में उपयोग किया जा सकता है। यूज़र केवल प्लान से मिला दैनिक मुनाफा/रिटर्न ही बैंक में विथड्रॉ कर सकते हैं।'
-                          : 'Wallet cash cannot be withdrawn directly; it can only be converted to GP to purchase plans. Only accrued daily ROI and referral earnings can be withdrawn to bank/UPI.'}
+                          ? `सभी निवेश प्लान GP में खरीदे और कैलकुलेट होते हैं। प्लान से जमा हुआ अर्निंग GP सीधे बैंक में विथड्रॉ नहीं होगा—निकासी से पहले यूज़र को एकत्रित GP को CP (Cash Points) में बदलना अनिवार्य है (वर्तमान दर: 1 GP = ${rules.gpToCpRate ?? 1} CP)। CP बनने के बाद प्लान की निर्धारित तारीख (1–5 / 6–10) के अनुसार विथड्रॉल कर सकते हैं।`
+                          : `All plan purchases and returns are calculated in GP. Collected plan GP is not directly withdrawable—you must first convert collected GP to CP (Cash Points) at 1 GP = ${rules.gpToCpRate ?? 1} CP, after which withdrawal calculations & payouts run on your CP balance per plan date rules.`}
                       </p>
                     </div>
                   </div>
@@ -567,6 +577,79 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   {isHi
                     ? `💡 उदाहरण: यदि रेट ${formData.gpRatePerRupee ?? 1} है, तो ₹1,000 स्वैप करने पर यूज़र को ${(1000 * (formData.gpRatePerRupee ?? 1)).toLocaleString('en-IN')} GP मिलेंगे।`
                     : `💡 Example: At ${formData.gpRatePerRupee ?? 1}x, swapping ₹1,000 will grant the user ${(1000 * (formData.gpRatePerRupee ?? 1)).toLocaleString('en-IN')} GP.`}
+                </p>
+              </div>
+
+              {/* GP to CP Exchange Rate (Admin Controls) */}
+              <div className="p-4 rounded-xl bg-gradient-to-r from-cyan-500/10 via-slate-900 to-purple-500/10 border border-cyan-500/30 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <label className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                      <Coins className="w-4 h-4 text-cyan-400" />
+                      {isHi ? '🔄 GP से CP एक्सचेंज रेट (GP to CP Conversion Rate)' : '🔄 GP to CP Exchange Rate Control (CP per 1 GP)'}
+                    </label>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {isHi
+                        ? 'निकासी से पहले जब यूज़र अपने एकत्रित GP को CP में बदलेगा तो 1 GP कितने CP के बराबर होगा? (डिफ़ॉल्ट 1 GP = 1 CP)'
+                        : 'Set how many Cash Points (CP) a user receives per 1 collected GP when converting before withdrawal (Default 1 GP = 1 CP)'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono font-bold text-cyan-300 bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/20">
+                      1 GP = {formData.gpToCpRate ?? 1} CP
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      {isHi ? 'GP → CP एक्सचेंज दर (1 GP के बदले CP):' : 'Exchange Rate (CP per 1 GP):'}
+                    </label>
+                    <input
+                      id="input-rules-gp-to-cp-rate"
+                      type="number"
+                      min={0.01}
+                      max={1000}
+                      step={0.01}
+                      value={formData.gpToCpRate ?? 1}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setFormData({ ...formData, gpToCpRate: 0 });
+                        } else {
+                          const val = parseFloat(raw);
+                          setFormData({ ...formData, gpToCpRate: isNaN(val) ? 1 : val });
+                        }
+                      }}
+                      className="w-full bg-slate-950 border border-cyan-500/40 rounded-xl px-3 py-2 text-cyan-300 font-mono text-sm font-bold focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400"
+                    />
+                  </div>
+
+                  <div className="flex flex-col justify-end">
+                    <div className="flex gap-1.5">
+                      {[0.5, 1, 1.25, 1.5, 2].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setFormData({ ...formData, gpToCpRate: preset })}
+                          className={`flex-1 py-2 px-1 text-[11px] font-mono font-semibold rounded-lg border transition-all cursor-pointer ${
+                            (formData.gpToCpRate ?? 1) === preset
+                              ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-bold shadow-sm'
+                              : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-cyan-500/40 hover:text-cyan-300'
+                          }`}
+                        >
+                          {preset}x
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-cyan-200/80 bg-cyan-950/40 px-3 py-1.5 rounded-lg border border-cyan-500/20">
+                  {isHi
+                    ? `💡 उदाहरण: यदि रेट 1 GP = ${formData.gpToCpRate ?? 1} CP है, तो 1,000 GP को कन्वर्ट करने पर यूज़र को ${(1000 * (formData.gpToCpRate ?? 1)).toLocaleString('en-IN')} CP (निकासी योग्य) मिलेंगे।`
+                    : `💡 Example: At 1 GP = ${formData.gpToCpRate ?? 1} CP, converting 1,000 GP grants ${(1000 * (formData.gpToCpRate ?? 1)).toLocaleString('en-IN')} withdrawable CP.`}
                 </p>
               </div>
 

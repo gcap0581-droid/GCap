@@ -270,6 +270,9 @@ export function formatDatabaseToCentralResponse(
           totalInvested: 0,
           totalEarned: 0,
           royaltyEarned: 0,
+          cpBalance: 0,
+          earningCpBalance: 0,
+          royaltyCpBalance: 0,
           pendingWithdrawals: 0,
           pendingDeposits: 0,
           totalWithdrawn: 0,
@@ -284,7 +287,7 @@ export function formatDatabaseToCentralResponse(
 
     const userWalletForMsg = userId ? userWallet : null;
     const hasPositiveBalanceForMsg = userWalletForMsg
-      ? (userWalletForMsg.cashBalance || 0) > 0 || (userWalletForMsg.gpBalance || 0) > 0
+      ? (userWalletForMsg.cpBalance || 0) > 0 || (userWalletForMsg.cashBalance || 0) > 0 || (userWalletForMsg.gpBalance || 0) > 0
       : false;
 
     const userMsgs = (fs.messages || []).filter((m: any) => {
@@ -746,36 +749,44 @@ export async function apiUpdateTransaction(
     };
 
     const targetUserId = transaction.userId || '';
+    const existingTxn = currentTxns.find((t) => t.id === transaction.id);
     const userWallet: Wallet = targetUserId ? getWalletForUser(targetUserId, currentWallets, fs?.users || []) : {
       cashBalance: 0,
       gpBalance: 0,
       totalInvested: 0,
       totalEarned: 0,
       royaltyEarned: 0,
+      cpBalance: 0,
+      earningCpBalance: 0,
+      royaltyCpBalance: 0,
       pendingWithdrawals: 0,
       pendingDeposits: 0,
       totalWithdrawn: 0,
     };
 
-    const isApproved = (transaction.status as string) === 'SUCCESS' || (transaction.status as string) === 'APPROVED';
+    const isSuccess = (transaction.status as string) === 'SUCCESS';
+    const wasSuccess = (existingTxn?.status as string) === 'SUCCESS';
     const isRejected = (transaction.status as string) === 'REJECTED' || (transaction.status as string) === 'FAILED';
 
-    if (transaction.type === 'DEPOSIT' && isApproved) {
-      userWallet.cashBalance += transaction.amount;
-      userWallet.pendingDeposits = Math.max(0, (userWallet.pendingDeposits || 0) - transaction.amount);
+    if (transaction.type === 'DEPOSIT' && isSuccess && !wasSuccess) {
+      userWallet.cpBalance = (userWallet.cpBalance || 0) + Number(transaction.amount || 0);
+      userWallet.pendingDeposits = Math.max(0, (userWallet.pendingDeposits || 0) - Number(transaction.amount || 0));
     } else if (transaction.type === 'DEPOSIT' && isRejected) {
-      userWallet.pendingDeposits = Math.max(0, (userWallet.pendingDeposits || 0) - transaction.amount);
-    } else if (transaction.type === 'WITHDRAWAL' && isApproved) {
-      userWallet.pendingWithdrawals = Math.max(0, (userWallet.pendingWithdrawals || 0) - transaction.amount);
-      userWallet.totalWithdrawn = (userWallet.totalWithdrawn || 0) + transaction.amount;
-      currentTreasury.balance = Math.max(0, currentTreasury.balance - transaction.amount);
-      currentTreasury.totalTransferredToUsers = (currentTreasury.totalTransferredToUsers || 0) + transaction.amount;
-    } else if (transaction.type === 'WITHDRAWAL' && isRejected) {
-      userWallet.pendingWithdrawals = Math.max(0, (userWallet.pendingWithdrawals || 0) - transaction.amount);
+      userWallet.pendingDeposits = Math.max(0, (userWallet.pendingDeposits || 0) - Number(transaction.amount || 0));
+    } else if (transaction.type === 'WITHDRAWAL' && isSuccess && !wasSuccess) {
+      userWallet.pendingWithdrawals = Math.max(0, (userWallet.pendingWithdrawals || 0) - Number(transaction.amount || 0));
+      currentTreasury.balance = Math.max(0, currentTreasury.balance - Number(transaction.amount || 0));
+      currentTreasury.totalTransferredToUsers = (currentTreasury.totalTransferredToUsers || 0) + Number(transaction.amount || 0);
+    } else if (transaction.type === 'WITHDRAWAL' && isRejected && existingTxn?.status !== 'REJECTED') {
+      const grossAmt = Number(transaction.grossAmount || existingTxn?.grossAmount || transaction.amount || 0);
+      userWallet.pendingWithdrawals = Math.max(0, (userWallet.pendingWithdrawals || 0) - Number(transaction.amount || 0));
       if (transaction.withdrawalSource === 'ROYALTY') {
-        userWallet.royaltyEarned += transaction.amount;
+        userWallet.royaltyCpBalance = (userWallet.royaltyCpBalance || 0) + grossAmt;
+      } else if (transaction.withdrawalSource === 'EARNING') {
+        userWallet.cpBalance = (userWallet.cpBalance || 0) + grossAmt;
+        userWallet.earningCpBalance = (userWallet.earningCpBalance || 0) + grossAmt;
       } else {
-        userWallet.totalEarned += transaction.amount;
+        userWallet.cpBalance = (userWallet.cpBalance || 0) + grossAmt;
       }
     }
 
@@ -1155,7 +1166,7 @@ export async function apiAdminAdjustUserWallet(
   wallet: Partial<Wallet>,
   adjustment?: {
     type: 'ADD' | 'DEDUCT' | 'SET';
-    targetWallet: 'cashBalance' | 'gpBalance' | 'totalEarned' | 'royaltyEarned' | 'pendingDeposits' | 'pendingWithdrawals';
+    targetWallet: 'cpBalance' | 'royaltyCpBalance' | 'cashBalance' | 'gpBalance' | 'totalEarned' | 'royaltyEarned' | 'pendingDeposits' | 'pendingWithdrawals';
     amount: number;
     reason?: string;
   },
@@ -1221,8 +1232,9 @@ export async function apiAdminAdjustUserWallet(
     if (adjustment && typeof adjustment.amount === 'number' && adjustment.amount !== 0) {
       const amount = Number(adjustment.amount);
       const adjType = adjustment.type || 'ADD';
-      const targetWallet = adjustment.targetWallet || 'cashBalance';
-      const currentVal = existing[targetWallet] || 0;
+      const rawTarget = adjustment.targetWallet || 'cpBalance';
+      const targetWallet = rawTarget === 'cashBalance' ? 'cpBalance' : rawTarget;
+      const currentVal = (existing as any)[targetWallet] || 0;
       
       let calculatedVal = currentVal;
       if (adjType === 'ADD') {
@@ -1235,13 +1247,14 @@ export async function apiAdminAdjustUserWallet(
         calculatedVal = Math.max(0, amount);
         netTransferToUser = amount - currentVal;
       }
-      finalWallet[targetWallet] = calculatedVal;
+      (finalWallet as any)[targetWallet] = calculatedVal;
     } else if (wallet && typeof wallet === 'object') {
+      const cpDiff = typeof wallet.cpBalance === 'number' ? (wallet.cpBalance - (existing.cpBalance || 0)) : 0;
       const cashDiff = typeof wallet.cashBalance === 'number' ? (wallet.cashBalance - (existing.cashBalance || 0)) : 0;
       const gpDiff = typeof wallet.gpBalance === 'number' ? (wallet.gpBalance - (existing.gpBalance || 0)) : 0;
       const earnDiff = typeof wallet.totalEarned === 'number' ? (wallet.totalEarned - (existing.totalEarned || 0)) : 0;
       const royDiff = typeof wallet.royaltyEarned === 'number' ? (wallet.royaltyEarned - (existing.royaltyEarned || 0)) : 0;
-      netTransferToUser = cashDiff + gpDiff + earnDiff + royDiff;
+      netTransferToUser = cpDiff + cashDiff + gpDiff + earnDiff + royDiff;
     }
 
     if (fs?.treasury && netTransferToUser !== 0) {

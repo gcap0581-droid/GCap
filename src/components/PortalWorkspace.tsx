@@ -32,6 +32,8 @@ import {
   setStoredTransactions,
   resetPortalData,
   formatINR,
+  formatGP,
+  formatCP,
   filterUserInvestments,
   normalizeInvestmentsList,
   setStoredBankDetails,
@@ -462,9 +464,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [selectedCertificateInvestment, setSelectedCertificateInvestment] = useState<ActiveInvestment | null>(null);
   const [mobileTab, setMobileTab] = useState<string>('dashboard');
   const [adminMobileTab, setAdminMobileTab] = useState<
-    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'EBOOK' | 'BRANCH_TEAM'
+    'OVERVIEW' | 'MESSAGES' | 'INVESTMENTS' | 'TREASURY' | 'COMPANY_PROFILE' | 'COMPANY_SEAL' | 'COMPANY_LOGO' | 'BACKUP' | 'PLANS' | 'USERS' | 'TRANSACTIONS' | 'OTA' | 'DEDUCTIONS' | 'CURRENT_ACTIVITY' | 'LEDGER' | 'WHATSAPP_HUB' | 'ROI_CALCULATOR' | 'EBOOK' | 'BRANCH_TEAM'
   >('OVERVIEW');
   const [desktopTab, setDesktopTab] = useState<DesktopCategoryTab>('dashboard');
+  const desktopContentTopRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (desktopTab !== 'dashboard' && desktopContentTopRef.current) {
+      requestAnimationFrame(() => {
+        desktopContentTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [desktopTab]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState<boolean>(false);
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
@@ -1152,10 +1163,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       return investments.length > 0;
     }
     if (msg.targetType === 'POSITIVE_BALANCE') {
-      return (wallet?.cashBalance || 0) > 0 || (wallet?.gpBalance || 0) > 0 || (wallet?.totalEarned || 0) > 0;
+      return (wallet?.cpBalance || 0) > 0 || (wallet?.cashBalance || 0) > 0 || (wallet?.gpBalance || 0) > 0 || (wallet?.totalEarned || 0) > 0;
     }
     return true;
-  }, [currentUser, investments.length, wallet?.cashBalance, wallet?.gpBalance, wallet?.totalEarned]);
+  }, [currentUser, investments.length, wallet?.cpBalance, wallet?.cashBalance, wallet?.gpBalance, wallet?.totalEarned]);
 
   // Helper to fire mobile/browser native push notification
   const triggerDevicePushNotification = useCallback((title: string, body: string, msgObj?: AdminMessage) => {
@@ -1966,19 +1977,24 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         setTreasuryLogs(getStoredTreasuryLogs());
 
         if (currentUser && (currentUser.id === newTxn.userId || (currentUser.phone && newTxn.userPhone && currentUser.phone.includes(newTxn.userPhone.slice(-10))))) {
-          const updatedWallet = {
-            ...wallet,
-            cashBalance: (wallet.cashBalance || 0) + newTxn.amount,
-          };
+          const isAdminWallet = currentUser.role === 'ADMIN';
+          const updatedWallet: Wallet = isAdminWallet
+            ? { ...wallet, cashBalance: (wallet.cashBalance || 0) + newTxn.amount }
+            : { ...wallet, cpBalance: (wallet.cpBalance || 0) + newTxn.amount };
           setWallet(updatedWallet);
           setStoredWallet(updatedWallet);
         }
       } else if (newTxn.type === 'WITHDRAW' || newTxn.type === 'ADMIN_DEDUCT') {
         if (currentUser && (currentUser.id === newTxn.userId || (currentUser.phone && newTxn.userPhone && currentUser.phone.includes(newTxn.userPhone.slice(-10))))) {
-          const updatedWallet = {
-            ...wallet,
-            cashBalance: Math.max(0, (wallet.cashBalance || 0) - newTxn.amount),
-          };
+          const isAdminWallet = currentUser.role === 'ADMIN';
+          const nextCp = Math.max(0, (wallet.cpBalance || 0) - newTxn.amount);
+          const updatedWallet: Wallet = isAdminWallet
+            ? { ...wallet, cashBalance: Math.max(0, (wallet.cashBalance || 0) - newTxn.amount) }
+            : {
+                ...wallet,
+                cpBalance: nextCp,
+                earningCpBalance: Math.min(nextCp, Math.max(0, wallet.earningCpBalance ?? 0)),
+              };
           setWallet(updatedWallet);
           setStoredWallet(updatedWallet);
         }
@@ -2045,24 +2061,12 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       setTreasuryLogs(getStoredTreasuryLogs());
       apiUpdateTreasury(payoutResult.treasury).catch(console.log);
 
-      // 2. Credit to target user's wallet
-      apiAdminAdjustUserWallet(
-        updatedTxn.userId,
-        {},
-        {
-          type: 'ADD',
-          targetWallet: 'cashBalance',
-          amount: updatedTxn.amount,
-          reason: `Deposit Transferred to User: ${updatedTxn.referenceId || updatedTxn.id}`,
-        },
-        currentUser?.name || 'Super Admin'
-      ).catch(console.log);
-
-      // 3. Update local wallet if current user session matches
+      // 2. Credit to target user's CP balance happens atomically via apiUpdateTransaction above
+      // Update local wallet if current user session matches
       if (currentUser && (currentUser.id === updatedTxn.userId)) {
         const updatedWallet: Wallet = {
           ...wallet!,
-          cashBalance: (wallet?.cashBalance || 0) + updatedTxn.amount,
+          cpBalance: (wallet?.cpBalance || 0) + updatedTxn.amount,
           pendingDeposits: Math.max(0, (wallet?.pendingDeposits || 0) - updatedTxn.amount),
         };
         setWallet(updatedWallet);
@@ -2083,34 +2087,21 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       }
 
       showToast(
-        isHi ? '🚀 यूज़र को फंड ट्रांसफर सफल व WhatsApp भेजा गया!' : '🚀 Funds Transferred & WhatsApp Dispatched!',
+        isHi ? '🚀 यूज़र के CP बैलेंस में फंड ट्रांसफर सफल व WhatsApp भेजा गया!' : '🚀 CP Funds Transferred & WhatsApp Dispatched!',
         isHi
-          ? `यूज़र ${updatedTxn.userName} के वॉलेट में +₹${updatedTxn.amount.toLocaleString('en-IN')} जमा हुए और व्हाट्सएप पुष्टि भेजी गई।`
-          : `₹${updatedTxn.amount.toLocaleString('en-IN')} transferred and WhatsApp alert sent.`
+          ? `यूज़र ${updatedTxn.userName} के मुख्य CP बैलेंस में +${formatCP(updatedTxn.amount)} जमा हुए और व्हाट्सएप पुष्टि भेजी गई।`
+          : `${formatCP(updatedTxn.amount)} credited directly to user Main CP Balance and WhatsApp alert sent.`
       );
       return;
     }
 
     // Direct Step 1+2 fallback (If status directly set from PENDING -> SUCCESS)
     if ((!prevTxn || prevTxn.status === 'PENDING') && updatedTxn.status === 'SUCCESS' && (updatedTxn.type === 'DEPOSIT' || updatedTxn.type === 'ADMIN_ADD')) {
-      // Direct approval & transfer in 1 step: Company balance net unchanged (+amount then -amount = 0), User wallet +amount
-      apiAdminAdjustUserWallet(
-        updatedTxn.userId,
-        {},
-        {
-          type: 'ADD',
-          targetWallet: 'cashBalance',
-          amount: updatedTxn.amount,
-          reason: `Direct Deposit Approved: ${updatedTxn.referenceId || updatedTxn.id}`,
-          isDepositApproval: true,
-        } as any,
-        currentUser?.name || 'Super Admin'
-      ).catch(console.log);
-
+      // Direct approval & transfer in 1 step: apiUpdateTransaction credits user CP balance atomically
       if (currentUser && (currentUser.id === updatedTxn.userId)) {
         const updatedWallet: Wallet = {
           ...wallet!,
-          cashBalance: (wallet?.cashBalance || 0) + updatedTxn.amount,
+          cpBalance: (wallet?.cpBalance || 0) + updatedTxn.amount,
           pendingDeposits: Math.max(0, (wallet?.pendingDeposits || 0) - updatedTxn.amount),
         };
         setWallet(updatedWallet);
@@ -2130,10 +2121,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       }
 
       showToast(
-        isHi ? '✅ डिपॉजिट स्वीकृत व ट्रांसफर्ड (WhatsApp भेजा गया)!' : '✅ Deposit Approved & Transferred (WhatsApp Sent)!',
+        isHi ? '✅ डिपॉजिट स्वीकृत व CP बैलेंस में जमा (WhatsApp भेजा गया)!' : '✅ Deposit Approved & Credited to CP Balance!',
         isHi
-          ? `यूज़र ${updatedTxn.userName} के वॉलेट में +₹${updatedTxn.amount.toLocaleString('en-IN')} जमा हुए।`
-          : `+₹${updatedTxn.amount.toLocaleString('en-IN')} credited and WhatsApp alert sent.`
+          ? `यूज़र ${updatedTxn.userName} के मुख्य CP बैलेंस में +${formatCP(updatedTxn.amount)} जमा हुए।`
+          : `+${formatCP(updatedTxn.amount)} credited directly to Main CP Balance and WhatsApp alert sent.`
       );
       return;
     } 
@@ -2201,49 +2192,29 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       if (updatedTxn.type === 'WITHDRAWAL') {
         const refundAmount = updatedTxn.grossAmount || updatedTxn.amount;
         const source = updatedTxn.withdrawalSource || 'EARNING';
-        const targetWallet = source === 'CASH' ? 'cashBalance' : source === 'ROYALTY' ? 'royaltyEarned' : 'totalEarned';
 
-        apiAdminAdjustUserWallet(
-          updatedTxn.userId,
-          {},
-          {
-            type: 'ADD',
-            targetWallet,
-            amount: refundAmount,
-            reason: `Withdrawal Rejected (Refund): ${updatedTxn.id}`,
-          },
-          currentUser?.name || 'Super Admin'
-        ).catch(console.log);
-
+        // Refund in DB is already handled atomically by apiUpdateTransaction above
         if (currentUser && (currentUser.id === updatedTxn.userId)) {
           const updatedWallet = { ...wallet! };
-          if (source === 'CASH') updatedWallet.cashBalance = (wallet?.cashBalance || 0) + refundAmount;
-          else if (source === 'ROYALTY') updatedWallet.royaltyEarned = (wallet?.royaltyEarned || 0) + refundAmount;
-          else updatedWallet.totalEarned = (wallet?.totalEarned || 0) + refundAmount;
-          
+          if (source === 'ROYALTY') {
+            updatedWallet.royaltyCpBalance = (wallet?.royaltyCpBalance || 0) + refundAmount;
+          } else if (source === 'EARNING') {
+            updatedWallet.cpBalance = (wallet?.cpBalance || 0) + refundAmount;
+            updatedWallet.earningCpBalance = (wallet?.earningCpBalance || 0) + refundAmount;
+          } else {
+            updatedWallet.cpBalance = (wallet?.cpBalance || 0) + refundAmount;
+          }
           setWallet(updatedWallet);
           setStoredWallet(updatedWallet);
         }
         
         showToast(
           isHi ? '❌ निकासी अस्वीकृत (रिफंड)' : '❌ Withdrawal Rejected (Refunded)',
-          isHi ? 'निकासी अनुरोध अस्वीकृत किया गया और राशि वापस यूज़र वॉलेट में जोड़ दी गई।' : 'Withdrawal request rejected and amount refunded to user wallet.',
+          isHi ? 'निकासी अनुरोध अस्वीकृत किया गया और राशि वापस यूज़र CP बैलेंस में जोड़ दी गई।' : 'Withdrawal request rejected and amount refunded to user CP balance.',
           'info'
         );
       } else if (updatedTxn.type === 'DEPOSIT') {
-        // If a deposit was rejected, clear pending status in central database
-        apiAdminAdjustUserWallet(
-          updatedTxn.userId,
-          {},
-          {
-            type: 'DEDUCT',
-            targetWallet: 'pendingDeposits',
-            amount: updatedTxn.amount,
-            reason: `Deposit Rejected: ${updatedTxn.id}`,
-          },
-          currentUser?.name || 'Super Admin'
-        ).catch(console.log);
-
+        // Pending deduction in DB is handled atomically by apiUpdateTransaction above
         if (currentUser && (currentUser.id === updatedTxn.userId)) {
           const updatedWallet = {
             ...wallet!,
@@ -2371,6 +2342,12 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [isDepositOpen, setIsDepositOpen] = useState<boolean>(false);
   const [isWithdrawOpen, setIsWithdrawOpen] = useState<boolean>(false);
   const [isSwapOpen, setIsSwapOpen] = useState<boolean>(false);
+  const [swapDirection, setSwapDirection] = useState<'CASH_TO_GP' | 'CP_TO_GP' | 'GP_TO_CP' | 'GP_TO_CASH'>('CP_TO_GP');
+  const openSwapModal = (dir: 'CASH_TO_GP' | 'CP_TO_GP' | 'GP_TO_CP' | 'GP_TO_CASH' = 'CP_TO_GP') =>
+    checkSuspendedAction(() => {
+      setSwapDirection(dir);
+      setIsSwapOpen(true);
+    }, isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap');
   const [isInvestOpen, setIsInvestOpen] = useState<boolean>(false);
   const [isRulesOpen, setIsRulesOpen] = useState<boolean>(false);
   const [isReferralOpen, setIsReferralOpen] = useState<boolean>(false);
@@ -2899,17 +2876,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     showToast(
       isHi ? '⏳ जमा अनुरोध दर्ज (Wait for approval)' : '⏳ Deposit Submitted for Approval',
       isHi
-        ? `₹${amount.toLocaleString('en-IN')} का अनुरोध दर्ज हुआ (UTR: ${referenceId})। एडमिन अप्रूवल के बाद यह राशि वॉलेट कैश में क्रेडिट होगी।`
-        : `Deposit of ₹${amount.toLocaleString('en-IN')} (UTR: ${referenceId}) is awaiting admin verification. Funds will credit upon approval.`
+        ? `₹${amount.toLocaleString('en-IN')} (${formatCP(amount)}) का अनुरोध दर्ज हुआ (UTR: ${referenceId})। एडमिन अप्रूवल के बाद यह राशि सीधे आपके मुख्य CP बैलेंस में क्रेडिट होगी।`
+        : `Deposit of ₹${amount.toLocaleString('en-IN')} (${formatCP(amount)}) (UTR: ${referenceId}) is awaiting admin verification. Funds will credit directly to your Main CP Balance upon approval.`
     );
   };
 
   // Deposit Rule 3 & 4:
-  // User can swap any portion of approved cash to GP to buy plans; rest stays intact
+  // User can swap CP <-> GP (GP is strictly for plan work) or convert collected plan GP -> CP for withdrawal
   const handleSwapSuccess = (
     swapAmount: number,
     gpAmount: number,
-    direction: 'CASH_TO_GP' | 'GP_TO_CASH' = 'CASH_TO_GP'
+    direction: 'CASH_TO_GP' | 'CP_TO_GP' | 'GP_TO_CP' | 'GP_TO_CASH' = 'CP_TO_GP',
+    gpSource: 'EARNING' | 'ROYALTY' = 'EARNING'
   ) => {
     if (currentUser && currentUser.status === 'SUSPENDED') {
       setSuspendedActionTitle(isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap');
@@ -2922,16 +2900,64 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     let newTx: Transaction;
 
     const gpRate = rules?.gpRatePerRupee && rules?.gpRatePerRupee > 0 ? rules?.gpRatePerRupee : 0.98;
+    const gpToCpRate = rules?.gpToCpRate && rules?.gpToCpRate > 0 ? rules?.gpToCpRate : 1;
     let finalGpAmount = 0;
 
-    if (direction === 'GP_TO_CASH') {
-      if (gpAmount <= 0 || gpAmount > (wallet.gpBalance || 0)) return;
+    if (direction === 'GP_TO_CP') {
+      const availPlanGp = gpSource === 'ROYALTY' ? (wallet.royaltyEarned || 0) : (wallet.totalEarned || 0);
+      if (gpAmount <= 0 || gpAmount > availPlanGp) return;
+      const cpCredited = swapAmount > 0 ? Math.round(swapAmount * 100) / 100 : Math.round(gpAmount * gpToCpRate * 100) / 100;
       finalGpAmount = gpAmount;
-      
+
       updatedWallet = {
         ...wallet,
-        gpBalance: Math.max(0, (wallet.gpBalance || 0) - gpAmount),
-        cashBalance: (wallet.cashBalance || 0) + swapAmount,
+        totalEarned: gpSource === 'EARNING'
+          ? Math.max(0, Math.round(((wallet.totalEarned || 0) - gpAmount) * 100) / 100)
+          : (wallet.totalEarned || 0),
+        royaltyEarned: gpSource === 'ROYALTY'
+          ? Math.max(0, Math.round(((wallet.royaltyEarned || 0) - gpAmount) * 100) / 100)
+          : (wallet.royaltyEarned || 0),
+        cpBalance: gpSource === 'EARNING'
+          ? Math.round(((wallet.cpBalance || 0) + cpCredited) * 100) / 100
+          : (wallet.cpBalance || 0),
+        earningCpBalance: gpSource === 'EARNING'
+          ? Math.round(((wallet.earningCpBalance || 0) + cpCredited) * 100) / 100
+          : (wallet.earningCpBalance || 0),
+        royaltyCpBalance: gpSource === 'ROYALTY'
+          ? Math.round(((wallet.royaltyCpBalance || 0) + cpCredited) * 100) / 100
+          : (wallet.royaltyCpBalance || 0),
+      };
+
+      newTx = {
+        id: `txn-gp-cp-${Date.now()}`,
+        userId: currentUser?.id,
+        userLoginId: currentUser?.loginId,
+        userName: currentUser?.name || 'Investor User',
+        userPhone: currentUser?.phone || '',
+        type: 'SWAP_GP_TO_CP',
+        amount: cpCredited,
+        grossAmount: gpAmount,
+        gpEarned: -gpAmount,
+        exchangeRate: gpToCpRate,
+        withdrawalSource: gpSource,
+        date: new Date().toISOString(),
+        timestamp: Date.now(),
+        status: 'SUCCESS',
+        method: gpSource === 'ROYALTY' ? 'Royalty GP to CP Swap' : 'Plan GP to CP Swap',
+        referenceId: 'CP' + Math.floor(10000000 + Math.random() * 90000000),
+        note: `Converted ${formatGP(gpAmount)} (${gpSource === 'ROYALTY' ? 'Royalty' : 'Plan Earning'}) to ${formatCP(cpCredited)} (@ 1 GP = ${gpToCpRate} CP)`,
+        noteHi: `${formatGP(gpAmount)} (${gpSource === 'ROYALTY' ? 'रॉयल्टी' : 'प्लान अर्निंग'}) को ${formatCP(cpCredited)} में बदला (दर: 1 GP = ${gpToCpRate} CP)`,
+      };
+    } else if (direction === 'GP_TO_CASH') {
+      if (gpAmount <= 0 || gpAmount > (wallet.gpBalance || 0)) return;
+      const cpCredited = swapAmount > 0 ? Math.round(swapAmount * 100) / 100 : Math.round(gpAmount * gpToCpRate * 100) / 100;
+      finalGpAmount = gpAmount;
+
+      updatedWallet = {
+        ...wallet,
+        gpBalance: Math.max(0, Math.round(((wallet.gpBalance || 0) - gpAmount) * 100) / 100),
+        cpBalance: Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0) + cpCredited) * 100) / 100,
+        cashBalance: 0,
       };
 
       newTx = {
@@ -2941,24 +2967,29 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         userName: currentUser?.name || 'Investor User',
         userPhone: currentUser?.phone || '',
         type: 'TRANSFER',
-        amount: swapAmount,
+        amount: cpCredited,
         gpEarned: -gpAmount,
+        exchangeRate: gpToCpRate,
         date: new Date().toISOString(),
         timestamp: Date.now(),
         status: 'SUCCESS',
-        method: 'GP to Cash Swap',
-        referenceId: 'CS' + Math.floor(10000000 + Math.random() * 90000000),
-        note: `Swapped ${gpAmount} GP to ₹${swapAmount} (@ 1 GP = ₹${gpRate})`,
-        noteHi: `${gpAmount} GP को ₹${swapAmount} कैश में बदला (दर: 1 GP = ₹${gpRate})`,
+        method: 'Wallet GP to CP Swap',
+        referenceId: 'CP' + Math.floor(10000000 + Math.random() * 90000000),
+        note: `Swapped ${formatGP(gpAmount)} to ${formatCP(cpCredited)} (@ 1 GP = ${gpToCpRate} CP)`,
+        noteHi: `${formatGP(gpAmount)} को ${formatCP(cpCredited)} में बदला (दर: 1 GP = ${gpToCpRate} CP)`,
       };
     } else {
-      if (swapAmount <= 0 || swapAmount > wallet.cashBalance) return;
+      const totalCp = Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0)) * 100) / 100;
+      if (swapAmount <= 0 || swapAmount > totalCp) return;
       finalGpAmount = gpAmount > 0 ? gpAmount : Math.round(swapAmount * gpRate * 100) / 100;
+      const nextCpBalance = Math.max(0, Math.round((totalCp - swapAmount) * 100) / 100);
 
       updatedWallet = {
         ...wallet,
-        cashBalance: wallet.cashBalance - swapAmount,
-        gpBalance: (wallet.gpBalance || 0) + finalGpAmount,
+        cpBalance: nextCpBalance,
+        earningCpBalance: Math.min(nextCpBalance, Math.max(0, wallet.earningCpBalance ?? 0)),
+        cashBalance: 0,
+        gpBalance: Math.round(((wallet.gpBalance || 0) + finalGpAmount) * 100) / 100,
       };
 
       newTx = {
@@ -2973,10 +3004,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         date: new Date().toISOString(),
         timestamp: Date.now(),
         status: 'SUCCESS',
-        method: 'Cash to GP Swap',
+        method: 'CP to GP Swap',
         referenceId: 'GP' + Math.floor(10000000 + Math.random() * 90000000),
-        note: `Swapped ₹${swapAmount} to ${finalGpAmount} GP (@ ₹1 = ${gpRate} GP) for plan purchase`,
-        noteHi: `₹${swapAmount} कैश को ${finalGpAmount} GP में बदला (दर: ₹1 = ${gpRate} GP)`,
+        note: `Swapped ${formatCP(swapAmount)} to ${formatGP(finalGpAmount)} (@ 1 CP = ${gpRate} GP) for plan purchase`,
+        noteHi: `${formatCP(swapAmount)} को ${formatGP(finalGpAmount)} में बदला (दर: 1 CP = ${gpRate} GP)`,
       };
     }
 
@@ -2991,6 +3022,28 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       apiUpdateWallet(updatedWallet, currentUser.id).catch(console.log);
     }
 
+    if (direction === 'GP_TO_CP') {
+      confetti({ particleCount: 70, spread: 70 });
+      showToast(
+        isHi ? '✅ GP → CP रूपांतरण सफल!' : '✅ GP → CP Conversion Successful!',
+        isHi
+          ? `${formatGP(gpAmount)} को ${formatCP(newTx.amount)} में बदल दिया गया है (दर: 1 GP = ${gpToCpRate} CP)। अब आप तारीख विंडो (${gpSource === 'ROYALTY' ? '6–10 तारीख' : '1–5 तारीख'}) के अनुसार निकासी कर सकते हैं।`
+          : `Converted ${formatGP(gpAmount)} to ${formatCP(newTx.amount)} (@ 1 GP = ${gpToCpRate} CP). Eligible for withdrawal during ${gpSource === 'ROYALTY' ? '6th–10th' : '1st–5th'} window.`
+      );
+      return;
+    }
+
+    if (direction === 'GP_TO_CASH') {
+      confetti({ particleCount: 60, spread: 70 });
+      showToast(
+        isHi ? '🔄 वॉलेट GP → CP स्वैप सफल!' : '🔄 Wallet GP → CP Swap Successful!',
+        isHi
+          ? `${formatGP(gpAmount)} को ${formatCP(newTx.amount)} में बदला गया (दर: 1 GP = ${gpToCpRate} CP)। नया मुख्य CP बैलेंस: ${formatCP(updatedWallet.cpBalance || 0)}।`
+          : `Converted ${formatGP(gpAmount)} to ${formatCP(newTx.amount)} (@ 1 GP = ${gpToCpRate} CP). Main CP Balance: ${formatCP(updatedWallet.cpBalance || 0)}.`
+      );
+      return;
+    }
+
     // Trigger Audio Voice Announcement
     audioAnnouncer.announceGpSwap({
       userName: currentUser?.name || 'Investor',
@@ -3000,10 +3053,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     });
 
     showToast(
-      isHi ? '🔄 GP स्वैप सफल!' : '🔄 GP Swap Successful!',
+      isHi ? '🔄 CP → GP स्वैप सफल!' : '🔄 CP → GP Swap Successful!',
       isHi
-        ? `${finalGpAmount.toLocaleString('en-IN')} GP वॉलेट में जोड़े गए (दर: ₹1 = ${gpRate} GP)। शेष कैश बैलेंस: ${formatINR(updatedWallet.cashBalance)}। अब आप इच्छानुसार प्लान ले सकते हैं।`
-        : `Converted ₹${swapAmount.toLocaleString('en-IN')} to ${finalGpAmount.toLocaleString('en-IN')} GP (@ ₹1 = ${gpRate} GP). Remaining Cash: ${formatINR(updatedWallet.cashBalance)}.`
+        ? `${finalGpAmount.toLocaleString('en-IN')} GP प्लान कार्य हेतु वॉलेट में जोड़े गए (दर: 1 CP = ${gpRate} GP)। शेष CP बैलेंस: ${formatCP(updatedWallet.cpBalance || 0)}। अब आप इच्छानुसार प्लान ले सकते हैं।`
+        : `Converted ${formatCP(swapAmount)} to ${formatGP(finalGpAmount)} for plan work (@ 1 CP = ${gpRate} GP). Remaining CP: ${formatCP(updatedWallet.cpBalance || 0)}.`
     );
   };
 
@@ -3020,15 +3073,28 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       return;
     }
     if (!wallet) return;
-    // Rule 1, 2, 3: Deduct only from the selected source (totalEarned or royaltyEarned)
+    // Deduct strictly from CP balance (EARNING/CASH) or royaltyCpBalance (ROYALTY); never direct GP
     const isRoyalty = withdrawalSource === 'ROYALTY';
+    const isEarning = withdrawalSource === 'EARNING';
     const isCash = withdrawalSource === 'CASH';
+    const currentTotalCp = (wallet.cpBalance || 0) + (wallet.cashBalance || 0);
+    const nextCpBalance = !isRoyalty
+      ? Math.max(0, Math.round((currentTotalCp - amount) * 100) / 100)
+      : (wallet.cpBalance || 0);
+    const currentEarningCp = wallet.earningCpBalance ?? 0;
+    const nextEarningCpBalance = isEarning
+      ? Math.max(0, Math.round((currentEarningCp - amount) * 100) / 100)
+      : Math.min(nextCpBalance, Math.max(0, currentEarningCp));
+
     const updatedWallet: Wallet = {
       ...wallet,
-      totalWithdrawn: (wallet.totalWithdrawn || 0) + amount,
-      totalEarned: (withdrawalSource === 'EARNING') ? Math.max(0, (wallet.totalEarned || 0) - amount) : wallet.totalEarned,
-      royaltyEarned: isRoyalty ? Math.max(0, (wallet.royaltyEarned || 0) - amount) : (wallet.royaltyEarned || 0),
-      cashBalance: isCash ? Math.max(0, (wallet.cashBalance || 0) - amount) : (wallet.cashBalance || 0),
+      totalWithdrawn: Math.round(((wallet.totalWithdrawn || 0) + amount) * 100) / 100,
+      cpBalance: nextCpBalance,
+      earningCpBalance: nextEarningCpBalance,
+      royaltyCpBalance: isRoyalty
+        ? Math.max(0, Math.round(((wallet.royaltyCpBalance || 0) - amount) * 100) / 100)
+        : (wallet.royaltyCpBalance || 0),
+      cashBalance: 0,
     };
 
     const tdsPercent = voucherDetails?.tdsPercent ?? rules?.tdsPercent ?? 5.0;
@@ -3061,15 +3127,15 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       destinationDetails: destination,
       panNumber: 'ABCDE1234F',
       note: isRoyalty
-        ? `Royalty Withdrawal (Net: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, Admin: -${formatINR(adminFeeAmount)}) [Wait for approval]`
+        ? `Royalty CP Withdrawal (${formatCP(grossAmount)} → Net: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, Admin: -${formatINR(adminFeeAmount)}) [Wait for approval]`
         : isCash
-        ? `Cash Balance Withdrawal (Net: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, Admin: -${formatINR(adminFeeAmount)}) [Wait for approval]`
-        : `Earning Withdrawal (Net: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, Admin: -${formatINR(adminFeeAmount)}) [Wait for approval]`,
+        ? `Main CP Balance Withdrawal (${formatCP(grossAmount)} → Net: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, Admin: -${formatINR(adminFeeAmount)}) [Wait for approval]`
+        : `Earning CP Withdrawal (${formatCP(grossAmount)} → Net: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, Admin: -${formatINR(adminFeeAmount)}) [Wait for approval]`,
       noteHi: isRoyalty
-        ? `रॉयल्टी निकासी (शुद्ध: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, एडमिन: -${formatINR(adminFeeAmount)}) [एडमिन अप्रूवल की प्रतीक्षा]`
+        ? `रॉयल्टी CP निकासी (${formatCP(grossAmount)} → शुद्ध: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, एडमिन: -${formatINR(adminFeeAmount)}) [एडमिन अप्रूवल की प्रतीक्षा]`
         : isCash
-        ? `कैश बैलेंस निकासी (शुद्ध: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, एडमिन: -${formatINR(adminFeeAmount)}) [एडमिन अप्रूवल की प्रतीक्षा]`
-        : `अर्निंग निकासी (शुद्ध: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, एडमिन: -${formatINR(adminFeeAmount)}) [एडमिन अप्रूवल की प्रतीक्षा]`,
+        ? `मुख्य CP बैलेंस निकासी (${formatCP(grossAmount)} → शुद्ध: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, एडमिन: -${formatINR(adminFeeAmount)}) [एडमिन अप्रूवल की प्रतीक्षा]`
+        : `अर्निंग CP निकासी (${formatCP(grossAmount)} → शुद्ध: ${formatINR(netAmount)}, TDS: -${formatINR(tdsAmount)}, एडमिन: -${formatINR(adminFeeAmount)}) [एडमिन अप्रूवल की प्रतीक्षा]`,
     };
 
     setWallet(updatedWallet);
@@ -3093,13 +3159,12 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     showToast(
       isHi ? '⏳ निकासी अनुरोध दर्ज (Wait for approval)' : '⏳ Withdrawal Submitted for Approval',
       isHi
-        ? `आपका ₹${amount.toLocaleString('en-IN')} की निकासी का अनुरोध एडमिन के पास भेज दिया गया है। सत्यापन के बाद यह आपके ${destination} पर भेज दिया जाएगा। स्टेटस: "Wait for approval"`
-        : `Your withdrawal request for ₹${amount.toLocaleString('en-IN')} has been submitted to admin. Status: "Wait for approval".`
+        ? `${formatCP(amount)} (${formatINR(netAmount)} शुद्ध) की निकासी का अनुरोध एडमिन के पास भेज दिया गया है। स्टेटस: "Wait for approval"`
+        : `Withdrawal request for ${formatCP(amount)} (Net ${formatINR(netAmount)}) submitted to admin. Status: "Wait for approval".`
     );
   };
 
   const handleInvestSuccess = (plan: InvestmentPlan, amount: number, autoSwappedCash: number = 0) => {
-    if (!wallet) return;
     if (!wallet) return;
     // 1. Deduct amount from Company's Main Balance and transfer to user's allocated plan
     const result = deductForUserInvestment(
@@ -3141,14 +3206,16 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       ? rdExpected
       : dailyReturn * plan.durationDays;
 
-    let newCashBalance = wallet.cashBalance;
+    const gpRate = rules?.gpRatePerRupee && rules.gpRatePerRupee > 0 ? rules.gpRatePerRupee : 0.98;
+    let newCpBalance = Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0)) * 100) / 100;
     let newGpBalance = wallet.gpBalance || 0;
     const newTxns: Transaction[] = [];
 
-    // If auto-swap was needed from cash to GP
+    // If auto-swap was needed from CP balance to GP
     if (autoSwappedCash > 0) {
-      newCashBalance -= autoSwappedCash;
-      newGpBalance += autoSwappedCash;
+      const swappedGp = Math.round(autoSwappedCash * gpRate * 100) / 100;
+      newCpBalance = Math.max(0, Math.round((newCpBalance - autoSwappedCash) * 100) / 100);
+      newGpBalance = Math.round((newGpBalance + swappedGp) * 100) / 100;
       newTxns.push({
         id: `txn-swap-${Date.now()}`,
         userId: currentUser?.id,
@@ -3157,22 +3224,25 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         userPhone: currentUser?.phone || '',
         type: 'SWAP_GP',
         amount: autoSwappedCash,
+        gpEarned: swappedGp,
         date: new Date().toISOString(),
         timestamp: Date.now(),
         status: 'SUCCESS',
-        method: 'Instant Auto-Swap',
+        method: 'Instant CP to GP Auto-Swap',
         referenceId: 'GP' + Math.floor(10000000 + Math.random() * 90000000),
-        note: `Instant auto-swapped ₹${autoSwappedCash} to GP for plan activation`,
-        noteHi: `प्लान खरीद हेतु ₹${autoSwappedCash} तुरंत GP में स्वैप किया`,
+        note: `Instant auto-swapped ${formatCP(autoSwappedCash)} to ${formatGP(swappedGp)} (@ 1 CP = ${gpRate} GP) for plan activation`,
+        noteHi: `प्लान खरीद हेतु ${formatCP(autoSwappedCash)} तुरंत ${formatGP(swappedGp)} में स्वैप किया (दर: 1 CP = ${gpRate} GP)`,
       });
     }
 
     // Deduct GP for plan purchase (Rule 3)
-    newGpBalance = Math.max(0, newGpBalance - amount);
+    newGpBalance = Math.max(0, Math.round((newGpBalance - amount) * 100) / 100);
 
     const updatedWallet: Wallet = {
       ...wallet,
-      cashBalance: newCashBalance,
+      cpBalance: newCpBalance,
+      earningCpBalance: Math.min(newCpBalance, Math.max(0, wallet.earningCpBalance ?? 0)),
+      cashBalance: 0,
       gpBalance: newGpBalance,
       totalInvested: wallet.totalInvested + amount,
     };
@@ -3271,15 +3341,15 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       status: 'SUCCESS',
       referenceId: 'INV' + Math.floor(10000000 + Math.random() * 90000000),
       note: has6hCycle
-        ? `Allocated ${amount} GP to ${plan.name} (${plan.durationDays} Days, 24h Lock + 6h Cycles)`
+        ? `Allocated ${formatGP(amount)} to ${plan.name} (${plan.durationDays} Days, 24h Lock + 6h Cycles)`
         : isDailyDeposit
-        ? `Started 1-Year Daily RD Day #1 with ₹${amount}/day (${amount * 30}/mo RD installment • ${plan.durationDays}d term @ ${plan.dailyRoiPercent}% p.a.)`
-        : `Booked Fixed Deposit (${fdCalc?.years || 5}Y / ${plan.durationDays}d @ ${fdCalc?.annualRate || 7.5}% p.a.) with ₹${amount} → Maturity ₹${fdCalc?.maturityAmount || amount}`,
+        ? `Started 1-Year Daily RD Day #1 with ${formatGP(amount)}/day (${formatGP(amount * 30)}/mo RD goal • ${plan.durationDays}d term @ ${plan.dailyRoiPercent}% p.a.)`
+        : `Booked Fixed Deposit (${fdCalc?.years || 5}Y / ${plan.durationDays}d @ ${fdCalc?.annualRate || 7.5}% p.a.) with ${formatGP(amount)} → Maturity ${formatGP(fdCalc?.maturityAmount || amount)}`,
       noteHi: has6hCycle
-        ? `${amount} GP से ${plan.nameHi} (${plan.durationDays} दिन, 24h लॉक + 6h चक्र) में निवेश आवंटित`
+        ? `${formatGP(amount)} से ${plan.nameHi} (${plan.durationDays} दिन, 24h लॉक + 6h चक्र) में निवेश आवंटित`
         : isDailyDeposit
-        ? `दैनिक जमा RD (1 साल) दिन #1 की किश्त ₹${amount} जमा (मासिक RD किस्त: ₹${amount * 30}/माह • ${plan.dailyRoiPercent}% वार्षिक)`
-        : `सावधि जमा FD (${fdCalc?.years || 5} साल / ${plan.durationDays} दिन @ ${fdCalc?.annualRate || 7.5}% वार्षिक) ₹${amount} बुक → परिपक्वता ₹${fdCalc?.maturityAmount || amount}`,
+        ? `दैनिक जमा RD (1 साल) दिन #1 की किश्त ${formatGP(amount)} जमा (मासिक RD किस्त: ${formatGP(amount * 30)}/माह • ${plan.dailyRoiPercent}% वार्षिक)`
+        : `सावधि जमा FD (${fdCalc?.years || 5} साल / ${plan.durationDays} दिन @ ${fdCalc?.annualRate || 7.5}% वार्षिक) ${formatGP(amount)} बुक → परिपक्वता ${formatGP(fdCalc?.maturityAmount || amount)}`,
     };
 
      newTxns.push(newTx);
@@ -3315,15 +3385,15 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         : (isHi ? '⭐ निवेश सक्रिय (24 घंटे का लॉक शुरू)!' : '⭐ Investment Activated (24h Lock Started)!'),
       isDailyDeposit
         ? (isHi
-            ? `आज दिन #1 की किश्त ${formatINR(amount)} जमा हुई। हर 30 दिन जुड़कर ${formatINR(amount * 30)} की मासिक RD किस्त बनेगी। 1 साल में कुल ${formatINR(amount * 360)} जमा होगा → लगभग ${formatINR(Math.round(amount * 360 + rdExpected))} मिलेगा।`
-            : `Day #1 deposit of ${formatINR(amount)} confirmed (${formatINR(amount * 30)}/mo RD goal). In 1 Year (${plan.durationDays}d) total deposited ${formatINR(amount * 360)} → ~${formatINR(Math.round(amount * 360 + rdExpected))} payout.`)
+            ? `आज दिन #1 की किश्त ${formatGP(amount)} जमा हुई। हर 30 दिन जुड़कर ${formatGP(amount * 30)} की मासिक RD किस्त बनेगी। 1 साल में कुल ${formatGP(amount * 360)} जमा होगा → लगभग ${formatGP(Math.round(amount * 360 + rdExpected))} अनलॉक होगा।`
+            : `Day #1 deposit of ${formatGP(amount)} confirmed (${formatGP(amount * 30)}/mo RD goal). In 1 Year (${plan.durationDays}d) total deposited ${formatGP(amount * 360)} → ~${formatGP(Math.round(amount * 360 + rdExpected))} payout.`)
         : isFixedDeposit
         ? (isHi
-            ? `${formatINR(amount)} की FD ${fdCalc?.years || 5} साल (${fdCalc?.annualRate || 7.5}% वार्षिक — बड़े बैंकों से अधिक) पर बुक हुई। परिपक्वता पर कुल ${formatINR(fdCalc?.maturityAmount || amount)} मिलेगा।`
-            : `Fixed Deposit of ${formatINR(amount)} booked for ${fdCalc?.years || 5} Years at ${fdCalc?.annualRate || 7.5}% p.a. (bank-beating rate). Guaranteed Maturity: ${formatINR(fdCalc?.maturityAmount || amount)}.`)
+            ? `${formatGP(amount)} की FD ${fdCalc?.years || 5} साल (${fdCalc?.annualRate || 7.5}% वार्षिक — बड़े बैंकों से अधिक) पर बुक हुई। परिपक्वता पर कुल ${formatGP(fdCalc?.maturityAmount || amount)} अनलॉक होगा।`
+            : `Fixed Deposit of ${formatGP(amount)} booked for ${fdCalc?.years || 5} Years at ${fdCalc?.annualRate || 7.5}% p.a. Guaranteed Maturity: ${formatGP(fdCalc?.maturityAmount || amount)}.`)
         : (isHi
-            ? `${amount.toLocaleString('en-IN')} GP से ${plan.nameHi} सक्रिय हुआ। पहले 24 घंटे का लॉक टाइमर शुरू हुआ, जिसके बाद हर 6 घंटे में +${formatINR(cycleReturn)} स्वतः Total Earning में जमा होंगे।`
-            : `Allocated ${amount.toLocaleString('en-IN')} GP to ${plan.name}. Initial 24h lock timer started, followed by +${formatINR(cycleReturn)} automatically added to Total Earning every 6 hours.`)
+            ? `${formatGP(amount)} से ${plan.nameHi} सक्रिय हुआ। पहले 24 घंटे का लॉक टाइमर शुरू हुआ, जिसके बाद हर 6 घंटे में +${formatGP(cycleReturn)} स्वतः Collected GP में जमा होंगे।`
+            : `Allocated ${formatGP(amount)} to ${plan.name}. Initial 24h lock timer started, followed by +${formatGP(cycleReturn)} automatically added to Collected GP every 6 hours.`)
     );
 
     // CRITICAL USER REQUIREMENT:
@@ -3525,8 +3595,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             timestamp: Date.now(),
             status: 'SUCCESS',
             referenceId: 'CAP' + Math.floor(10000000 + Math.random() * 90000000),
-            note: `Maturity Capital returned for ${inv.planName}`,
-            noteHi: `${inv.planName} की परिपक्वता पर मूलधन वापस हुआ`,
+            note: `Maturity Capital GP returned for ${inv.planName} (${formatGP(inv.investedAmount)})`,
+            noteHi: `${inv.planName} की परिपक्वता पर मूलधन GP वापस हुआ (${formatGP(inv.investedAmount)})`,
           });
         }
 
@@ -3548,14 +3618,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           timestamp: Date.now(),
           status: 'SUCCESS',
           referenceId: 'SIM' + Math.floor(10000000 + Math.random() * 90000000),
-          note: `Day 24-hr cycle: +${formatINR(totalDailyYieldAdded)} return accrued`,
-          noteHi: `24-घंटे का रिटर्न चक्र: +${formatINR(totalDailyYieldAdded)} संचित हुआ`,
+          note: `Day 24-hr cycle: +${formatGP(totalDailyYieldAdded)} return accrued`,
+          noteHi: `24-घंटे का रिटर्न चक्र: +${formatGP(totalDailyYieldAdded)} संचित हुआ`,
         });
       }
 
       const updatedWallet: Wallet = {
         ...wallet,
-        cashBalance: wallet.cashBalance + capitalReturnedTotal,
+        gpBalance: (wallet.gpBalance || 0) + capitalReturnedTotal,
         totalInvested: Math.max(0, wallet.totalInvested - capitalReturnedTotal),
         totalEarned: wallet.totalEarned + totalDailyYieldAdded,
       };
@@ -3572,17 +3642,17 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
       if (capitalReturnedTotal > 0) {
         showToast(
-          isHi ? 'योजना परिपक्व! मूलधन + रिटर्न प्राप्त' : 'Plan Matured! Capital & Yield Paid',
+          isHi ? 'योजना परिपक्व! मूलधन + रिटर्न GP प्राप्त' : 'Plan Matured! Capital & Yield GP Credited',
           isHi
-            ? `+${formatINR(totalDailyYieldAdded)} दैनिक रिटर्न एवं मूलधन ${formatINR(capitalReturnedTotal)} वापस मिला!`
-            : `+${formatINR(totalDailyYieldAdded)} daily yield & principal ${formatINR(capitalReturnedTotal)} returned!`
+            ? `+${formatGP(totalDailyYieldAdded)} दैनिक रिटर्न एवं मूलधन ${formatGP(capitalReturnedTotal)} GP बैलेंस में वापस मिला!`
+            : `+${formatGP(totalDailyYieldAdded)} daily yield & principal ${formatGP(capitalReturnedTotal)} returned to GP!`
         );
       } else {
         showToast(
           isHi ? 'दैनिक रिटर्न सफलतापूर्वक संचित हुआ!' : 'Daily Returns Accrued!',
           isHi
-            ? `सक्रिय योजनाओं से +${formatINR(totalDailyYieldAdded)} का दैनिक लाभ तैयार है।`
-            : `Accrued +${formatINR(totalDailyYieldAdded)} daily return across active plans.`
+            ? `सक्रिय योजनाओं से +${formatGP(totalDailyYieldAdded)} का दैनिक लाभ तैयार है।`
+            : `Accrued +${formatGP(totalDailyYieldAdded)} daily return across active plans.`
         );
       }
     }, 600);
@@ -3598,6 +3668,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     ) {
       const freshWallet: Wallet = {
         cashBalance: 0,
+        cpBalance: 0,
+        earningCpBalance: 0,
+        royaltyCpBalance: 0,
         gpBalance: 0,
         totalInvested: 0,
         totalEarned: 0,
@@ -3869,10 +3942,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             if (brandNewCycleTxns.length > 0) {
               brandNewCycleTxns.forEach(t => shownToastTxnIdsRef.current.add(t.id));
               showToast(
-                isHi ? '💰 6 घंटे की अर्निंग स्वतः जमा हुई!' : '💰 6-Hour Earning Auto-Credited!',
+                isHi ? '💰 6 घंटे की अर्निंग (GP) स्वतः जमा हुई!' : '💰 6-Hour Earning (GP) Auto-Credited!',
                 isHi
-                  ? `+${formatINR(delta.totalEarnedDelta)} स्वतः आपकी 'Total Earning' में जमा हो गए हैं।`
-                  : `+${formatINR(delta.totalEarnedDelta)} automatically credited to your Total Earning.`
+                  ? `+${formatGP(delta.totalEarnedDelta)} स्वतः आपके Collected GP में जमा हो गए हैं (निकासी हेतु CP में बदलें)।`
+                  : `+${formatGP(delta.totalEarnedDelta)} automatically credited to Collected GP (convert to CP to withdraw).`
               );
             }
           }
@@ -3975,11 +4048,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       status: 'SUCCESS',
       referenceId: 'CYC' + Math.floor(10000000 + Math.random() * 90000000),
       note: isRoyaltyInv
-        ? `6-Hour Cycle #${nextCycleNum} return of ₹${cyclePayout} credited to Royalty Earning (${inv.planName}) at fixed slot ${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)}`
-        : `6-Hour Cycle #${nextCycleNum} return of ₹${cyclePayout} credited to Total Earning (${inv.planName}) at fixed slot ${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)}`,
+        ? `6-Hour Cycle #${nextCycleNum} return of ${cyclePayout} GP credited to Royalty GP (${inv.planName}) at fixed slot ${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)}`
+        : `6-Hour Cycle #${nextCycleNum} return of ${cyclePayout} GP credited to Collected GP (${inv.planName}) at fixed slot ${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)}`,
       noteHi: isRoyaltyInv
-        ? `6 घंटे के चक्र #${nextCycleNum} का रिटर्न ₹${cyclePayout} (${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)} स्लॉट) स्वतः कुल रॉयल्टी अर्निंग में जमा हुआ (${inv.planName})`
-        : `6 घंटे के चक्र #${nextCycleNum} का रिटर्न ₹${cyclePayout} (${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)} स्लॉट) स्वतः कुल अर्निंग में जमा हुआ (${inv.planName})`,
+        ? `6 घंटे के चक्र #${nextCycleNum} का रिटर्न ${cyclePayout} GP (${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)} स्लॉट) स्वतः कुल रॉयल्टी GP में जमा हुआ (${inv.planName})`
+        : `6 घंटे के चक्र #${nextCycleNum} का रिटर्न ${cyclePayout} GP (${formatFixedSlotTime(inv.currentCycleEndTimestamp || now)} स्लॉट) स्वतः कुल प्लान GP में जमा हुआ (${inv.planName})`,
     };
 
     const updated = investments.map((i) => {
@@ -4086,10 +4159,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     confetti({ particleCount: 60, spread: 70, origin: { y: 0.5 } });
     showToast(
-      isHi ? '💰 6 घंटे की अर्निंग जमा हुई!' : '💰 6-Hour Earning Credited!',
+      isHi ? '💰 6 घंटे की अर्निंग (GP) जमा हुई!' : '💰 6-Hour Earning (GP) Credited!',
       isHi
-        ? `+${formatINR(cyclePayout)} सीधे आपकी "Total Earning" में जुड़ गए हैं और अगला 6 घंटे का टाइमर पुनः चालू हो गया है।`
-        : `+${formatINR(cyclePayout)} credited directly into Total Earning and 6h timer restarted.`
+        ? `+${formatGP(cyclePayout)} सीधे आपके Collected GP में जुड़ गए हैं (निकासी के लिए CP में बदलें) और अगला 6 घंटे का टाइमर चालू हो गया है।`
+        : `+${formatGP(cyclePayout)} credited directly into Collected GP (convert to CP to withdraw) and 6h timer restarted.`
     );
   };
 
@@ -4227,9 +4300,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     const updatedWallet: Wallet = {
       ...wallet,
-      cashBalance: Math.round(((wallet.cashBalance || 0) + totalPayoutAmount) * 100) / 100,
+      gpBalance: Math.round(((wallet.gpBalance || 0) + inv.investedAmount) * 100) / 100,
       totalEarned: (isDailyDepositInv || isFixedDepositInv)
-        ? Math.max(0, Math.round(((wallet.totalEarned || 0) - remainingEarnings) * 100) / 100)
+        ? Math.round(((wallet.totalEarned || 0) + remainingEarnings) * 100) / 100
         : (wallet.totalEarned || 0),
       totalInvested: Math.max(0, Math.round(((wallet.totalInvested || 0) - inv.investedAmount) * 100) / 100),
     };
@@ -4248,11 +4321,30 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       timestamp: now,
       status: 'SUCCESS',
       referenceId: 'MAT' + Math.floor(10000000 + Math.random() * 90000000),
-      note: `${termLabel}-Day Maturity payout of ₹${totalPayoutAmount} (Principal: ₹${inv.investedAmount} + Yield: ₹${remainingEarnings}) for ${inv.planUniqueId || inv.id}`,
-      noteHi: `${termLabel}-दिवसीय परिपक्वता भुगतान ₹${totalPayoutAmount} (कुल जमा मूलधन: ₹${inv.investedAmount} + कुल ब्याज: ₹${remainingEarnings}) वॉलेट कैश में प्राप्त हुआ`,
+      note: `${termLabel}-Day Maturity: Principal ${formatGP(inv.investedAmount)} returned to GP Wallet (Yield: ${formatGP(remainingEarnings)} in Collected GP — convert to CP to withdraw) for ${inv.planUniqueId || inv.id}`,
+      noteHi: `${termLabel}-दिवसीय परिपक्वता: मूलधन ${formatGP(inv.investedAmount)} GP वॉलेट में वापस (लाभ: ${formatGP(remainingEarnings)} Collected GP में — निकासी हेतु CP में बदलें)`,
     };
 
-    const updatedTxns = [payoutTx, ...transactions];
+    const extraTxns: Transaction[] = [payoutTx];
+    if ((isDailyDepositInv || isFixedDepositInv) && remainingEarnings > 0) {
+      extraTxns.unshift({
+        id: `txn-mat-yield-${now}`,
+        userId: currentUser?.id,
+        userLoginId: currentUser?.loginId,
+        userName: currentUser?.name || 'Investor User',
+        userPhone: currentUser?.phone || '',
+        type: 'RETURN_PAYOUT',
+        amount: remainingEarnings,
+        date: new Date().toISOString(),
+        timestamp: now,
+        status: 'SUCCESS',
+        referenceId: 'RET' + Math.floor(10000000 + Math.random() * 90000000),
+        note: `${termLabel}-Day Maturity Interest ${formatGP(remainingEarnings)} credited to Collected Plan GP for ${inv.planUniqueId || inv.id}`,
+        noteHi: `${termLabel}-दिवसीय परिपक्वता ब्याज ${formatGP(remainingEarnings)} आपके Collected Plan GP में जमा हुआ`,
+      });
+    }
+
+    const updatedTxns = [...extraTxns, ...transactions];
     setInvestments(updatedInvestments);
     setStoredInvestments(updatedInvestments);
     setWallet(updatedWallet);
@@ -4262,7 +4354,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     if (currentUser?.id) {
       apiUpdateInvestment(updatedInv, updatedWallet, currentUser.id).catch(console.log);
-      apiCreateTransaction(payoutTx, currentUser.id, updatedWallet).catch(console.log);
+      extraTxns.forEach((tx) => apiCreateTransaction(tx, currentUser.id, updatedWallet).catch(console.log));
       apiUpdateWallet(updatedWallet, currentUser.id).catch(console.log);
     }
 
@@ -4271,10 +4363,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     confetti({ particleCount: 120, spread: 100 });
     showToast(
-      isHi ? '🏆 परिपक्वता भुगतान सफल!' : '🏆 Maturity Payout Success!',
+      isHi ? '🏆 परिपक्वता क्लेम सफल!' : '🏆 Maturity Claimed!',
       isHi
-        ? `+${formatINR(totalPayoutAmount)} (कुल जमा + मासिक ब्याज) आपके वॉलेट कैश में आ गए हैं और अब आप इसे कभी भी बैंक/UPI में निकाल सकते हैं!`
-        : `+${formatINR(totalPayoutAmount)} (Total Principal + Monthly Interest) credited to your Cash Balance (withdrawable anytime) and certificate issued!`
+        ? `मूलधन ${formatGP(inv.investedAmount)} आपके GP बैलेंस में वापस आ गया है और लाभ (${formatGP(remainingEarnings)}) Collected GP में है — निकासी के लिए CP में बदलें!`
+        : `Principal ${formatGP(inv.investedAmount)} returned to GP Wallet & yield (${formatGP(remainingEarnings)}) is in Collected GP — convert GP to CP to withdraw!`
     );
   };
 
@@ -4298,13 +4390,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     const daysCount = Math.min(remainingPlanDays, Math.max(1, Math.floor(daysToPay)));
     const depositAmt = Math.round(statusBefore.dailyInstallment * daysCount * 100) / 100;
     const gpBal = wallet.gpBalance || 0;
-    const cashBal = wallet.cashBalance || 0;
-    if (gpBal + cashBal < depositAmt) {
+    const cpBal = (wallet.cpBalance || 0) + (wallet.cashBalance || 0);
+    const gpRate = rules?.gpRatePerRupee && rules.gpRatePerRupee > 0 ? rules.gpRatePerRupee : 0.98;
+    if (gpBal + Math.round(cpBal * gpRate * 100) / 100 < depositAmt) {
       showToast(
         isHi ? '⚠️ अपर्याप्त बैलेंस' : '⚠️ Insufficient Balance',
         isHi
-          ? `${daysCount} दिन की किश्त के लिए ${formatINR(depositAmt)} चाहिए। कृपया पहले वॉलेट में राशि जमा करें।`
-          : `${formatINR(depositAmt)} required for ${daysCount} day(s) deposit. Please add funds first.`
+          ? `${daysCount} दिन की किश्त के लिए ${formatGP(depositAmt)} चाहिए। कृपया पहले CP वॉलेट में राशि जमा करें।`
+          : `${formatGP(depositAmt)} required for ${daysCount} day(s) deposit. Please add funds to your CP balance first.`
       );
       setIsDepositOpen(true);
       return;
@@ -4338,8 +4431,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           ? `✅ ${daysCount > 1 ? `${daysCount} दिन का बकाया जमा!` : `दिन #${res.investment.depositDaysCount} किश्त जमा!`}`
           : `✅ ${daysCount > 1 ? `Cleared ${daysCount} Due Days!` : `Day #${res.investment.depositDaysCount} Deposited!`}`,
         isHi
-          ? `${formatINR(depositAmt)} जमा मूलधन में जुड़े (कुल जमा: ${formatINR(res.investment.investedAmount)})। माह पूरा होने पर इसी जमा मूलधन पर ${statusAfter.rate}% (+${formatINR(statusAfter.projectedNextMonthInterest)}) मासिक ब्याज जुड़ेगा (शेष बकाया: ${statusAfter.dueDays} दिन)।`
-          : `Added ${formatINR(depositAmt)} to deposited principal (${formatINR(res.investment.investedAmount)}). Next 30d month-end credits ${statusAfter.rate}% (+${formatINR(statusAfter.projectedNextMonthInterest)}) strictly on deposited principal (Remaining Dues: ${statusAfter.dueDays}d).`
+          ? `${formatGP(depositAmt)} जमा मूलधन में जुड़े (कुल जमा: ${formatGP(res.investment.investedAmount)})। माह पूरा होने पर इसी जमा मूलधन पर ${statusAfter.rate}% (+${formatGP(statusAfter.projectedNextMonthInterest)}) मासिक ब्याज जुड़ेगा (शेष बकाया: ${statusAfter.dueDays} दिन)।`
+          : `Added ${formatGP(depositAmt)} to deposited principal (${formatGP(res.investment.investedAmount)}). Next 30d month-end credits ${statusAfter.rate}% (+${formatGP(statusAfter.projectedNextMonthInterest)}) strictly on deposited principal (Remaining Dues: ${statusAfter.dueDays}d).`
       );
     } else {
       showToast(
@@ -4416,11 +4509,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       isHi ? `⏳ +24 घंटे आगे (दिन #${statusAfter.elapsedPlanDays})` : `⏳ +24 Hours Elapsed (Day #${statusAfter.elapsedPlanDays})`,
       addedInterest > 0
         ? (isHi
-            ? `माह #${statusAfter.elapsedMonths} पूरा हुआ! कुल जमा RD मूलधन (${formatINR(finalInv.investedAmount)}) पर +${formatINR(addedInterest)} मासिक ब्याज (${statusAfter.rate}% वार्षिक) जुड़ा। बकाया: ${statusAfter.dueDays} दिन।`
-            : `Month #${statusAfter.elapsedMonths} completed! +${formatINR(addedInterest)} RD interest (${statusAfter.rate}% p.a.) credited on deposited principal ${formatINR(finalInv.investedAmount)}. Dues: ${statusAfter.dueDays}d.`)
+            ? `माह #${statusAfter.elapsedMonths} पूरा हुआ! कुल जमा RD मूलधन (${formatGP(finalInv.investedAmount)}) पर +${formatGP(addedInterest)} मासिक ब्याज (${statusAfter.rate}% वार्षिक) जुड़ा। बकाया: ${statusAfter.dueDays} दिन।`
+            : `Month #${statusAfter.elapsedMonths} completed! +${formatGP(addedInterest)} RD interest (${statusAfter.rate}% p.a.) credited on deposited principal ${formatGP(finalInv.investedAmount)}. Dues: ${statusAfter.dueDays}d.`)
         : (isHi
-            ? `दिन #${statusAfter.elapsedPlanDays} (माह पूर्ण होने पर RD ब्याज जुड़ेगा, अनुमानित: +${formatINR(statusAfter.projectedNextMonthInterest)})। बकाया (Dues): ${statusAfter.dueDays} दिन (${formatINR(statusAfter.dueAmount)})।`
-            : `Day #${statusAfter.elapsedPlanDays} (RD interest credits at 30d month-end, projected: +${formatINR(statusAfter.projectedNextMonthInterest)}). Pending Dues: ${statusAfter.dueDays} day(s) (${formatINR(statusAfter.dueAmount)}).`)
+            ? `दिन #${statusAfter.elapsedPlanDays} (माह पूर्ण होने पर RD ब्याज जुड़ेगा, अनुमानित: +${formatGP(statusAfter.projectedNextMonthInterest)})। बकाया (Dues): ${statusAfter.dueDays} दिन (${formatGP(statusAfter.dueAmount)})।`
+            : `Day #${statusAfter.elapsedPlanDays} (RD interest credits at 30d month-end, projected: +${formatGP(statusAfter.projectedNextMonthInterest)}). Pending Dues: ${statusAfter.dueDays} day(s) (${formatGP(statusAfter.dueAmount)}).`)
     );
   };
 
@@ -4449,8 +4542,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     showToast(
       isHi ? `📅 +30 दिन आगे (RD माह #${statusAfter.elapsedMonths}/12 पूर्ण!)` : `📅 +30 Days Elapsed (RD Month #${statusAfter.elapsedMonths}/12 Complete!)`,
       isHi
-        ? `जमा RD मूलधन ${formatINR(finalInv.investedAmount)} पर +${formatINR(addedInterest)} ब्याज (${statusAfter.rate}% वार्षिक आधार) अर्निंग में जुड़ा। कुल फायदा: ${formatINR(finalInv.earnedSoFar || 0)}।`
-        : `+${formatINR(addedInterest)} (${statusAfter.rate}% p.a. RD) credited strictly on deposited principal ${formatINR(finalInv.investedAmount)}. Total RD Profit: ${formatINR(finalInv.earnedSoFar || 0)}.`
+        ? `जमा RD मूलधन ${formatGP(finalInv.investedAmount)} पर +${formatGP(addedInterest)} ब्याज (${statusAfter.rate}% वार्षिक आधार) अर्निंग GP में जुड़ा। कुल फायदा: ${formatGP(finalInv.earnedSoFar || 0)}।`
+        : `+${formatGP(addedInterest)} (${statusAfter.rate}% p.a. RD) credited strictly on deposited principal ${formatGP(finalInv.investedAmount)}. Total RD Profit: ${formatGP(finalInv.earnedSoFar || 0)}.`
     );
   };
 
@@ -4487,10 +4580,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     confetti({ particleCount: 90, spread: 80 });
     showToast(
-      isHi ? '🟢 1 साल (360 दिन / 12 माह RD) पूर्ण — निकासी बटन सक्रिय!' : '🟢 1 Year (360d / 12M RD) Complete — Withdraw Button Active!',
+      isHi ? '🟢 1 साल (360 दिन / 12 माह RD) पूर्ण — परिपक्वता सक्रिय!' : '🟢 1 Year (360d / 12M RD) Complete — Maturity Active!',
       isHi
-        ? `अब कार्ड पर हरा "निकासी सक्रिय" बटन चालू हो गया है — आप अपना कुल जमा मूलधन (${formatINR(finalInv.investedAmount)}) + कुल RD फायदा (${formatINR(finalInv.earnedSoFar || 0)}) निकाल सकते हैं।`
-        : `Withdraw button is now ACTIVE! Claim total deposited (${formatINR(finalInv.investedAmount)}) + total RD profit (${formatINR(finalInv.earnedSoFar || 0)}).`
+        ? `अब कार्ड पर परिपक्वता क्लेम बटन चालू हो गया है — कुल जमा मूलधन (${formatGP(finalInv.investedAmount)}) + कुल RD फायदा (${formatGP(finalInv.earnedSoFar || 0)}) क्लेम करके निकासी हेतु GP → CP में बदल सकते हैं।`
+        : `Claim button is now ACTIVE! Claim deposited principal (${formatGP(finalInv.investedAmount)}) + RD profit (${formatGP(finalInv.earnedSoFar || 0)}) and convert GP → CP to withdraw.`
     );
   };
 
@@ -4567,7 +4660,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     const updatedWallet: Wallet = {
       ...wallet,
-      cashBalance: wallet.cashBalance + payoutAmount,
+      gpBalance: Math.round(((wallet.gpBalance || 0) + inv.investedAmount) * 100) / 100,
       totalInvested: Math.max(0, wallet.totalInvested - inv.investedAmount),
     };
 
@@ -4579,8 +4672,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       timestamp: now,
       status: 'SUCCESS',
       referenceId: 'ROY' + Math.floor(10000000 + Math.random() * 90000000),
-      note: `1461-Day Royalty Maturity: Principal ₹${inv.investedAmount} returned + Rest Yield ₹${remainingEarnings}. Entered 1825-Day Lifetime Royalty!`,
-      noteHi: `1461-दिवसीय रॉयल्टी परिपक्वता: मूलधन ₹${inv.investedAmount} वापस + शेष लाभ ₹${remainingEarnings} क्रेडिट। 1825-दिवसीय लाइफटाइम रॉयल्टी में प्रवेश!`,
+      note: `1461-Day Royalty Maturity: Principal ${formatGP(inv.investedAmount)} returned to GP Wallet + Rest Yield ${formatGP(remainingEarnings)}. Entered 1825-Day Lifetime Royalty!`,
+      noteHi: `1461-दिवसीय रॉयल्टी परिपक्वता: मूलधन ${formatGP(inv.investedAmount)} GP वॉलेट में वापस + शेष लाभ ${formatGP(remainingEarnings)}। 1825-दिवसीय लाइफटाइम रॉयल्टी में प्रवेश!`,
     };
 
     setInvestments(updatedInvestments);
@@ -4589,10 +4682,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     confetti({ particleCount: 140, spread: 110 });
     showToast(
-      isHi ? '👑 मूलधन वापस प्राप्त & 1825-दिवसीय रॉयल्टी रिवॉर्ड प्रारंभ!' : '👑 Principal Returned & 1825-Day Royalty Started!',
+      isHi ? '👑 मूलधन GP वापस प्राप्त & 1825-दिवसीय रॉयल्टी प्रारंभ!' : '👑 Principal GP Returned & 1825-Day Royalty Started!',
       isHi
-        ? `+${formatINR(payoutAmount)} (मूलधन + अर्निंग) आपके वॉलेट में ट्रांसफर कर दिए गए हैं! मूलधन वापसी के बाद भी अगले 1825 दिनों (5 वर्ष) तक लगातार अर्निंग मिलती रहेगी।`
-        : `+${formatINR(payoutAmount)} credited to wallet! Even after principal return, you will receive 0.033% GP every 6 hours for 1825 days.`
+        ? `${formatGP(inv.investedAmount)} मूलधन GP वॉलेट में वापस मिला! अगले 1825 दिनों (5 वर्ष) तक लगातार रॉयल्टी GP मिलती रहेगी।`
+        : `${formatGP(inv.investedAmount)} principal returned to GP Wallet! You will receive 0.033% Royalty GP every 6 hours for 1825 days.`
     );
   };
 
@@ -4623,7 +4716,6 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
     const updatedWallet: Wallet = {
       ...wallet,
-      cashBalance: wallet.cashBalance + remainingEarnings,
     };
 
     const now = Date.now();
@@ -4635,8 +4727,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       timestamp: now,
       status: 'SUCCESS',
       referenceId: 'MST' + Math.floor(10000000 + Math.random() * 90000000),
-      note: `Final 1825-Day Lifetime Royalty Master Completion payout of ₹${remainingEarnings} for ${inv.planUniqueId || inv.id}`,
-      noteHi: `1825-दिवसीय लाइफटाइम रॉयल्टी मास्टर परिपक्वता भुगतान ₹${remainingEarnings} प्राप्त हुआ`,
+      note: `Final 1825-Day Lifetime Royalty Master Completion (${formatGP(remainingEarnings)} Royalty GP) for ${inv.planUniqueId || inv.id}`,
+      noteHi: `1825-दिवसीय लाइफटाइम रॉयल्टी मास्टर पूर्ण (${formatGP(remainingEarnings)} रॉयल्टी GP — निकासी हेतु CP में बदलें)`,
     };
 
     setInvestments(updatedInvestments);
@@ -4771,8 +4863,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       />
 
       {/* Back Navigation Bar (When viewing any sub-screen on desktop) */}
+      <div ref={desktopContentTopRef} className="scroll-mt-4">
       {desktopTab !== 'dashboard' && (
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 px-4 flex items-center justify-between shadow-lg">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 px-4 flex items-center justify-between shadow-lg mb-4">
           <button
             onClick={() => setDesktopTab('dashboard')}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all shadow-md active:scale-95 cursor-pointer"
@@ -4786,6 +4879,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           </div>
         </div>
       )}
+      </div>
 
       {/* Category 1: Overview / Dashboard (Amazon & Flipkart Style Deals & Showcase) */}
       {desktopTab === 'dashboard' && (
@@ -4808,7 +4902,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             dailyProjectedTotal={dailyProjectedTotal}
             onOpenDeposit={() => setIsDepositOpen(true)}
             onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
-            onOpenSwap={() => checkSuspendedAction(() => setIsSwapOpen(true), isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap')}
+            onOpenSwap={(dir) => openSwapModal(dir || 'CP_TO_GP')}
             onOpenGpTransfer={() => checkSuspendedAction(() => setIsGpTransferOpen(true), isHi ? 'जीपी ट्रांसफर' : 'GP Transfer')}
             onClaimAllReturns={handleClaimAllReturns}
           />
@@ -4826,13 +4920,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 <div>
                   <h4 className="text-xs sm:text-sm font-black text-rose-200">
                     {isHi
-                      ? `⚠️ दैनिक जमा बकाया (Pending Dues): ${totalDueDays} दिन • ${formatINR(totalDueAmt)}`
-                      : `⚠️ Pending Daily Deposit Dues: ${totalDueDays} Day(s) • ${formatINR(totalDueAmt)}`}
+                      ? `⚠️ दैनिक जमा बकाया (Pending Dues): ${totalDueDays} दिन • ${formatGP(totalDueAmt)}`
+                      : `⚠️ Pending Daily RD Dues: ${totalDueDays} Day(s) • ${formatGP(totalDueAmt)}`}
                   </h4>
                   <p className="text-[11px] text-slate-300 mt-0.5">
                     {isHi
-                      ? 'रोज़ की जमा राशि जुड़कर महीने की RD किस्त बनती है (₹50/दिन = ₹1,500/माह)। 1 साल (360 दिन) पूर्ण होने पर कुल जमा + फायदा निकासी होती है।'
-                      : 'Daily deposits pool into monthly RD installments (₹50/day = ₹1,500/mo). Total deposited + RD profit unlock at 1-Year (360d) maturity.'}
+                      ? 'रोज़ की जमा GP राशि जुड़कर महीने की RD किस्त बनती है (50 GP/दिन = 1,500 GP/माह)। 1 साल (360 दिन) पूर्ण होने पर कुल जमा GP + फायदा अनलॉक होता है।'
+                      : 'Daily GP deposits pool into monthly RD installments (50 GP/day = 1,500 GP/mo). Total deposited + RD profit GP unlock at 1-Year (360d) maturity.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
@@ -4841,7 +4935,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                     onClick={() => handlePayDailyDepositInstallment(ddpDues[0].inv.id, 1)}
                     className="py-1.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer transition-all"
                   >
-                    {isHi ? `1 दिन जमा करें (${formatINR(ddpDues[0].status.dailyInstallment)})` : `Pay 1 Due Day (${formatINR(ddpDues[0].status.dailyInstallment)})`}
+                    {isHi ? `1 दिन जमा करें (${formatGP(ddpDues[0].status.dailyInstallment)})` : `Pay 1 Due Day (${formatGP(ddpDues[0].status.dailyInstallment)})`}
                   </button>
                   {ddpDues[0].status.dueDays > 1 && (
                     <button
@@ -4849,7 +4943,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       onClick={() => handlePayDailyDepositInstallment(ddpDues[0].inv.id, ddpDues[0].status.dueDays)}
                       className="py-1.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer transition-all"
                     >
-                      {isHi ? `पूरा ${ddpDues[0].status.dueDays} दिन जमा (${formatINR(ddpDues[0].status.dueAmount)})` : `Clear All ${ddpDues[0].status.dueDays}d (${formatINR(ddpDues[0].status.dueAmount)})`}
+                      {isHi ? `पूरा ${ddpDues[0].status.dueDays} दिन जमा (${formatGP(ddpDues[0].status.dueAmount)})` : `Clear All ${ddpDues[0].status.dueDays}d (${formatGP(ddpDues[0].status.dueAmount)})`}
                     </button>
                   )}
                 </div>
@@ -4969,7 +5063,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             dailyProjectedTotal={dailyProjectedTotal}
             onOpenDeposit={() => setIsDepositOpen(true)}
             onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
-            onOpenSwap={() => checkSuspendedAction(() => setIsSwapOpen(true), isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap')}
+            onOpenSwap={(dir) => openSwapModal(dir || 'CP_TO_GP')}
             onClaimAllReturns={handleClaimAllReturns}
           />
           <TransactionsTable
@@ -4991,6 +5085,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             language={language}
             onSelectPlanAndAmount={(plan, amt) => handleOpenInvest(plan, amt)}
             plans={plans}
+            rules={rules}
           />
         </div>
       )}
@@ -5309,7 +5404,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         }}
         onOpenDeposit={() => checkSuspendedAction(() => setIsDepositOpen(true), isHi ? 'फंड जमा (Deposit)' : 'Fund Deposit')}
         onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
-        onOpenSwap={() => checkSuspendedAction(() => setIsSwapOpen(true), isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap')}
+        onOpenSwap={() => openSwapModal('CP_TO_GP')}
         onOpenRules={() => setIsRulesOpen(true)}
         onOpenReferral={() => setIsReferralOpen(true)}
         onOpenAgreement={() => setIsAgreementOpen(true)}
@@ -5415,7 +5510,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 adminUser={currentUser}
                 language={language}
                 externalActiveSubTab={adminMobileTab}
-                onExternalActiveSubTabChange={(tab) => setTimeout(() => setAdminMobileTab(tab), 0)}
+                onExternalActiveSubTabChange={(tab) => setAdminMobileTab(tab as any)}
                 rules={rules}
                 wallet={displayWallet}
                 transactions={transactions}
@@ -5491,7 +5586,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             investments={investments}
             onOpenDeposit={() => setIsDepositOpen(true)}
             onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
-            onOpenSwap={() => checkSuspendedAction(() => setIsSwapOpen(true), isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap')}
+            onOpenSwap={() => openSwapModal('CP_TO_GP')}
             onOpenRules={() => setIsRulesOpen(true)}
             onOpenReferral={() => setIsReferralOpen(true)}
             isAdminHubActive={!impersonatedByAdmin && currentUser.role === 'ADMIN'}
@@ -5550,7 +5645,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   onDeleteMessage={handleDeleteAdminMessage}
                   onRefreshMessages={refreshMessages}
                   externalActiveSubTab={adminMobileTab}
-                  onExternalActiveSubTabChange={(tab) => setTimeout(() => setAdminMobileTab(tab), 0)}
+                  onExternalActiveSubTabChange={(tab) => setAdminMobileTab(tab as any)}
                   onConvertAdminFeeGpToRupees={handleConvertAdminFeeGpToRupees}
                   companyProfile={companyProfile}
                   onSaveCompanyProfile={handleSaveCompanyProfile}
@@ -5580,7 +5675,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       dailyProjectedTotal={dailyProjectedTotal}
                       onOpenDeposit={() => setIsDepositOpen(true)}
                       onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
-                      onOpenSwap={() => checkSuspendedAction(() => setIsSwapOpen(true), isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap')}
+                      onOpenSwap={(dir) => openSwapModal(dir || 'CP_TO_GP')}
                       onClaimAllReturns={handleClaimAllReturns}
                     />
 
@@ -5596,12 +5691,12 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                         <div className="bg-gradient-to-r from-rose-950/60 via-amber-950/40 to-slate-900 border border-rose-500/40 rounded-2xl p-3.5 space-y-2 shadow-lg">
                           <div className="flex items-center justify-between text-xs font-black text-rose-200">
                             <span>{isHi ? `⚠️ दैनिक जमा बकाया (Dues): ${totalDueDays} दिन` : `⚠️ Daily Deposit Dues: ${totalDueDays}d`}</span>
-                            <span className="font-mono text-rose-300">{formatINR(totalDueAmt)}</span>
+                            <span className="font-mono text-rose-300">{formatGP(totalDueAmt)}</span>
                           </div>
                           <p className="text-[10px] text-slate-300">
                             {isHi
-                              ? 'हर 30 दिन का रोज़ जमा जुड़कर महीने की RD किस्त बनता है; 1 साल (360 दिन) बाद कुल जमा + फायदा निकासी।'
-                              : 'Every 30 days of daily deposits pools into 1 Monthly RD installment; unlocks at 1-Year (360d) maturity.'}
+                              ? 'हर 30 दिन का रोज़ जमा जुड़कर महीने की RD किस्त बनता है; 1 साल (360 दिन) बाद कुल जमा GP + फायदा अनलॉक।'
+                              : 'Every 30 days of daily GP deposits pools into 1 Monthly RD installment; unlocks at 1-Year (360d) maturity.'}
                           </p>
                           <div className="flex gap-2">
                             <button
@@ -5609,7 +5704,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                               onClick={() => handlePayDailyDepositInstallment(ddpDues[0].inv.id, 1)}
                               className="flex-1 py-1.5 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer"
                             >
-                              {isHi ? `1 दिन जमा (${formatINR(ddpDues[0].status.dailyInstallment)})` : `Pay 1d (${formatINR(ddpDues[0].status.dailyInstallment)})`}
+                              {isHi ? `1 दिन जमा (${formatGP(ddpDues[0].status.dailyInstallment)})` : `Pay 1d (${formatGP(ddpDues[0].status.dailyInstallment)})`}
                             </button>
                             {ddpDues[0].status.dueDays > 1 && (
                               <button
@@ -5617,7 +5712,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                                 onClick={() => handlePayDailyDepositInstallment(ddpDues[0].inv.id, ddpDues[0].status.dueDays)}
                                 className="flex-1 py-1.5 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer"
                               >
-                                {isHi ? `पूरा ${ddpDues[0].status.dueDays} दिन (${formatINR(ddpDues[0].status.dueAmount)})` : `Clear ${ddpDues[0].status.dueDays}d`}
+                                {isHi ? `पूरा ${ddpDues[0].status.dueDays} दिन (${formatGP(ddpDues[0].status.dueAmount)})` : `Clear ${ddpDues[0].status.dueDays}d`}
                               </button>
                             )}
                           </div>
@@ -5633,6 +5728,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       language={language}
                       onSelectPlanAndAmount={(plan, amt) => handleOpenInvest(plan, amt)}
                       plans={plans}
+                      rules={rules}
                     />
                   </div>
                 )}
@@ -5687,7 +5783,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                       dailyProjectedTotal={dailyProjectedTotal}
                       onOpenDeposit={() => setIsDepositOpen(true)}
                       onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
-                      onOpenSwap={() => checkSuspendedAction(() => setIsSwapOpen(true), isHi ? 'जीपी स्वैप (GP Swap)' : 'GP Swap')}
+                      onOpenSwap={(dir) => openSwapModal(dir || 'CP_TO_GP')}
                       onOpenGpTransfer={() => checkSuspendedAction(() => setIsGpTransferOpen(true), isHi ? 'जीपी ट्रांसफर' : 'GP Transfer')}
                       onClaimAllReturns={handleClaimAllReturns}
                     />
@@ -5829,7 +5925,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               rules={rules}
               currentUser={currentUser}
               onWithdrawSuccess={handleWithdrawSuccess}
-              onOpenSwap={() => setIsSwapOpen(true)}
+              onOpenSwap={(dir) => openSwapModal(dir || 'GP_TO_CP')}
               lockedDailyDepositSummary={lockedDdpSummary}
             />
           );
@@ -5853,6 +5949,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             wallet={displayWallet}
             language={language}
             rules={rules}
+            initialDirection={swapDirection}
             onSwapSuccess={handleSwapSuccess}
           />
         )}
@@ -5865,10 +5962,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
             wallet={displayWallet}
             companyBalance={treasury ? treasury.balance : undefined}
             language={language}
+            rules={rules}
             initialAmount={initialInvestAmount}
             onInvestSuccess={handleInvestSuccess}
             onOpenDeposit={() => setIsDepositOpen(true)}
-            onOpenSwap={() => setIsSwapOpen(true)}
+            onOpenSwap={(dir) => openSwapModal(dir || 'CP_TO_GP')}
           />
         )}
 

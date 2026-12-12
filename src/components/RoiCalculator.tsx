@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Calculator, ArrowRight, CalendarDays, ChevronDown, ChevronUp, Crown } from 'lucide-react';
-import { InvestmentPlan, Language } from '../types';
+import { AppRules, InvestmentPlan, Language } from '../types';
 import { INVESTMENT_PLANS } from '../utils/plansStorage';
-import { formatINR } from '../utils/storage';
+import { formatGP } from '../utils/storage';
 import {
   FD_TENURE_TIERS,
   computeFixedDepositReturn,
@@ -15,6 +15,7 @@ interface RoiCalculatorProps {
   plans?: InvestmentPlan[];
   initialPlanId?: string;
   ctaMode?: 'INVEST' | 'LOGIN';
+  rules?: AppRules;
 }
 
 const AMOUNT_CANDIDATES = [
@@ -82,7 +83,9 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
   plans,
   initialPlanId,
   ctaMode = 'INVEST',
+  rules,
 }) => {
+  const gpToCpRate = rules?.gpToCpRate && rules.gpToCpRate > 0 ? rules.gpToCpRate : 1;
   const isHi = language === 'hi';
   const availablePlans = useMemo(
     () => (plans && plans.length > 0 ? plans : INVESTMENT_PLANS),
@@ -243,12 +246,12 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
           </div>
           <div>
             <h3 className="text-lg sm:text-xl font-black text-white font-display">
-              {isHi ? 'रिटर्न कैलकुलेटर (ROI Calculator)' : 'Interactive ROI & Return Calculator'}
+              {isHi ? 'GP रिटर्न कैलकुलेटर (ROI Calculator)' : 'Interactive GP ROI Calculator'}
             </h3>
             <p className="text-xs text-slate-400">
               {isHi
-                ? 'हर योजना की न्यूनतम-अधिकतम सीमा और अवधि के अनुसार सटीक रिटर्न की गणना करें'
-                : 'Calculate returns dynamically using each plan’s exact min/max limits and duration'}
+                ? `सभी प्लान GP में कैलकुलेट होते हैं (1 GP = ${gpToCpRate} CP निकासी कन्वर्ज़न)`
+                : `All plan calculations run in GP (1 GP = ${gpToCpRate} CP withdrawal conversion)`}
             </p>
           </div>
         </div>
@@ -300,7 +303,7 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                           : `${plan.durationDays} ${isHi ? 'दिन' : 'Days'}`}
                       </span>
                       <span className="font-mono text-[10px] text-amber-300/90">
-                        {formatINR(plan.minAmount)} – {pUnlimited ? (isHi ? 'असीमित' : 'Unlimited') : formatINR(plan.maxAmount)}
+                        {formatGP(plan.minAmount)} – {pUnlimited ? (isHi ? 'असीमित' : 'Unlimited') : formatGP(plan.maxAmount)}
                       </span>
                     </div>
                   </button>
@@ -315,22 +318,22 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
               <div>
                 <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
                   {isDailyDeposit
-                    ? (isHi ? '2. दैनिक जमा राशि दर्ज करें:' : '2. Daily Deposit Amount:')
-                    : (isHi ? '2. निवेश राशि दर्ज करें:' : '2. Investment Amount:')}
+                    ? (isHi ? '2. दैनिक जमा GP दर्ज करें:' : '2. Daily Deposit Amount (GP):')
+                    : (isHi ? '2. निवेश GP दर्ज करें:' : '2. Investment Amount (GP):')}
                 </label>
                 <span className="text-[11px] font-mono text-emerald-400/90">
-                  {isHi ? 'सीमा:' : 'Limit:'} {formatINR(minAmount)} –{' '}
-                  {isUnlimitedMax ? (isHi ? 'असीमित (Unlimited)' : 'Unlimited') : formatINR(maxAmount)}
+                  {isHi ? 'सीमा:' : 'Limit:'} {formatGP(minAmount)} –{' '}
+                  {isUnlimitedMax ? (isHi ? 'असीमित (Unlimited)' : 'Unlimited') : formatGP(maxAmount)}
                 </span>
               </div>
-              <div className="text-sm font-black text-white font-mono bg-slate-950/80 px-3.5 py-1 rounded-xl border border-slate-800 shadow-inner">
-                {formatINR(safeAmount)}
+              <div className="text-sm font-black text-amber-300 font-mono bg-slate-950/80 px-3.5 py-1 rounded-xl border border-slate-800 shadow-inner">
+                {formatGP(safeAmount)}
               </div>
             </div>
 
             <div className="relative mb-2">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-base font-bold text-emerald-400">
-                ₹
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-xs font-bold text-amber-400">
+                GP
               </span>
               <input
                 type="number"
@@ -343,15 +346,15 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                   setAmount(Number.isFinite(val) ? Math.min(val, maxAmount) : 0);
                 }}
                 onBlur={() => setAmount(safeAmount)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-2.5 pl-8 pr-4 text-white font-mono text-base font-bold focus:outline-none focus:border-emerald-500 transition-colors"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-white font-mono text-base font-bold focus:outline-none focus:border-emerald-500 transition-colors"
               />
             </div>
 
             {isAmountOutOfRange && (
               <p className="text-[11px] text-amber-400 mb-2 font-medium">
                 {isHi
-                  ? `* इस योजना के लिए राशि ${formatINR(minAmount)} से ${isUnlimitedMax ? 'असीमित' : formatINR(maxAmount)} के बीच होनी चाहिए।`
-                  : `* Amount for this plan must be between ${formatINR(minAmount)} and ${isUnlimitedMax ? 'Unlimited' : formatINR(maxAmount)}.`}
+                  ? `* इस योजना के लिए राशि ${formatGP(minAmount)} से ${isUnlimitedMax ? 'असीमित' : formatGP(maxAmount)} के बीच होनी चाहिए।`
+                  : `* Amount for this plan must be between ${formatGP(minAmount)} and ${isUnlimitedMax ? 'Unlimited' : formatGP(maxAmount)}.`}
               </p>
             )}
 
@@ -366,9 +369,9 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
             />
 
             <div className="flex justify-between text-[11px] text-slate-400 font-mono mt-1.5">
-              <span>Min: {formatINR(minAmount)}</span>
+              <span>Min: {formatGP(minAmount)}</span>
               <span>
-                Max: {isUnlimitedMax ? (isHi ? `${formatINR(sliderMaxAmount)}+ (असीमित)` : `${formatINR(sliderMaxAmount)}+ (Unlimited)`) : formatINR(maxAmount)}
+                Max: {isUnlimitedMax ? (isHi ? `${formatGP(sliderMaxAmount)}+ (असीमित)` : `${formatGP(sliderMaxAmount)}+ (Unlimited)`) : formatGP(maxAmount)}
               </span>
             </div>
 
@@ -389,7 +392,7 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                         : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
                     }`}
                   >
-                    {formatINR(preset)}
+                    {formatGP(preset)}
                     {isMinBadge && idx === 0 ? (isHi ? ' (न्यूनतम)' : ' (Min)') : ''}
                     {isMaxBadge ? (isHi ? ' (अधिकतम)' : ' (Max)') : ''}
                   </button>
@@ -590,10 +593,10 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
             <div className="space-y-3.5 my-4">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-medium">
-                  {isHi ? 'कुल जमा मूलधन:' : 'Total Invested Principal:'}
+                  {isHi ? 'कुल जमा मूलधन (GP):' : 'Total Invested Principal (GP):'}
                 </span>
                 <span className="font-mono font-black text-white text-sm text-right">
-                  {formatINR(totalPrincipalInvested)} {isDailyDeposit ? `(${safeCustomDays} × ₹${safeAmount})` : ''}
+                  {formatGP(totalPrincipalInvested)} {isDailyDeposit ? `(${safeCustomDays} × ${formatGP(safeAmount)})` : ''}
                 </span>
               </div>
 
@@ -603,40 +606,40 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                     ? (isHi ? 'मासिक RD किस्त (30 दिन जमा):' : 'Monthly Pooled RD (30d):')
                     : isFixedDeposit
                     ? (isHi ? 'FD वार्षिक ब्याज दर:' : 'FD Annual Interest Rate:')
-                    : (isHi ? 'दैनिक रिटर्न दर:' : 'Daily Return Rate:')}
+                    : (isHi ? 'दैनिक GP रिटर्न:' : 'Daily GP Return:')}
                 </span>
                 <span className="font-mono font-black text-emerald-400 text-sm text-right">
                   {isDailyDeposit
-                    ? `${formatINR(safeAmount * 30)} / ${isHi ? 'माह' : 'mo'} (${currentPlan.dailyRoiPercent}% ${isHi ? 'वार्षिक RD' : 'p.a.'})`
+                    ? `${formatGP(safeAmount * 30)} / ${isHi ? 'माह' : 'mo'} (${currentPlan.dailyRoiPercent}% ${isHi ? 'वार्षिक RD' : 'p.a.'})`
                     : isFixedDeposit
                     ? `${fdActiveRate}% / ${isHi ? 'वार्षिक (Safety + Fixed)' : 'p.a. (Safety + Fixed)'}`
-                    : `+${formatINR(dailyReturn)} / ${isHi ? 'दिन' : 'day'}`}
+                    : `+${formatGP(dailyReturn)} / ${isHi ? 'दिन' : 'day'}`}
                 </span>
               </div>
 
               {isFixedDeposit && (
                 <div className="text-[11px] bg-emerald-950/40 p-2.5 rounded-2xl border border-emerald-500/30 text-emerald-200/95 leading-relaxed">
                   {isHi
-                    ? `FD नियम (Safety + Fixed Return): 1 साल = 6.9% • 2 साल = 7.0% • 3 साल = 7.1% • 5 साल = 7.5% (बड़े बैंकों से ज़्यादा)। अभी चयनित अवधि: ${(safeCustomDays / 365).toFixed(1).replace(/\.0$/, '')} साल (${fdActiveRate}% वार्षिक)।`
-                    : `FD Rule (Safety + Fixed Return): 1Y = 6.9% • 2Y = 7.0% • 3Y = 7.1% • 5Y = 7.5% p.a. (beats major banks). Active tier: ${(safeCustomDays / 365).toFixed(1).replace(/\.0$/, '')}Y @ ${fdActiveRate}% p.a.`}
+                    ? `FD नियम (GP): 1 साल = 6.9% • 2 साल = 7.0% • 3 साल = 7.1% • 5 साल = 7.5% वार्षिक। चयनित अवधि: ${(safeCustomDays / 365).toFixed(1).replace(/\.0$/, '')} साल (${fdActiveRate}% वार्षिक)।`
+                    : `FD Rule (GP): 1Y = 6.9% • 2Y = 7.0% • 3Y = 7.1% • 5Y = 7.5% p.a. Active tier: ${(safeCustomDays / 365).toFixed(1).replace(/\.0$/, '')}Y @ ${fdActiveRate}% p.a.`}
                 </div>
               )}
 
               {isDailyDeposit && (
                 <div className="text-[11px] bg-emerald-950/40 p-2.5 rounded-2xl border border-emerald-500/30 text-emerald-200/95 leading-relaxed">
                   {isHi
-                    ? `RD नियम: रोज़ ${formatINR(safeAmount)} जमा → 30 दिन में ${formatINR(safeAmount * 30)} की मासिक RD किस्त बनती है। 1 साल (360 दिन) में कुल ${formatINR(safeAmount * 360)} जमा होगा और लगभग ${formatINR(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} मिलेगा।`
-                    : `RD Rule: ${formatINR(safeAmount)}/day pools into ${formatINR(safeAmount * 30)}/month RD installment. In 1 Year (360d) you deposit ${formatINR(safeAmount * 360)} → maturity ~${formatINR(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} (${currentPlan.dailyRoiPercent}% p.a.).`}
+                    ? `RD नियम (GP): रोज़ ${formatGP(safeAmount)} जमा → 30 दिन में ${formatGP(safeAmount * 30)} की मासिक RD किस्त। 1 साल (360 दिन) में कुल ${formatGP(safeAmount * 360)} जमा होगा → लगभग ${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} मिलेगा।`
+                    : `RD Rule (GP): ${formatGP(safeAmount)}/day pools into ${formatGP(safeAmount * 30)}/mo RD installment. In 1Y (360d) deposit ${formatGP(safeAmount * 360)} → maturity ~${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} (${currentPlan.dailyRoiPercent}% p.a.).`}
                 </div>
               )}
 
               {has6hCycle && (
                 <div className="flex items-center justify-between text-xs bg-emerald-950/50 p-2.5 rounded-2xl border border-emerald-500/30 shadow-inner">
                   <span className="text-emerald-300 font-bold">
-                    {isHi ? 'हर 6 घंटे का रिटर्न:' : 'Every 6h Return:'}
+                    {isHi ? 'हर 6 घंटे का GP रिटर्न:' : 'Every 6h GP Return:'}
                   </span>
                   <span className="font-mono font-black text-white text-sm">
-                    +{formatINR(cycleReturn)} / 6h
+                    +{formatGP(cycleReturn)} / 6h
                   </span>
                 </div>
               )}
@@ -654,9 +657,9 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
               </div>
 
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-medium">{isHi ? 'कुल शुद्ध मुनाफ़ा:' : 'Net Profit Earned:'}</span>
+                <span className="text-slate-400 font-medium">{isHi ? 'कुल शुद्ध GP मुनाफ़ा:' : 'Net GP Profit Earned:'}</span>
                 <span className="font-mono font-black text-amber-400 text-sm">
-                  +{formatINR(totalProfit)} ({totalRoiPercent.toFixed(2)}%)
+                  +{formatGP(totalProfit)} ({totalRoiPercent.toFixed(2)}%)
                 </span>
               </div>
 
@@ -664,10 +667,10 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                 <div className="flex items-center justify-between text-xs bg-amber-950/40 p-2.5 rounded-2xl border border-amber-500/40 shadow-inner">
                   <span className="text-amber-300 font-bold flex items-center gap-1">
                     <Crown className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{isHi ? `रॉयल्टी (${safeRoyaltyDays} दिन) मुनाफ़ा:` : `Royalty (${safeRoyaltyDays}D) Profit:`}</span>
+                    <span>{isHi ? `रॉयल्टी (${safeRoyaltyDays} दिन) GP मुनाफ़ा:` : `Royalty (${safeRoyaltyDays}D) GP Profit:`}</span>
                   </span>
                   <span className="font-mono font-black text-amber-400 text-sm">
-                    +{formatINR(royaltyProfit)}
+                    +{formatGP(royaltyProfit)}
                   </span>
                 </div>
               )}
@@ -675,18 +678,16 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
               <div className="pt-3.5 border-t border-slate-800 flex items-center justify-between">
                 <div>
                   <span className="text-xs text-slate-200 font-bold block">
-                    {isHi ? 'कुल परिपक्वता राशि (Maturity):' : 'Total Maturity Payout:'}
+                    {isHi ? 'कुल परिपक्वता राशि (GP Maturity):' : 'Total Maturity Payout (GP):'}
                   </span>
                   <span className="text-[10px] text-slate-400 font-medium">
-                    {isDailyDeposit
-                      ? (isHi ? 'कुल जमा मूलधन + कुल मासिक ब्याज (परिपक्वता निकासी)' : 'Total deposited + monthly interest (maturity withdrawal)')
-                      : isFixedDeposit
-                      ? (isHi ? '100% सुरक्षित मूलधन + फिक्स्ड बैंक-बीटिंग ब्याज' : '100% safe principal + fixed bank-beating interest')
-                      : (isHi ? 'मूलधन + कुल अर्जित रिटर्न' : 'Principal + total earned returns')}
+                    {isHi
+                      ? `निकासी हेतु CP मूल्य: ~${(Math.round(totalProfit * gpToCpRate * 100) / 100).toLocaleString('en-IN')} CP (1 GP = ${gpToCpRate} CP)`
+                      : `Withdrawal CP yield: ~${(Math.round(totalProfit * gpToCpRate * 100) / 100).toLocaleString('en-IN')} CP (1 GP = ${gpToCpRate} CP)`}
                   </span>
                 </div>
-                <div className="text-2xl font-black text-white font-mono">
-                  {formatINR(totalMaturity)}
+                <div className="text-2xl font-black text-amber-300 font-mono">
+                  {formatGP(totalMaturity)}
                 </div>
               </div>
             </div>
@@ -707,10 +708,10 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
           >
             <span>
               {ctaMode === 'LOGIN'
-                ? (isHi ? `लॉगिन करके ${formatINR(safeAmount)} से निवेश शुरू करें` : `Login & Invest ${formatINR(safeAmount)}`)
+                ? (isHi ? `लॉगिन करके ${formatGP(safeAmount)} से निवेश शुरू करें` : `Login & Invest ${formatGP(safeAmount)}`)
                 : isDailyDeposit
-                ? (isHi ? `अभी ${formatINR(safeAmount)} / दिन निवेश करें` : `Invest ${formatINR(safeAmount)}/day Now`)
-                : (isHi ? `अभी ${formatINR(safeAmount)} निवेश करें` : `Invest ${formatINR(safeAmount)} Now`)}
+                ? (isHi ? `अभी ${formatGP(safeAmount)} / दिन निवेश करें` : `Invest ${formatGP(safeAmount)}/day Now`)
+                : (isHi ? `अभी ${formatGP(safeAmount)} निवेश करें` : `Invest ${formatGP(safeAmount)} Now`)}
             </span>
             <ArrowRight className="w-4 h-4" />
           </button>
@@ -730,15 +731,15 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
             <span>
               {isDailyDeposit
                 ? (isHi
-                    ? `मासिक RD विवरण देखें (माह 1 से माह ${Math.max(1, completedMonths)} — हर 30 दिन की किस्त ${formatINR(safeAmount * 30)} • ${currentPlan.dailyRoiPercent}% वार्षिक)`
-                    : `View Monthly RD Breakdown (Month 1 to Month ${Math.max(1, completedMonths)} — ${formatINR(safeAmount * 30)}/mo @ ${currentPlan.dailyRoiPercent}% p.a.)`)
+                    ? `मासिक RD विवरण देखें (माह 1 से माह ${Math.max(1, completedMonths)} — हर 30 दिन की किस्त ${formatGP(safeAmount * 30)} • ${currentPlan.dailyRoiPercent}% वार्षिक)`
+                    : `View Monthly RD Breakdown (Month 1 to Month ${Math.max(1, completedMonths)} — ${formatGP(safeAmount * 30)}/mo @ ${currentPlan.dailyRoiPercent}% p.a.)`)
                 : isFixedDeposit
                 ? (isHi
                     ? `वार्षिक FD रिटर्न विवरण देखें (${(safeCustomDays / 365).toFixed(1).replace(/\.0$/, '')} साल • ${fdActiveRate}% वार्षिक फिक्स्ड ब्याज)`
                     : `View Yearly FD Return Breakdown (${(safeCustomDays / 365).toFixed(1).replace(/\.0$/, '')}Y @ ${fdActiveRate}% p.a.)`)
                 : (isHi
-                    ? `दिन के हिसाब से पूरा विवरण देखें (दिन 1 से दिन ${safeCustomDays} तक)`
-                    : `View Day-by-Day Breakdown (Day 1 to Day ${safeCustomDays})`)}
+                    ? `दिन के हिसाब से पूरा GP विवरण देखें (दिन 1 से दिन ${safeCustomDays} तक)`
+                    : `View Day-by-Day GP Breakdown (Day 1 to Day ${safeCustomDays})`)}
             </span>
           </span>
           <span className="flex items-center gap-1 text-amber-400 font-mono">
@@ -766,8 +767,8 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                       <tr>
                         <td colSpan={5} className="py-3 px-3 text-center text-amber-300 font-sans">
                           {isHi
-                            ? `अभी ${safeCustomDays} दिन चुने गए हैं — पहली मासिक RD किस्त (${formatINR(safeAmount * 30)}) 30 दिन (1 माह) पूरे होने पर बनेगी और +${formatINR(monthlyReturnFirst)} ब्याज जुड़ेगा।`
-                            : `${safeCustomDays} days selected — first Monthly RD installment (${formatINR(safeAmount * 30)}) completes at Day 30 (+${formatINR(monthlyReturnFirst)} interest).`}
+                            ? `अभी ${safeCustomDays} दिन चुने गए हैं — पहली मासिक RD किस्त (${formatGP(safeAmount * 30)}) 30 दिन (1 माह) पूरे होने पर बनेगी और +${formatGP(monthlyReturnFirst)} ब्याज जुड़ेगा।`
+                            : `${safeCustomDays} days selected — first Monthly RD installment (${formatGP(safeAmount * 30)}) completes at Day 30 (+${formatGP(monthlyReturnFirst)} interest).`}
                         </td>
                       </tr>
                     ) : (
@@ -789,10 +790,10 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                             <td className="py-2 px-3 text-slate-300 font-bold">
                               {isHi ? `माह ${monthNum} (दिन ${monthNum * 30})` : `Month ${monthNum} (Day ${monthNum * 30})`}
                             </td>
-                            <td className="py-2 px-3 text-white">{formatINR(safeAmount * 30)} → {formatINR(monthPrincipal)}</td>
-                            <td className="py-2 px-3 text-emerald-400">+{formatINR(monthInterest)}</td>
-                            <td className="py-2 px-3 text-amber-400">+{formatINR(cumInterest)}</td>
-                            <td className="py-2 px-3 text-right text-white font-bold">{formatINR(monthTotal)}</td>
+                            <td className="py-2 px-3 text-white">{formatGP(safeAmount * 30)} → {formatGP(monthPrincipal)}</td>
+                            <td className="py-2 px-3 text-emerald-400">+{formatGP(monthInterest)}</td>
+                            <td className="py-2 px-3 text-amber-400">+{formatGP(cumInterest)}</td>
+                            <td className="py-2 px-3 text-right text-white font-bold">{formatGP(monthTotal)}</td>
                           </tr>
                         );
                       })
@@ -804,7 +805,7 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                   <thead className="bg-slate-900 sticky top-0 z-10 border-b border-slate-800 text-[11px] text-slate-400">
                     <tr>
                       <th className="py-2.5 px-3 font-bold">{isHi ? 'वर्ष (अवधि)' : 'Year (Days)'}</th>
-                      <th className="py-2.5 px-3 font-bold">{isHi ? 'मूलधन (Principal)' : 'Principal'}</th>
+                      <th className="py-2.5 px-3 font-bold">{isHi ? 'मूलधन (GP)' : 'Principal (GP)'}</th>
                       <th className="py-2.5 px-3 font-bold">{isHi ? `उस वर्ष का ब्याज (${fdActiveRate}%)` : `Year Interest (${fdActiveRate}%)`}</th>
                       <th className="py-2.5 px-3 font-bold">{isHi ? 'कुल ब्याज' : 'Cumulative Profit'}</th>
                       <th className="py-2.5 px-3 font-bold text-right">{isHi ? 'कुल राशि' : 'Total Balance'}</th>
@@ -816,10 +817,10 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                         <td className="py-2 px-3 text-slate-300 font-bold">
                           {isHi ? `साल ${row.year} (${row.days} दिन)` : `Year ${row.year} (${row.days}d)`}
                         </td>
-                        <td className="py-2 px-3 text-white">{formatINR(safeAmount)}</td>
-                        <td className="py-2 px-3 text-emerald-400">+{formatINR(row.yearProfit)}</td>
-                        <td className="py-2 px-3 text-amber-400">+{formatINR(row.cumProfit)}</td>
-                        <td className="py-2 px-3 text-right text-white font-bold">{formatINR(row.endBalance)}</td>
+                        <td className="py-2 px-3 text-white">{formatGP(safeAmount)}</td>
+                        <td className="py-2 px-3 text-emerald-400">+{formatGP(row.yearProfit)}</td>
+                        <td className="py-2 px-3 text-amber-400">+{formatGP(row.cumProfit)}</td>
+                        <td className="py-2 px-3 text-right text-white font-bold">{formatGP(row.endBalance)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -830,9 +831,9 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                     <tr>
                       <th className="py-2.5 px-3 font-bold">{isHi ? 'दिन' : 'Day'}</th>
                       <th className="py-2.5 px-3 font-bold">{isHi ? 'जमा मूलधन' : 'Principal'}</th>
-                      <th className="py-2.5 px-3 font-bold">{isHi ? 'उस दिन का ब्याज' : "Day's Profit"}</th>
-                      <th className="py-2.5 px-3 font-bold">{isHi ? 'कुल ब्याज' : 'Total Profit'}</th>
-                      <th className="py-2.5 px-3 font-bold text-right">{isHi ? 'कुल राशि' : 'Total Balance'}</th>
+                      <th className="py-2.5 px-3 font-bold">{isHi ? 'उस दिन का GP ब्याज' : "Day's Profit"}</th>
+                      <th className="py-2.5 px-3 font-bold">{isHi ? 'कुल GP ब्याज' : 'Total Profit'}</th>
+                      <th className="py-2.5 px-3 font-bold text-right">{isHi ? 'कुल GP राशि' : 'Total Balance'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-mono">
@@ -848,10 +849,10 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                           <td className="py-2 px-3 text-slate-300 font-bold">
                             {isHi ? `दिन ${dayNum}` : `Day ${dayNum}`}
                           </td>
-                          <td className="py-2 px-3 text-white">{formatINR(dayPrincipal)}</td>
-                          <td className="py-2 px-3 text-emerald-400">+{formatINR(dayInterest)}</td>
-                          <td className="py-2 px-3 text-amber-400">+{formatINR(cumProfit)}</td>
-                          <td className="py-2 px-3 text-right text-white font-bold">{formatINR(dayTotal)}</td>
+                          <td className="py-2 px-3 text-white">{formatGP(dayPrincipal)}</td>
+                          <td className="py-2 px-3 text-emerald-400">+{formatGP(dayInterest)}</td>
+                          <td className="py-2 px-3 text-amber-400">+{formatGP(cumProfit)}</td>
+                          <td className="py-2 px-3 text-right text-white font-bold">{formatGP(dayTotal)}</td>
                         </tr>
                       );
                     })}
@@ -860,12 +861,12 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                         <td className="py-2.5 px-3 text-amber-300">
                           {isHi ? `दिन ${safeCustomDays}` : `Day ${safeCustomDays}`}
                         </td>
-                        <td className="py-2.5 px-3 text-white">{formatINR(totalPrincipalInvested)}</td>
+                        <td className="py-2.5 px-3 text-white">{formatGP(totalPrincipalInvested)}</td>
                         <td className="py-2.5 px-3 text-emerald-400">
-                          +{formatINR(finalDayReturn)}
+                          +{formatGP(finalDayReturn)}
                         </td>
-                        <td className="py-2.5 px-3 text-amber-400">+{formatINR(totalProfit)}</td>
-                        <td className="py-2.5 px-3 text-right text-amber-300">{formatINR(totalMaturity)}</td>
+                        <td className="py-2.5 px-3 text-amber-400">+{formatGP(totalProfit)}</td>
+                        <td className="py-2.5 px-3 text-right text-amber-300">{formatGP(totalMaturity)}</td>
                       </tr>
                     )}
                   </tbody>

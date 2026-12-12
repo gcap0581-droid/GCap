@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Menu,
   Home,
@@ -32,7 +32,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { Language, UserProfile, Wallet, DesktopCategoryTab, CompanyTreasury, ActiveInvestment } from '../types';
-import { formatINR } from '../utils/storage';
+import { formatINR, formatCP } from '../utils/storage';
 
 interface AndroidFrameProps {
   children: React.ReactNode;
@@ -92,6 +92,16 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
   const isCompanyView = isAdminHubActive && isAdmin;
   const [mobileSearch, setMobileSearch] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeTab, isAdminHubActive]);
 
   const hasRoyaltyStarted = !isAdmin && (
     (wallet?.royaltyEarned !== undefined && wallet.royaltyEarned > 0) ||
@@ -186,25 +196,18 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
               title={
                 isCompanyView
                   ? (isHi ? 'कंपनी मुख्य बैलेंस' : 'Company Treasury Balance')
-                  : (isHi ? 'कुल कमाई (Total Earnings)' : 'Total Earnings')
+                  : (isHi ? 'मुख्य CP बैलेंस' : 'Main CP Balance')
               }
             >
               {!isCompanyView ? (
-                <span className="text-xs leading-none">💰</span>
+                <span className="text-xs leading-none">💎</span>
               ) : (
                 <WalletIcon className="w-3.5 h-3.5 text-emerald-400" />
               )}
               <span className="text-xs font-mono font-bold text-emerald-300">
-                {formatINR(
-                  (() => {
-                    if (isCompanyView) {
-                      return treasury?.balance !== undefined ? treasury.balance : 0;
-                    }
-                    // wallet.totalEarned is already net of all withdrawals (authoritative balance)
-                    const available = (wallet?.totalEarned || 0) + (wallet?.royaltyEarned || 0);
-                    return Math.max(0, available);
-                  })()
-                )}
+                {isCompanyView
+                  ? formatINR(treasury?.balance !== undefined ? treasury.balance : 0)
+                  : formatCP(Math.max(0, (wallet?.cpBalance || 0) + (wallet?.cashBalance || 0)))}
               </span>
             </div>
           )}
@@ -283,6 +286,7 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
 
       {/* 3. Main Full-Screen Vertical Scroll Container (Only Vertical Scroll, No Left-Right Overflow) */}
       <main
+        ref={mainRef}
         className="flex-1 w-full max-w-full overflow-y-auto overflow-x-hidden px-3.5 py-3 space-y-4"
         style={{
           paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2rem)',

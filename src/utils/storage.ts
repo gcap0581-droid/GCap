@@ -18,11 +18,14 @@ const STORAGE_KEYS = {
 };
 
 const INITIAL_WALLET: Wallet = {
-  cashBalance: 0, // Fresh zero cash balance
-  gpBalance: 0, // Fresh zero GP balance
+  cashBalance: 0,
+  gpBalance: 0, // Fresh zero GP balance (strictly for plans)
   totalInvested: 0, // No active investments
-  totalEarned: 0, // Zero earnings
-  royaltyEarned: 0, // Zero royalty
+  totalEarned: 0, // Zero collected plan GP
+  royaltyEarned: 0, // Zero collected royalty GP
+  cpBalance: 0, // Primary User CP Balance (deposits & withdrawals)
+  earningCpBalance: 0, // Plan-earning CP portion (1st-5th rule)
+  royaltyCpBalance: 0, // Converted royalty CP (6th-10th rule)
   pendingWithdrawals: 0,
   pendingDeposits: 0,
 };
@@ -156,6 +159,9 @@ export function reconcileUserWallet(
       totalInvested: 0,
       totalEarned: 0,
       royaltyEarned: 0,
+      cpBalance: typeof existing.cpBalance === 'number' ? existing.cpBalance : 0,
+      earningCpBalance: 0,
+      royaltyCpBalance: 0,
       pendingWithdrawals: typeof existing.pendingWithdrawals === 'number' ? existing.pendingWithdrawals : 0,
       pendingDeposits: typeof existing.pendingDeposits === 'number' ? existing.pendingDeposits : 0,
       totalWithdrawn: 0,
@@ -258,16 +264,63 @@ export function reconcileUserWallet(
       .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
   );
 
-  const totalEarned = Math.max(0, round2(grossNormalEarned + adminBonusEarned - earningWithdrawn));
-  const royaltyEarned = Math.max(0, round2(grossRoyaltyEarned - royaltyWithdrawn));
+  // Reconcile GP -> CP conversions cleanly
+  const gpToCpTxns = userTxns.filter((t) => {
+    const ts = Number(t.timestamp || (t.date ? new Date(t.date).getTime() : 0));
+    return t.type === 'SWAP_GP_TO_CP' && t.status !== 'REJECTED' && t.status !== 'FAILED' && ts >= EARNING_RESET_CUTOFF_MS;
+  });
+
+  let convertedEarningGp = 0;
+  let creditedEarningCp = 0;
+  let convertedRoyaltyGp = 0;
+  let creditedRoyaltyCp = 0;
+  for (const s of gpToCpTxns) {
+    const gpUsed = Math.abs(Number(s.gpEarned ?? s.grossAmount ?? s.amount ?? 0));
+    const cpGained = Number(s.amount || 0);
+    if (s.withdrawalSource === 'ROYALTY') {
+      convertedRoyaltyGp += gpUsed;
+      creditedRoyaltyCp += cpGained;
+    } else {
+      convertedEarningGp += gpUsed;
+      creditedEarningCp += cpGained;
+    }
+  }
+  convertedEarningGp = round2(convertedEarningGp);
+  creditedEarningCp = round2(creditedEarningCp);
+  convertedRoyaltyGp = round2(convertedRoyaltyGp);
+  creditedRoyaltyCp = round2(creditedRoyaltyCp);
+
+  // Legacy withdrawals made before CP conversion was introduced still deduct cleanly without making CP negative
+  const legacyEarningWithdrawn = Math.max(0, round2(earningWithdrawn - creditedEarningCp));
+  const legacyRoyaltyWithdrawn = Math.max(0, round2(royaltyWithdrawn - creditedRoyaltyCp));
+
+  // Unify deposits & main balance into cpBalance (migrate any legacy cashBalance cleanly once)
+  const legacyCash = Math.max(0, round2(Number(existing.cashBalance || 0)));
+  const rawCpBalance = Math.max(0, round2(Number(existing.cpBalance || 0) + legacyCash));
+  const netLedgerEarningCp = Math.max(0, round2(creditedEarningCp - earningWithdrawn));
+  const hasTrackedEarningCp = typeof (existing as any).earningCpBalance === 'number';
+  const cpBalance = hasTrackedEarningCp
+    ? rawCpBalance
+    : Math.max(rawCpBalance, netLedgerEarningCp);
+  const earningCpBalance = hasTrackedEarningCp
+    ? Math.min(cpBalance, Math.max(0, round2(Number((existing as any).earningCpBalance || 0))))
+    : Math.min(cpBalance, netLedgerEarningCp);
+
+  const royaltyCpBalance = Math.max(0, round2(creditedRoyaltyCp - royaltyWithdrawn));
+
+  const totalEarned = Math.max(0, round2(grossNormalEarned + adminBonusEarned - convertedEarningGp - legacyEarningWithdrawn));
+  const royaltyEarned = Math.max(0, round2(grossRoyaltyEarned - convertedRoyaltyGp - legacyRoyaltyWithdrawn));
   const totalInvested = totalInv;
 
   return {
-    cashBalance: typeof existing.cashBalance === 'number' ? round2(existing.cashBalance) : INITIAL_WALLET.cashBalance,
+    cashBalance: 0,
     gpBalance: typeof existing.gpBalance === 'number' ? round2(existing.gpBalance) : INITIAL_WALLET.gpBalance,
     totalInvested,
     totalEarned,
     royaltyEarned,
+    cpBalance,
+    earningCpBalance,
+    royaltyCpBalance,
     pendingWithdrawals: Math.max(pendingWithdrawals, typeof existing.pendingWithdrawals === 'number' ? round2(existing.pendingWithdrawals) : 0),
     pendingDeposits: Math.max(pendingDeposits, typeof existing.pendingDeposits === 'number' ? round2(existing.pendingDeposits) : 0),
     totalWithdrawn,
@@ -740,6 +793,16 @@ export function formatINR(amount: number): string {
     maximumFractionDigits: 2,
     minimumFractionDigits: 2,
   }).format(amount);
+}
+
+export function formatGP(amount: number): string {
+  const num = Number(amount) || 0;
+  return `${num.toLocaleString('en-IN', { maximumFractionDigits: 2 })} GP`;
+}
+
+export function formatCP(amount: number): string {
+  const num = Number(amount) || 0;
+  return `${num.toLocaleString('en-IN', { maximumFractionDigits: 2 })} CP`;
 }
 
 const BANK_DETAILS_KEY_PREFIX = 'gcap_bank_details_v1_';

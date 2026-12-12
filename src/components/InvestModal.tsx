@@ -3,16 +3,14 @@ import {
   X,
   TrendingUp,
   CheckCircle2,
-  Calendar,
   AlertCircle,
   PlusCircle,
   ShieldCheck,
   Zap,
-  Building2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { InvestmentPlan, Language, Wallet } from '../types';
-import { formatINR } from '../utils/storage';
+import { AppRules, InvestmentPlan, Language, Wallet } from '../types';
+import { formatINR, formatGP, formatCP } from '../utils/storage';
 import {
   FD_TENURE_TIERS,
   computeFixedDepositReturn,
@@ -26,9 +24,10 @@ interface InvestModalProps {
   wallet?: Wallet | null;
   companyBalance?: number;
   language: Language;
+  rules?: AppRules;
   onInvestSuccess: (plan: InvestmentPlan, amount: number, autoSwappedCash?: number) => void;
   onOpenDeposit: () => void;
-  onOpenSwap?: () => void;
+  onOpenSwap?: (direction?: 'CASH_TO_GP' | 'CP_TO_GP' | 'GP_TO_CP' | 'GP_TO_CASH') => void;
   initialAmount?: number;
 }
 
@@ -39,6 +38,7 @@ export const InvestModal: React.FC<InvestModalProps> = ({
   wallet: rawWallet,
   companyBalance,
   language,
+  rules,
   onInvestSuccess,
   onOpenDeposit,
   onOpenSwap,
@@ -50,6 +50,8 @@ export const InvestModal: React.FC<InvestModalProps> = ({
     totalInvested: 0,
     totalEarned: 0,
     royaltyEarned: 0,
+    cpBalance: 0,
+    royaltyCpBalance: 0,
     pendingWithdrawals: 0,
     pendingDeposits: 0,
   };
@@ -58,6 +60,9 @@ export const InvestModal: React.FC<InvestModalProps> = ({
   const [fdDurationDays, setFdDurationDays] = useState<number>(1825);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
+
+  const gpRate = rules?.gpRatePerRupee && rules.gpRatePerRupee > 0 ? rules.gpRatePerRupee : 0.98;
+  const gpToCpRate = rules?.gpToCpRate && rules.gpToCpRate > 0 ? rules.gpToCpRate : 1;
 
   useEffect(() => {
     if (plan) {
@@ -111,11 +116,12 @@ export const InvestModal: React.FC<InvestModalProps> = ({
     : Math.round((totalDeposited + totalProfit) * 100) / 100;
 
   const userGp = wallet.gpBalance || 0;
-  const userCash = wallet.cashBalance || 0;
+  const userCp = Math.max(0, Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0)) * 100) / 100);
   const hasSufficientGp = userGp >= amount;
-  const gpShortfall = Math.max(0, amount - userGp);
-  const canAutoSwap = !hasSufficientGp && userCash >= gpShortfall;
-  const totalShortfall = Math.max(0, amount - (userGp + userCash));
+  const gpShortfall = Math.max(0, Math.round((amount - userGp) * 100) / 100);
+  const cpNeededForShortfall = gpShortfall > 0 ? Math.round((gpShortfall / gpRate) * 100) / 100 : 0;
+  const canAutoSwap = !hasSufficientGp && userCp >= cpNeededForShortfall;
+  const totalShortfallCp = Math.max(0, Math.round((cpNeededForShortfall - userCp) * 100) / 100);
   const hasSufficientTreasury = companyBalance === undefined || companyBalance >= amount;
 
   const handleConfirmInvestment = (shouldAutoSwap: boolean = false) => {
@@ -125,8 +131,8 @@ export const InvestModal: React.FC<InvestModalProps> = ({
       const shortfall = plan.minAmount - amount;
       setError(
         isHi
-          ? `न्यूनतम निवेश ${formatINR(plan.minAmount)} होना चाहिए। कृपया ${formatINR(shortfall)} और जोड़ें।`
-          : `Minimum investment for this plan is ${formatINR(plan.minAmount)}. Please add ${formatINR(shortfall)} more.`
+          ? `न्यूनतम निवेश ${formatGP(plan.minAmount)} होना चाहिए। कृपया ${formatGP(shortfall)} और जोड़ें।`
+          : `Minimum investment for this plan is ${formatGP(plan.minAmount)}. Please add ${formatGP(shortfall)} more.`
       );
       return;
     }
@@ -134,8 +140,8 @@ export const InvestModal: React.FC<InvestModalProps> = ({
       const excess = amount - plan.maxAmount;
       setError(
         isHi
-          ? `अधिकतम निवेश ${formatINR(plan.maxAmount)} हो सकता है। कृपया ${formatINR(excess)} कम करें।`
-          : `Maximum allowed investment for this plan is ${formatINR(plan.maxAmount)}. Please reduce by ${formatINR(excess)}.`
+          ? `अधिकतम निवेश ${formatGP(plan.maxAmount)} हो सकता है। कृपया ${formatGP(excess)} कम करें।`
+          : `Maximum allowed investment for this plan is ${formatGP(plan.maxAmount)}. Please reduce by ${formatGP(excess)}.`
       );
       return;
     }
@@ -143,17 +149,17 @@ export const InvestModal: React.FC<InvestModalProps> = ({
     if (!hasSufficientGp && !shouldAutoSwap) {
       setError(
         isHi
-          ? `अपर्याप्त GP बैलेंस। आपके पास ${userGp} GP है। योजना के लिए ${amount} GP चाहिए।`
-          : `Insufficient GP balance. You have ${userGp} GP. Required: ${amount} GP.`
+          ? `अपर्याप्त GP बैलेंस। आपके पास ${formatGP(userGp)} है। योजना के लिए ${formatGP(amount)} चाहिए।`
+          : `Insufficient GP balance. You have ${formatGP(userGp)}. Required: ${formatGP(amount)}.`
       );
       return;
     }
 
-    if (shouldAutoSwap && userCash < gpShortfall) {
+    if (shouldAutoSwap && userCp < cpNeededForShortfall) {
       setError(
         isHi
-          ? `कैश बैलेंस भी अपर्याप्त है। कृपया पहले ₹${totalShortfall} कंपनी खाते में जमा करें।`
-          : `Insufficient cash balance to swap. Please deposit ₹${totalShortfall} first.`
+          ? `मुख्य CP बैलेंस भी अपर्याप्त है। ${formatGP(gpShortfall)} के लिए ${formatCP(cpNeededForShortfall)} चाहिए। कृपया पहले ${formatINR(totalShortfallCp)} जमा करें।`
+          : `Insufficient CP balance to swap (${formatCP(cpNeededForShortfall)} needed for ${formatGP(gpShortfall)}). Please deposit ${formatINR(totalShortfallCp)} first.`
       );
       return;
     }
@@ -180,9 +186,9 @@ export const InvestModal: React.FC<InvestModalProps> = ({
       const finalPlanSnapshot = isFixedDeposit
         ? { ...plan, durationDays: fdDurationDays, dailyRoiPercent: fdAnnualRate }
         : plan;
-      onInvestSuccess(finalPlanSnapshot, amount, shouldAutoSwap ? gpShortfall : 0);
+      onInvestSuccess(finalPlanSnapshot, amount, shouldAutoSwap ? cpNeededForShortfall : 0);
       onClose();
-    }, 1000);
+    }, 900);
   };
 
   return (
@@ -197,7 +203,7 @@ export const InvestModal: React.FC<InvestModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-white">
-                {isHi ? 'योजना में निवेश करें' : 'Confirm Plan Allocation'}
+                {isHi ? 'GP से योजना में निवेश करें' : 'Confirm GP Plan Allocation'}
               </h3>
               <p className="text-[11px] text-slate-400">
                 {isHi ? plan.nameHi : plan.name}
@@ -222,15 +228,15 @@ export const InvestModal: React.FC<InvestModalProps> = ({
             <div>
               <span className="text-[11px] text-emerald-400 font-semibold block uppercase tracking-wider">
                 {isFixedDeposit
-                  ? (isHi ? 'FD वार्षिक ब्याज दर (Safety + Fixed)' : 'FD Annual Rate (Safety + Fixed)')
+                  ? (isHi ? 'FD वार्षिक ब्याज दर (GP)' : 'FD Annual Rate (GP)')
                   : isDailyDeposit
-                  ? (isHi ? 'RD वार्षिक ब्याज दर' : 'RD Annual Interest Rate')
-                  : (isHi ? 'दैनिक रिटर्न दर' : 'Daily ROI Rate')}
+                  ? (isHi ? 'RD वार्षिक ब्याज दर (GP)' : 'RD Annual Interest Rate (GP)')
+                  : (isHi ? 'दैनिक GP रिटर्न दर' : 'Daily GP ROI Rate')}
               </span>
               <span className="text-2xl font-extrabold text-white font-mono">
                 {isFixedDeposit ? (
                   <>
-                    {fdAnnualRate}% <span className="text-xs text-slate-400 font-normal">{isHi ? '/वार्षिक (बैंकों से ज़्यादा)' : '/p.a. (Beats Banks)'}</span>
+                    {fdAnnualRate}% <span className="text-xs text-slate-400 font-normal">{isHi ? '/वार्षिक' : '/p.a.'}</span>
                   </>
                 ) : isDailyDeposit ? (
                   <>
@@ -238,7 +244,7 @@ export const InvestModal: React.FC<InvestModalProps> = ({
                   </>
                 ) : (
                   <>
-                    {plan.dailyRoiPercent}% <span className="text-xs text-slate-400 font-normal">/दिन</span>
+                    {plan.dailyRoiPercent}% <span className="text-xs text-slate-400 font-normal">{isHi ? '/दिन (GP)' : '/day (GP)'}</span>
                   </>
                 )}
               </span>
@@ -290,87 +296,87 @@ export const InvestModal: React.FC<InvestModalProps> = ({
             </div>
           )}
 
-          {/* Amount Input */}
+          {/* Amount Input in GP */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
                 {isDailyDeposit
-                  ? (isHi ? 'दैनिक जमा राशि चुनें:' : 'Select Daily Deposit Amount:')
-                  : (isHi ? 'निवेश राशि चुनें:' : 'Select Investment Capital:')}
+                  ? (isHi ? 'दैनिक जमा राशि (GP में):' : 'Daily Deposit Amount (GP):')
+                  : (isHi ? 'निवेश राशि चुनें (GP में):' : 'Select Investment Capital (GP):')}
               </label>
               <div className="text-xs text-slate-400 font-mono">
-                {isHi ? 'सीमा:' : 'Limits:'} {formatINR(plan.minAmount)} - {formatINR(plan.maxAmount)}
+                {isHi ? 'सीमा:' : 'Limits:'} {formatGP(plan.minAmount)} – {plan.maxAmount >= 1000000000 ? (isHi ? 'असीमित' : 'Unlimited') : formatGP(plan.maxAmount)}
               </div>
             </div>
 
-              <>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg font-bold text-emerald-400">
-                    ₹
-                  </span>
-                  <input
-                    id="input-invest-modal-amount"
-                    type="number"
-                    min={plan.minAmount}
-                    max={plan.maxAmount}
-                    step={isDailyDeposit ? 50 : 100}
-                    value={amount}
-                    onChange={(e) => setAmount(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-9 pr-4 text-white font-mono text-xl font-bold focus:outline-none focus:border-emerald-500 transition-colors"
-                  />
-                </div>
+            <>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-xs font-extrabold text-amber-400">
+                  GP
+                </span>
+                <input
+                  id="input-invest-modal-amount"
+                  type="number"
+                  min={plan.minAmount}
+                  max={plan.maxAmount}
+                  step={isDailyDeposit ? 50 : 100}
+                  value={amount}
+                  onChange={(e) => setAmount(Number(e.target.value))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 pl-11 pr-4 text-white font-mono text-xl font-bold focus:outline-none focus:border-emerald-500 transition-colors"
+                />
+              </div>
 
-                {/* Quick Presets */}
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {Array.from(new Set([plan.minAmount, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 25000, 50000])).map((preset) => {
-                    if (preset < plan.minAmount || preset > plan.maxAmount) return null;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setAmount(preset)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all cursor-pointer ${
-                          amount === preset
-                            ? 'bg-emerald-600 text-white font-bold'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
-                        }`}
-                      >
-                        {formatINR(preset)}
-                      </button>
-                    );
-                  })}
-                </div>
-                {plan.id === 'daily-deposit' && (
-                  <div className="text-[11px] text-emerald-300/95 bg-emerald-950/40 p-2.5 rounded-lg border border-emerald-500/30 mt-2 space-y-1">
-                    <div>
-                      {isHi
-                        ? `💡 RD नियम: रोज़ ${formatINR(amount)} जमा करने पर 30 दिन में ${formatINR(monthlyPooled)} की मासिक RD किस्त बनेगी। 1 साल (360 दिन) में कुल ${formatINR(totalDeposited)} जमा होगा और लगभग ${formatINR(Math.round(totalPayout))} मिलेगा (${formatINR(Math.round(totalProfit))} फायदा)।`
-                        : `💡 RD Rule: Depositing ${formatINR(amount)}/day pools into ${formatINR(monthlyPooled)}/month RD installment. Over 1 Year (360d) you deposit ${formatINR(totalDeposited)} → ~${formatINR(Math.round(totalPayout))} payout (~${formatINR(Math.round(totalProfit))} net profit).`}
-                    </div>
-                    <div className="text-amber-300 font-semibold">
-                      {isHi
-                        ? '🔒 निकासी नियम: 1 साल (360 दिन / 12 माह) पूरे होने पर कुल जमा मूलधन + पूरा RD फायदा निकासी के लिए अनलॉक होगा।'
-                        : '🔒 Withdraw Rule: Total deposited principal + RD profit unlock strictly after 1 Year (360 days / 12 months).'}
-                    </div>
+              {/* Quick Presets */}
+              <div className="flex flex-wrap gap-2 mt-3">
+                {Array.from(new Set([plan.minAmount, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 25000, 50000])).map((preset) => {
+                  if (preset < plan.minAmount || preset > plan.maxAmount) return null;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setAmount(preset)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all cursor-pointer ${
+                        amount === preset
+                          ? 'bg-emerald-600 text-white font-bold'
+                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      {formatGP(preset)}
+                    </button>
+                  );
+                })}
+              </div>
+              {plan.id === 'daily-deposit' && (
+                <div className="text-[11px] text-emerald-300/95 bg-emerald-950/40 p-2.5 rounded-lg border border-emerald-500/30 mt-2 space-y-1">
+                  <div>
+                    {isHi
+                      ? `💡 RD नियम (GP): रोज़ ${formatGP(amount)} जमा करने पर 30 दिन में ${formatGP(monthlyPooled)} की मासिक RD किस्त बनेगी। 1 साल (360 दिन) में कुल ${formatGP(totalDeposited)} जमा होगा और लगभग ${formatGP(Math.round(totalPayout))} मिलेगा (${formatGP(Math.round(totalProfit))} फायदा)।`
+                      : `💡 RD Rule (GP): Depositing ${formatGP(amount)}/day pools into ${formatGP(monthlyPooled)}/mo RD installment. Over 1Y (360d) total deposited ${formatGP(totalDeposited)} → ~${formatGP(Math.round(totalPayout))} payout (~${formatGP(Math.round(totalProfit))} profit).`}
                   </div>
-                )}
-              </>
+                  <div className="text-amber-300 font-semibold">
+                    {isHi
+                      ? '🔒 निकासी नियम: 1 साल (360 दिन) पूर्ण होने पर एकत्रित GP को CP में बदलकर निकासी की जा सकेगी।'
+                      : '🔒 Withdraw Rule: At 1-Year (360d) maturity, convert collected GP to CP for withdrawal.'}
+                  </div>
+                </div>
+              )}
+            </>
           </div>
 
-          {/* Return Breakdown Calculations */}
+          {/* Return Breakdown Calculations (in GP) */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5 text-xs">
             {isDailyDeposit && (
               <>
                 <div className="flex justify-between text-slate-400">
-                  <span>{isHi ? `1 महीने की RD किस्त (${formatINR(amount)} × 30 दिन):` : `1 Month RD Installment (${formatINR(amount)} × 30d):`}</span>
+                  <span>{isHi ? `1 महीने की RD किस्त (${formatGP(amount)} × 30 दिन):` : `1 Month RD Installment (${formatGP(amount)} × 30d):`}</span>
                   <span className="font-mono font-bold text-emerald-300">
-                    {formatINR(monthlyPooled)} / {isHi ? 'माह' : 'mo'}
+                    {formatGP(monthlyPooled)} / {isHi ? 'माह' : 'mo'}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-400">
-                  <span>{isHi ? `1 साल में कुल जमा (${plan.durationDays} दिन × ${formatINR(amount)}):` : `1 Year Total Deposit (${plan.durationDays}d × ${formatINR(amount)}):`}</span>
+                  <span>{isHi ? `1 साल में कुल जमा (${plan.durationDays} दिन × ${formatGP(amount)}):` : `1 Year Total Deposit (${plan.durationDays}d × ${formatGP(amount)}):`}</span>
                   <span className="font-mono font-bold text-white">
-                    {formatINR(totalDeposited)}
+                    {formatGP(totalDeposited)}
                   </span>
                 </div>
               </>
@@ -380,93 +386,89 @@ export const InvestModal: React.FC<InvestModalProps> = ({
                 <span>
                   {isDailyDeposit
                     ? (isHi ? `मासिक RD ब्याज (${plan.dailyRoiPercent}% वार्षिक / 12 माह):` : `Monthly RD Interest (${plan.dailyRoiPercent}% p.a. / 12):`)
-                    : (isHi ? 'दैनिक रिटर्न (हर 24 घंटे):' : 'Daily Return Credited:')}
+                    : (isHi ? 'दैनिक रिटर्न (GP में):' : 'Daily Return Credited (GP):')}
                 </span>
                 <span className="font-mono font-bold text-emerald-400 text-right">
                   {isDailyDeposit
-                    ? `+${formatINR(month1Interest)} → +${formatINR(finalDayReturn)} / ${isHi ? 'माह' : 'mo'}`
-                    : `+${formatINR(dailyReturn)} / दिन`}
+                    ? `+${formatGP(month1Interest)} → +${formatGP(finalDayReturn)} / ${isHi ? 'माह' : 'mo'}`
+                    : `+${formatGP(dailyReturn)} / ${isHi ? 'दिन' : 'day'}`}
                 </span>
               </div>
             )}
             <div className="flex justify-between text-slate-400">
-              <span>{isHi ? 'कुल शुद्ध फायदा (Net Profit):' : 'Total Net Profit:'}</span>
+              <span>{isHi ? 'कुल शुद्ध फायदा (Net GP Profit):' : 'Total Net GP Profit:'}</span>
               <span className="font-mono font-bold text-amber-400">
-                +{formatINR(totalProfit)}
+                +{formatGP(totalProfit)}
               </span>
             </div>
             <div className="flex justify-between text-slate-400">
-              <span>{isHi ? 'अवधि व निकासी नियम:' : 'Term & Lock Rule:'}</span>
-              <span className="font-mono text-slate-200 text-right">
-                {isDailyDeposit
-                  ? (isHi ? '1 साल (12 माह RD) • 360 दिन पर कुल जमा + फायदा' : '1-Year RD (12M) • Withdraw Principal + Profit at 360d')
-                  : isFixedDeposit
-                  ? (isHi ? `${Math.round(activeDurationDays / 365)} साल (${activeDurationDays} दिन) @ ${fdAnnualRate}% • परिपक्वता निकासी` : `${Math.round(activeDurationDays / 365)}Y (${activeDurationDays}d) @ ${fdAnnualRate}% • Maturity Payout`)
-                  : (isHi ? '100% अवधि समाप्ति पर' : '100% At Maturity')}
+              <span>{isHi ? 'निकासी रूपांतरण नियम:' : 'Withdrawal Conversion:'}</span>
+              <span className="font-mono text-purple-300 text-right">
+                {isHi ? `कलेक्टेड GP → CP (1 GP = ${gpToCpRate} CP)` : `Collected GP → CP (1 GP = ${gpToCpRate} CP)`}
               </span>
             </div>
             <div className="pt-2 border-t border-slate-800 flex justify-between font-bold text-white text-sm">
               <span>
                 {isDailyDeposit
-                  ? (isHi ? '1 साल बाद लगभग मिलेगा (Maturity):' : '1-Year Maturity Payout:')
+                  ? (isHi ? '1 साल बाद कुल GP वापसी:' : '1-Year Maturity Payout (GP):')
                   : isFixedDeposit
-                  ? (isHi ? `${Math.round(activeDurationDays / 365)} साल बाद कुल मिलेगा (Maturity):` : `${Math.round(activeDurationDays / 365)}-Year Maturity Payout:`)
-                  : (isHi ? 'कुल परिपक्वता वापसी:' : 'Total Maturity Payout:')}
+                  ? (isHi ? `${Math.round(activeDurationDays / 365)} साल बाद कुल GP वापसी:` : `${Math.round(activeDurationDays / 365)}-Year Maturity Payout (GP):`)
+                  : (isHi ? 'कुल परिपक्वता वापसी (GP):' : 'Total Maturity Payout (GP):')}
               </span>
               <span className="font-mono text-emerald-400">
-                {formatINR(totalPayout)}
+                {formatGP(totalPayout)}
               </span>
             </div>
           </div>
 
-          {/* GP & Cash Balance Checker (Rule 3 & 4) */}
+          {/* GP & Cash Balance Checker */}
           <div className="p-3.5 rounded-xl border border-slate-800 bg-slate-950/80 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-400 font-medium">
                 {isHi ? 'आपका उपलब्ध GP बैलेंस:' : 'Your GP Balance:'}
               </span>
               <span className="font-mono font-bold text-amber-400 text-sm">
-                {userGp.toLocaleString('en-IN')} GP
+                {formatGP(userGp)}
               </span>
             </div>
 
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-400 font-medium">
-                {isHi ? 'वॉलेट कैश बैलेंस (स्वैप योग्य):' : 'Cash Balance (Available for Swap):'}
+                {isHi ? `मुख्य CP बैलेंस (1 CP = ${gpRate} GP):` : `Main CP Balance (1 CP = ${gpRate} GP):`}
               </span>
               <span className="font-mono font-bold text-white text-sm">
-                {formatINR(userCash)}
+                {formatCP(userCp)}
               </span>
             </div>
 
             {!hasSufficientGp && canAutoSwap && (
-              <div className="pt-2 border-t border-slate-800 text-[11px] text-amber-300 flex items-center justify-between">
+              <div className="pt-2 border-t border-slate-800 text-[11px] text-amber-300 flex items-center justify-between gap-2">
                 <span>
                   {isHi
-                    ? `⚠️ ${gpShortfall} GP की कमी है। आप कैश से स्वैप कर सकते हैं।`
-                    : `⚠️ Need ${gpShortfall} more GP. Auto-swap available from cash.`}
+                    ? `⚠️ ${formatGP(gpShortfall)} की कमी है (स्वैप लागत: ${formatCP(cpNeededForShortfall)})।`
+                    : `⚠️ Need ${formatGP(gpShortfall)} more (Auto-swap cost: ${formatCP(cpNeededForShortfall)}).`}
                 </span>
                 {onOpenSwap && (
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
-                      onOpenSwap();
+                      onOpenSwap('CASH_TO_GP');
                     }}
-                    className="text-emerald-400 hover:text-emerald-300 underline font-semibold ml-2 cursor-pointer"
+                    className="text-emerald-400 hover:text-emerald-300 underline font-semibold shrink-0 cursor-pointer"
                   >
-                    {isHi ? 'स्वैप विंडो खोलें' : 'Open Swap'}
+                    {isHi ? 'स्वैप विंडो' : 'Open Swap'}
                   </button>
                 )}
               </div>
             )}
 
             {!hasSufficientGp && !canAutoSwap && (
-              <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-rose-300">
+              <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-rose-300 gap-2">
                 <span>
                   {isHi
-                    ? `अपर्याप्त फंड। कुल कमी: ₹${totalShortfall}`
-                    : `Insufficient funds. Total shortfall: ₹${totalShortfall}`}
+                    ? `अपर्याप्त फंड। ${formatGP(gpShortfall)} के लिए ${formatINR(totalShortfallCp)} और जोड़ें`
+                    : `Insufficient funds. Deposit ${formatINR(totalShortfallCp)} more`}
                 </span>
                 <button
                   type="button"
@@ -475,43 +477,13 @@ export const InvestModal: React.FC<InvestModalProps> = ({
                     onClose();
                     onOpenDeposit();
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 cursor-pointer shadow-sm"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 cursor-pointer shadow-sm shrink-0"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
                   <span>{isHi ? '+ पैसे जोड़ें' : '+ Deposit'}</span>
                 </button>
               </div>
             )}
-          </div>
-
-          {/* Investment Protection Assurance Notice */}
-          <div className="bg-slate-950/70 p-3 rounded-xl border border-slate-800 flex items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20 shrink-0">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="block text-slate-400 text-[11px] font-medium">
-                  {isHi ? 'मूलधन सुरक्षा स्थिति:' : 'Capital Protection Status:'}
-                </span>
-                <span className="font-bold text-emerald-400 text-xs">
-                  {isHi ? '100% बीमित एवं सुरक्षित' : '100% Insured & Secured'}
-                </span>
-              </div>
-            </div>
-            <div className="text-right">
-              <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-                <Zap className="w-3 h-3" />
-                {has6hCycle
-                  ? (isHi ? 'स्वचालित 6h रिटर्न' : 'Auto 6h Returns')
-                  : isDailyDeposit
-                  ? (isHi ? `1 साल RD • ${plan.dailyRoiPercent}% वार्षिक (${plan.durationDays} दिन)` : `1Y RD • ${plan.dailyRoiPercent}% p.a. (${plan.durationDays}D)`)
-                  : (isHi ? `${Math.round(activeDurationDays / 365)} साल FD • ${fdAnnualRate}% वार्षिक` : `${Math.round(activeDurationDays / 365)}Y FD • ${fdAnnualRate}% p.a.`)}
-              </span>
-              <span className="block text-[10px] text-slate-400 mt-0.5">
-                {isHi ? 'आधिकारिक अनुबंध' : 'Official Smart Contract'}
-              </span>
-            </div>
           </div>
 
           {error && (
@@ -526,15 +498,15 @@ export const InvestModal: React.FC<InvestModalProps> = ({
             <span>
               {has6hCycle
                 ? (isHi
-                    ? 'नियम 3 व 4: प्लान केवल GP से एक्टिव होते हैं। दैनिक रिटर्न हर 6 घंटे में क्रेडिट होता है।'
-                    : 'Rules 3 & 4: Plans activate via GP. Returns credit every 6 hours automatically.')
+                    ? `नियम: प्लान केवल GP से सक्रिय होते हैं व रिटर्न GP में जमा होता है। निकासी हेतु कलेक्ट GP को CP (1 GP = ${gpToCpRate} CP) में बदलना अनिवार्य है।`
+                    : `Rule: Plans activate and accrue returns in GP. Convert collected GP to CP (1 GP = ${gpToCpRate} CP) before withdrawal.`)
                 : isDailyDeposit
                 ? (isHi
-                    ? `RD नियम: रोज़ ${formatINR(amount)} जमा होकर 30 दिन की मासिक RD किस्त बनती है (${plan.dailyRoiPercent}% वार्षिक सरल ब्याज, 1 साल में 12 किस्तें पूरी होने पर कुल जमा + फायदा निकासी)।`
-                    : `RD Rule: Daily ${formatINR(amount)} deposits pool into 30-day Monthly RD installments (${plan.dailyRoiPercent}% p.a. simple interest; full payout unlocks at 360-day / 1-year maturity).`)
+                    ? `RD नियम: रोज़ ${formatGP(amount)} जमा होकर 30 दिन की मासिक RD किस्त बनती है (${plan.dailyRoiPercent}% वार्षिक, 360 दिन में निकासी हेतु CP में बदलें)।`
+                    : `RD Rule: Daily ${formatGP(amount)} deposits pool into 30-day Monthly RD installments (${plan.dailyRoiPercent}% p.a., matures at 360d).`)
                 : (isHi
-                    ? `FD नियम (Safety + Fixed Return): ${Math.round(activeDurationDays / 365)} साल (${activeDurationDays} दिन) की अवधि पर ${fdAnnualRate}% वार्षिक गारंटीड ब्याज (बड़े बैंकों से ज़्यादा) और परिपक्वता पर कुल ${formatINR(totalPayout)} सुरक्षित निकासी।`
-                    : `FD Rule (Safety + Fixed Return): ${Math.round(activeDurationDays / 365)}Y (${activeDurationDays}d) locks at guaranteed ${fdAnnualRate}% p.a. (beating major banks) with full ${formatINR(totalPayout)} payout at maturity.`)}
+                    ? `FD नियम: ${Math.round(activeDurationDays / 365)} साल (${activeDurationDays} दिन) की अवधि पर ${fdAnnualRate}% वार्षिक ब्याज और परिपक्वता पर कुल ${formatGP(totalPayout)} प्राप्त होगा।`
+                    : `FD Rule: ${Math.round(activeDurationDays / 365)}Y (${activeDurationDays}d) locks at guaranteed ${fdAnnualRate}% p.a. with ${formatGP(totalPayout)} maturity.`)}
             </span>
           </div>
 
@@ -545,12 +517,11 @@ export const InvestModal: React.FC<InvestModalProps> = ({
           <div>
             <span className="text-[10px] text-slate-400 uppercase tracking-wider block">
               {isDailyDeposit
-                ? (isHi ? 'दैनिक जमा (GP):' : 'Daily Cost (GP):')
-                : (isHi ? 'प्लान मूल्य (GP):' : 'Plan Cost (GP):')}
+                ? (isHi ? 'दैनिक जमा (GP):' : 'Daily Stake (GP):')
+                : (isHi ? 'प्लान मूल्य (GP):' : 'Plan Stake (GP):')}
             </span>
             <span className="text-lg font-mono font-bold text-amber-400 flex items-center gap-1">
-              <span>{amount.toLocaleString('en-IN')}</span>
-              <span className="text-xs text-slate-400">GP (₹{amount.toLocaleString('en-IN')})</span>
+              <span>{formatGP(amount)}</span>
             </span>
           </div>
 
@@ -604,8 +575,8 @@ export const InvestModal: React.FC<InvestModalProps> = ({
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{isHi ? '🔄 स्वैप करें व प्लान खरीदें' : 'Swap & Invest'}</span>
+                    <Zap className="w-4 h-4" />
+                    <span>{isHi ? `🔄 ${cpNeededForShortfall.toLocaleString('en-IN')} CP स्वैप करें व प्लान लें` : `Swap ${formatCP(cpNeededForShortfall)} & Invest`}</span>
                   </>
                 )}
               </button>

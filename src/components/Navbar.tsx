@@ -19,7 +19,7 @@ import {
   CompanyTreasury,
   ActiveInvestment,
 } from '../types';
-import { formatINR } from '../utils/storage';
+import { formatINR, formatCP } from '../utils/storage';
 import { PRIMARY_COMPANY_LOGO } from '../utils/logoAssets';
 
 interface NavbarProps {
@@ -160,11 +160,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title={
                   isCompanyView
                     ? (isHi ? 'कंपनी मुख्य बैलेंस' : 'Company Main Balance')
-                    : (isHi ? 'कुल कमाई (Total Earnings)' : 'Total Earnings')
+                    : (isHi ? 'मुख्य CP बैलेंस (Main CP Balance)' : 'Main CP Balance')
                 }
               >
                 {!isCompanyView ? (
-                  <span className="text-xs sm:text-sm shrink-0 leading-none">💰</span>
+                  <span className="text-xs sm:text-sm shrink-0 leading-none">💎</span>
                 ) : (
                   <WalletIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 )}
@@ -172,19 +172,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="text-[9px] text-slate-400 block font-semibold hidden md:block">
                     {isCompanyView
                       ? (isHi ? 'कंपनी बैलेंस' : 'Company Balance')
-                      : (isHi ? 'कुल कमाई' : 'Total Earnings')}
+                      : (isHi ? 'CP बैलेंस' : 'CP Balance')}
                   </span>
                   <span className="text-[11px] sm:text-sm font-extrabold font-mono text-emerald-300 whitespace-nowrap">
-                    {formatINR(
-                      (() => {
-                        if (isCompanyView) {
-                          return treasury?.balance !== undefined ? treasury.balance : 0;
-                        }
-                        // wallet.totalEarned is already net of all withdrawals (authoritative balance)
-                        const available = (wallet?.totalEarned || 0) + (wallet?.royaltyEarned || 0);
-                        return Math.max(0, available);
-                      })()
-                    )}
+                    {isCompanyView
+                      ? formatINR(treasury?.balance !== undefined ? treasury.balance : 0)
+                      : formatCP(Math.max(0, (wallet?.cpBalance || 0) + (wallet?.cashBalance || 0)))}
                   </span>
                 </div>
               </div>

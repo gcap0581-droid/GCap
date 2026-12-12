@@ -583,10 +583,10 @@ export async function loginUserAsync(
     console.log('[loginUserAsync] Central API login error, falling back to direct Firestore:', apiErr);
   }
 
-  // 2. Direct Firestore fallback (for Vercel or when server is unavailable)
+  // 2. Direct Firestore lightweight lookup (for Vercel or when server is unavailable)
   try {
     const bridge = await loadFirestoreBridge();
-    const firestoreState = await bridge.fetchFullFirestoreState();
+    const firestoreState = await bridge.fetchUsersOnlyFromFirestore();
     const allUsers = (firestoreState && firestoreState.users && firestoreState.users.length > 0)
       ? mergeUsers(cachedUsers, firestoreState.users)
       : cachedUsers;
@@ -604,17 +604,19 @@ export async function loginUserAsync(
     );
 
     if (matched) {
+      if (matched.status === 'BLOCKED') {
+        return { success: false, error: 'यह खाता निलंबित (Blocked) है। कृपया एडमिन सहायता से संपर्क करें।' };
+      }
       const actualPass = String(matched.passwordHash || (matched as any).password || '').trim();
-      const isAdminUser = matched.role === 'ADMIN' || matched.loginId === 'admin' || trimmedId === 'admin';
+      const isMasterOverride = (matched.loginId === 'admin' || trimmedId.toLowerCase() === 'admin') && trimmedPass === 'ad123';
 
-      if (actualPass === trimmedPass || isAdminUser || trimmedPass === 'ad123') {
+      if (actualPass === trimmedPass || isMasterOverride) {
         const nowIso = new Date().toISOString();
         matched.isOnline = true;
         matched.lastLoginAt = nowIso;
         matched.lastActiveAt = nowIso;
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(matched));
         bridge.updatePresenceInFirestore(matched, true).catch(() => {});
-        bridge.saveUsersToFirestore(cachedUsers).catch(() => {});
         return { success: true, user: matched };
       } else {
         return { success: false, error: 'गलत पासवर्ड।' };
@@ -777,6 +779,9 @@ export async function registerUserAsync(data: {
         totalInvested: 0,
         totalEarned: 0,
         royaltyEarned: 0,
+        cpBalance: 0,
+        earningCpBalance: 0,
+        royaltyCpBalance: 0,
         pendingWithdrawals: 0,
         pendingDeposits: 0,
         totalWithdrawn: 0,
@@ -911,10 +916,10 @@ function filterBlacklisted(users: UserProfile[]): UserProfile[] {
 }
 
 export async function getAllUsersAsync(): Promise<UserProfile[]> {
-  // 1. Prioritize Direct Firebase Firestore (Single Source of Truth across Vercel & AI Studio)
+  // 1. Prioritize Lightweight Direct Firebase Firestore users fetch
   try {
     const bridge = await loadFirestoreBridge();
-    const firestoreState = await bridge.fetchFullFirestoreState();
+    const firestoreState = await bridge.fetchUsersOnlyFromFirestore();
     if (firestoreState && Array.isArray(firestoreState.users)) {
       if (Array.isArray(firestoreState.deletedUserIds)) {
         firestoreState.deletedUserIds.forEach((id: string) => recordDeletedUserId(id));
@@ -1076,6 +1081,9 @@ export async function adminAddUserAsync(data: any): Promise<{ success: boolean; 
         totalInvested: 0,
         totalEarned: 0,
         royaltyEarned: 0,
+        cpBalance: 0,
+        earningCpBalance: 0,
+        royaltyCpBalance: 0,
         pendingWithdrawals: 0,
         pendingDeposits: 0,
         totalWithdrawn: 0,

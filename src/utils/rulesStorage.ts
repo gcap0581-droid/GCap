@@ -21,6 +21,7 @@ export const DEFAULT_GCAP_RULES: AppRules = {
   platformName: 'GCAP GLOBAL ASSET PORTAL',
   adminTxPassword: 'adtra123',
   gpRatePerRupee: 0.98,
+  gpToCpRate: 1,
   minDeposit: 10000,
   maxDeposit: 1000000000,
   minWithdrawal: 500,
@@ -101,6 +102,9 @@ export function getStoredRules(): AppRules {
     if (rules.gpRatePerRupee === 1.0) {
       rules.gpRatePerRupee = 0.98;
     }
+    if (!rules.gpToCpRate || Number(rules.gpToCpRate) <= 0) {
+      rules.gpToCpRate = 1;
+    }
 
     // Save back to v2 storage key
     if (typeof window !== 'undefined') {
@@ -133,6 +137,7 @@ export function saveStoredRules(rules: AppRules, broadcast = false, syncToServer
     const sanitizedRules: AppRules = {
       ...DEFAULT_GCAP_RULES,
       ...rules,
+      gpToCpRate: rules.gpToCpRate && Number(rules.gpToCpRate) > 0 ? Number(rules.gpToCpRate) : 1,
       isReferralEnabled: isReferral,
       shortTerm6hRate: shortRate,
       longTerm6hRate: longRate,

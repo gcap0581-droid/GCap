@@ -326,11 +326,15 @@ function cleanDatabaseState(state: FirestoreDatabaseState): FirestoreDatabaseSta
     }
 
     // Upgrade legacy 0.16% / 0.040% short-term rules, plans, and investments to 0.164% daily (0.041% per 6h)
-    if (state.rules && (state.rules.shortTerm6hRate === 0.04 || state.rules.shortTerm6hRate === 0.040 || !state.rules.shortTerm6hRate)) {
-      state.rules = {
-        ...state.rules,
-        shortTerm6hRate: 0.041,
-      };
+    if (state.rules) {
+      const nextRules: any = { ...state.rules };
+      if (nextRules.shortTerm6hRate === 0.04 || nextRules.shortTerm6hRate === 0.040 || !nextRules.shortTerm6hRate) {
+        nextRules.shortTerm6hRate = 0.041;
+      }
+      if (!nextRules.gpToCpRate || Number(nextRules.gpToCpRate) <= 0) {
+        nextRules.gpToCpRate = 1;
+      }
+      state.rules = nextRules;
     }
 
     if (Array.isArray(state.plans)) {
@@ -840,6 +844,95 @@ export async function fetchFullFirestoreState(forceRefresh: boolean = false): Pr
   })();
 
   return inFlightFullFirestoreFetch;
+}
+
+let inFlightUsersOnlyFetch: Promise<{ users: UserProfile[]; deletedUserIds: string[] } | null> | null = null;
+let cachedUsersOnlyTs = 0;
+
+/**
+ * Lightweight Firestore fetch for Login & user-list sync (reads only users & deletedUserIds).
+ */
+export async function fetchUsersOnlyFromFirestore(
+  forceRefresh: boolean = false
+): Promise<{ users: UserProfile[]; deletedUserIds: string[] } | null> {
+  if (
+    !forceRefresh &&
+    cachedFirestoreDb &&
+    Array.isArray(cachedFirestoreDb.users) &&
+    cachedFirestoreDb.users.length > 0 &&
+    Date.now() - Math.max(Number((cachedFirestoreDb as any)._cacheTime || 0), cachedUsersOnlyTs) < 15000
+  ) {
+    return {
+      users: cachedFirestoreDb.users,
+      deletedUserIds: cachedFirestoreDb.deletedUserIds || [],
+    };
+  }
+
+  if (inFlightUsersOnlyFetch) {
+    return inFlightUsersOnlyFetch;
+  }
+
+  inFlightUsersOnlyFetch = (async () => {
+    try {
+      const firestore = getFirestoreDb();
+      if (!firestore) {
+        const offline = cachedFirestoreDb || loadOfflineDbFromLocalStorage();
+        return offline
+          ? { users: offline.users || [], deletedUserIds: offline.deletedUserIds || [] }
+          : null;
+      }
+
+      const [usersSnap, delSnap] = await Promise.all([
+        withTimeout(
+          getDocFromServer(doc(firestore, 'gcap_database', 'users')).catch(() =>
+            getDoc(doc(firestore, 'gcap_database', 'users'))
+          ),
+          3000,
+          null as any
+        ),
+        withTimeout(
+          getDocFromServer(doc(firestore, 'gcap_database', 'deletedUserIds')).catch(() =>
+            getDoc(doc(firestore, 'gcap_database', 'deletedUserIds'))
+          ),
+          2500,
+          null as any
+        ),
+      ]);
+
+      const rawUsers =
+        usersSnap && typeof usersSnap.exists === 'function' && usersSnap.exists()
+          ? usersSnap.data()?.data
+          : undefined;
+      const rawDeleted =
+        delSnap && typeof delSnap.exists === 'function' && delSnap.exists()
+          ? delSnap.data()?.data
+          : undefined;
+
+      const users: UserProfile[] = Array.isArray(rawUsers)
+        ? rawUsers.filter((u: any) => u && u.id)
+        : (cachedFirestoreDb?.users || []);
+      const deletedUserIds: string[] = Array.isArray(rawDeleted)
+        ? rawDeleted
+        : (cachedFirestoreDb?.deletedUserIds || []);
+
+      cachedUsersOnlyTs = Date.now();
+      if (cachedFirestoreDb) {
+        cachedFirestoreDb.users = users;
+        cachedFirestoreDb.deletedUserIds = deletedUserIds;
+      }
+      return { users, deletedUserIds };
+    } catch (err) {
+      console.log('[FirestoreBridge] Lightweight users fetch error:', err);
+      const offline = cachedFirestoreDb || loadOfflineDbFromLocalStorage();
+      return offline
+        ? { users: offline.users || [], deletedUserIds: offline.deletedUserIds || [] }
+        : null;
+    } finally {
+      inFlightUsersOnlyFetch = null;
+    }
+  })();
+
+  return inFlightUsersOnlyFetch;
 }
 
 /**

@@ -238,11 +238,11 @@ export const BackupDetailModal: React.FC<BackupDetailModalProps> = ({
 
                 <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
                   <div className="flex items-center justify-between text-slate-400 text-xs mb-1">
-                    <span>{isHi ? 'वॉलेट कैश' : 'Wallet Cash'}</span>
+                    <span>{isHi ? 'मुख्य CP / कैश' : 'Main CP / Cash'}</span>
                     <Wallet className="w-4 h-4 text-blue-400" />
                   </div>
                   <p className="text-lg font-bold font-mono text-blue-300">
-                    {formatINR(backup.payload.wallet.cashBalance)}
+                    {((backup.payload.wallet.cpBalance || 0) + (backup.payload.wallet.cashBalance || 0)).toLocaleString('en-IN')} CP
                   </p>
                   <p className="text-[10px] text-slate-400">
                     {backup.payload.transactions.length} {isHi ? 'लेन-देन दर्ज' : 'txns recorded'}

@@ -110,9 +110,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   // KYC Section Accordion Toggle
   const [showKycSection, setShowKycSection] = useState(false);
 
-  // Sync users on mount
+  // Sync users asynchronously after first paint so login form stays 100% responsive
   React.useEffect(() => {
-    authStorage.syncUsersWithServer();
+    const timer = setTimeout(() => {
+      authStorage.syncUsersWithServer().catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
   }, []);
 
   // Countdown timer for Phone OTP Resend
@@ -186,24 +189,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     agreeTerms
   );
 
-  const handleLoginIdChange = async (newId: string) => {
+  const handleLoginIdChange = (newId: string) => {
     setLoginId(newId);
     setErrorMessage('');
-    const trimmedId = newId.trim();
-    if (!trimmedId) {
-      setIsIdValid(false);
-      return;
-    }
-    const allUsers = await authStorage.getAllUsersAsync();
-    const isValid = allUsers.some(u => 
-      u.loginId === trimmedId || 
-      (u.phone && u.phone.replace(/[^0-9]/g, '').slice(-10) === trimmedId.replace(/[^0-9]/g, '').slice(-10))
-    ) || trimmedId.toLowerCase() === 'admin';
-    setIsIdValid(isValid);
+    setIsIdValid(newId.trim().length >= 2);
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setErrorMessage('');
 
     const trimmedLogin = loginId.trim();
@@ -219,8 +213,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       return;
     }
 
-    const cleanDigits = trimmedLogin.replace(/[^0-9]/g, '');
-    const clean10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
     const isMasterAdmin = trimmedLogin.toLowerCase() === 'admin';
     const isMasterPass = trimmedPass === 'ad123';
 
@@ -253,25 +245,39 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         sessionStorage.setItem(authStorage.AUTH_USER_KEY, JSON.stringify(adminUser));
       } catch (_) {}
 
-      // Inform parent and enter dashboard
       onLoginSuccess(adminUser);
       return;
     }
 
-    // Standard user login
+    // Standard / Branch / Staff user login with hard safety timeout
     setIsLoading(true);
 
     try {
-      const res = await authStorage.loginUserAsync(loginId, password);
-      setIsLoading(false);
+      const timeoutPromise = new Promise<{ success: false; error: string }>((resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              success: false,
+              error: isHi
+                ? 'सर्वर से कनेक्ट होने में समय लग रहा है। कृपया पुनः प्रयास करें।'
+                : 'Server response timed out. Please try again.',
+            }),
+          9000
+        )
+      );
+      const res = await Promise.race([
+        authStorage.loginUserAsync(trimmedLogin, trimmedPass),
+        timeoutPromise,
+      ]);
       if (res.success && res.user) {
         onLoginSuccess(res.user);
       } else {
         setErrorMessage(res.error || (isHi ? 'लॉगिन विफल रहा' : 'Login failed'));
       }
     } catch {
-      setIsLoading(false);
       setErrorMessage(isHi ? 'लॉगिन त्रुटि हुई। कृपया पुनः प्रयास करें।' : 'Login error. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -470,7 +476,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   return (
     <div className="w-full min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-100 flex flex-col justify-start selection:bg-emerald-500 selection:text-white">
       {/* Top Header */}
-      <header className="border-b border-amber-500/30 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 backdrop-blur-xl sticky top-0 z-30 shadow-2xl shrink-0 w-full">
+      <header className="border-b border-amber-500/30 bg-slate-950/95 sticky top-0 z-30 shadow-xl shrink-0 w-full">
         <div className="w-full px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0 flex-1">
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-yellow-400 to-emerald-500 p-0.5 flex items-center justify-center shadow-2xl shadow-amber-500/30 shrink-0">
@@ -617,7 +623,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           {/* Right Login / Register Card (Full-width responsive on mobile) */}
           <div className="lg:col-span-6 w-full max-w-md mx-auto">
-            <div className="bg-slate-900/90 sm:bg-slate-900/60 border border-slate-800 rounded-2xl p-4 sm:p-7 shadow-2xl shadow-black/80 backdrop-blur-md relative overflow-hidden">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-7 shadow-2xl shadow-black/80 relative overflow-hidden">
               
               {/* Decorative top accent line */}
               <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 via-emerald-400 to-teal-400"></div>
@@ -689,7 +695,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         <User className="w-4 h-4" />
                       </div>
                       <input
-                        type="search"
+                        type="text"
                         inputMode="text"
                         name="q_acc_code"
                         autoComplete="off"
@@ -701,14 +707,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         autoCorrect="off"
                         autoCapitalize="none"
                         spellCheck={false}
-                        readOnly={!isIdActive}
-                        onFocus={() => setIsIdActive(true)}
-                        onTouchStart={() => setIsIdActive(true)}
                         required
                         value={loginId}
                         onChange={(e) => handleLoginIdChange(e.target.value)}
                         placeholder={isHi ? 'मोबाइल नंबर या यूजर आईडी' : 'Enter Mobile Number or User ID'}
-                        className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+                        className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors font-mono"
                       />
                     </div>
                   </div>
@@ -725,26 +728,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         <Lock className="w-4 h-4" />
                       </div>
                       <input
-                        type="search"
+                        type={showPassword ? 'text' : 'password'}
                         name="q_sec_token"
-                        autoComplete="off"
+                        autoComplete="current-password"
                         data-lpignore="true"
                         data-1p-ignore="true"
                         data-bwignore="true"
                         data-form-type="other"
-                        aria-autocomplete="none"
                         autoCorrect="off"
                         autoCapitalize="none"
                         spellCheck={false}
-                        readOnly={!isPassActive}
-                        onFocus={() => setIsPassActive(true)}
-                        onTouchStart={() => setIsPassActive(true)}
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder={isHi ? 'पासवर्ड दर्ज करें' : 'Enter password'}
-                        style={{ WebkitTextSecurity: showPassword ? 'none' : 'disc' } as any}
-                        className="w-full pl-10 pr-10 py-3 bg-slate-950 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+                        className="w-full pl-10 pr-10 py-3 bg-slate-950 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors font-mono"
                       />
                       <button
                         type="button"
@@ -759,14 +757,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   {/* Action Buttons */}
                   <div className="pt-2">
                     {(() => {
-                      const isLoginReady = Boolean(isIdValid && password.trim().length >= 4);
+                      const isLoginReady = Boolean(loginId.trim().length >= 2 && password.trim().length >= 4);
                       return (
                         <button
                           type="button"
                           onClick={handleLoginSubmit}
                           id="btn-submit-login"
-                          /* Testing edit */
-                          disabled={!isLoginReady}
+                          disabled={!isLoginReady || isLoading}
                           className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg transition-all ${
                             isLoginReady && !isLoading
                               ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/20 active:scale-[0.99] cursor-pointer ring-2 ring-emerald-400/50'

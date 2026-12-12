@@ -45,7 +45,7 @@ import {
   ViewMode,
   CompanyTreasury,
 } from '../types';
-import { formatINR } from '../utils/storage';
+import { formatINR, formatCP } from '../utils/storage';
 import { PRIMARY_COMPANY_LOGO } from '../utils/logoAssets';
 import { OFFICIAL_APK_DOWNLOAD_URL } from '../utils/apkConfig';
 
@@ -258,10 +258,12 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         <div className="px-4 py-3 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-slate-900 border-b border-slate-800 flex items-center justify-between">
           <div>
             <div className="text-[11px] text-slate-400 font-medium">
-              {isAdmin ? (isHi ? 'कंपनी मुख्य बैलेंस:' : 'Main Balance:') : (isHi ? 'वॉलेट कैश बैलेंस:' : 'Cash Balance:')}
+              {isAdmin ? (isHi ? 'कंपनी मुख्य बैलेंस:' : 'Main Balance:') : (isHi ? 'मुख्य CP बैलेंस:' : 'Main CP Balance:')}
             </div>
             <div className="text-lg font-black text-emerald-400 font-mono">
-              {formatINR(isAdmin ? (treasury?.balance !== undefined ? treasury.balance : (wallet?.cashBalance || 0)) : (wallet?.cashBalance || 0))}
+              {isAdmin
+                ? formatINR(treasury?.balance !== undefined ? treasury.balance : (wallet?.cashBalance || 0))
+                : formatCP(Math.max(0, (wallet?.cpBalance || 0) + (wallet?.cashBalance || 0)))}
             </div>
           </div>
           <button
