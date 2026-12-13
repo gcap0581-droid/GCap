@@ -30,9 +30,11 @@ import {
   User,
   Bot,
   BookOpen,
+  Smartphone,
 } from 'lucide-react';
 import { Language, UserProfile, Wallet, DesktopCategoryTab, CompanyTreasury, ActiveInvestment } from '../types';
 import { formatINR, formatCP } from '../utils/storage';
+import { OFFICIAL_APK_DOWNLOAD_URL } from '../utils/apkConfig';
 
 interface AndroidFrameProps {
   children: React.ReactNode;
@@ -138,8 +140,9 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
         {/* Left: Mobile Drawer / Menu Icon + Brand + Back button */}
         <div className="flex items-center gap-2">
           {currentUser && (
-            (currentUser.role === 'ADMIN' || currentUser.role === 'STAFF') ? (
+            <div className="flex items-center gap-1.5">
               <button
+                id="btn-mobile-menu-trigger"
                 onClick={() => {
                   if (onOpenMenuDrawer) {
                     onOpenMenuDrawer();
@@ -147,29 +150,23 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                     setIsMobileMenuOpen(true);
                   }
                 }}
-                className="w-10 h-10 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm"
-                title={isHi ? 'एडमिन मेन्यू खोलें (3-लाइन मेन्यू)' : 'Open Admin Menu (Hamburger)'}
+                className="w-9 h-9 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-500/35 text-amber-400 flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm"
+                title={isHi ? 'मुख्य मेन्यू खोलें' : 'Open Menu'}
               >
                 <Menu className="w-5 h-5 text-amber-400" />
               </button>
-            ) : activeTab !== 'dashboard' ? (
-              <button
-                onClick={() => onGoHome ? onGoHome() : onTabChange('dashboard')}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-all cursor-pointer active:scale-95 shadow-sm"
-                title={isHi ? 'मुख्य स्क्रीन पर वापस जाएं' : 'Back to Home'}
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{isHi ? 'वापस' : 'Back'}</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => setIsMobileMenuOpen(true)}
-                className="p-1.5 rounded-lg bg-slate-800 text-amber-400 hover:bg-slate-700 transition-colors cursor-pointer"
-                title={isHi ? 'मेन्यू खोलें' : 'Open Menu'}
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-            )
+
+              {activeTab !== 'dashboard' && activeTab !== 'OVERVIEW' && (
+                <button
+                  onClick={() => onGoHome ? onGoHome() : onTabChange('dashboard')}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-all cursor-pointer active:scale-95 shadow-sm"
+                  title={isHi ? 'मुख्य स्क्रीन पर वापस जाएं' : 'Back to Home'}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{isHi ? 'वापस' : 'Back'}</span>
+                </button>
+              )}
+            </div>
           )}
 
           {/* GCap Brand Text - Click navigates to Home Page */}
@@ -509,7 +506,7 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                     >
                       <span className="flex items-center gap-2">
                         <Layers className="w-3.5 h-3.5 text-amber-400" />
-                        <span>{isHi ? 'उपलब्ध निवेश प्लान्स' : 'All Investment Plans'}</span>
+                        <span>{isHi ? 'सुपर निवेश प्लान्स (सभी प्लान)' : 'Super Investment Plans'}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                     </button>
@@ -578,7 +575,7 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
                       >
                         <span className="flex items-center gap-2">
-                          <ArrowDownToLine className="w-3.5 h-3.5 text-purple-400" />
+                          <ArrowDownToLine className="w-3.5 h-3.5 text-sky-400" />
                           <span>{isHi ? 'निकासी अनुरोध' : 'Withdrawal Request'}</span>
                         </span>
                         <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
@@ -612,7 +609,7 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                     >
                       <span className="flex items-center gap-2">
                         <Receipt className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>{isHi ? 'पासबुक व स्टेटमेंट' : 'Wallet & Passbook'}</span>
+                        <span>{isHi ? 'वॉलेट लेजर व पासबुक' : 'Wallet Ledger & Passbook'}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                     </button>
@@ -665,10 +662,10 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                     </button>
                   </div>
 
-                  {/* Category 4: Account & Referrals */}
+                  {/* Category 4: Profile & Referral */}
                   <div className="pt-2 border-t border-slate-800/80 space-y-1">
-                    <div className="text-[11px] font-bold text-purple-400 px-2 py-0.5">
-                      {isHi ? 'खाता, प्रोफाइल व रेफरल' : 'Account & Referrals'}
+                    <div className="text-[11px] font-bold text-amber-400 px-2 py-0.5">
+                      {isHi ? 'प्रोफाइल, सुरक्षा व रेफरल' : 'Profile & Referral'}
                     </div>
                     {onOpenProfile && (
                       <button
@@ -680,8 +677,8 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
                       >
                         <span className="flex items-center gap-2">
-                          <User className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>{isHi ? 'प्रोफ़ाइल व बैंक विवरण' : 'Profile & Bank Details'}</span>
+                          <User className="w-3.5 h-3.5 text-amber-400" />
+                          <span>{isHi ? 'प्रोफ़ाइल, बैंक व पासवर्ड' : 'Profile, Bank & Password'}</span>
                         </span>
                         <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                       </button>
@@ -718,6 +715,25 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
                         <ChevronRight className="w-3.5 h-3.5 text-amber-400" />
                       </button>
                     )}
+                  </div>
+
+                  {/* Category 5: Official Media & APK */}
+                  <div className="pt-2 border-t border-slate-800/80 space-y-1">
+                    <div className="text-[11px] font-bold text-sky-400 px-2 py-0.5">
+                      {isHi ? 'आधिकारिक मीडिया व ऐप्स' : 'Media, App & Website'}
+                    </div>
+                    <a
+                      href={OFFICIAL_APK_DOWNLOAD_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800/70 text-slate-200 flex items-center justify-between"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Smartphone className="w-3.5 h-3.5 text-sky-400" />
+                        <span>{isHi ? 'एंड्रॉइड APK डाउनलोड (.apk)' : 'Download Android APK (.apk)'}</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                    </a>
                   </div>
                 </div>
               )}

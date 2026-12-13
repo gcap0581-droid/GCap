@@ -1,72 +1,111 @@
 import React, { useState, useEffect } from 'react';
 import {
-  TrendingUp,
-  Tag,
   ShieldCheck,
   ChevronRight,
   Flame,
-  ArrowDownToLine,
-  PlusCircle,
   Clock,
-  Sparkles,
   Percent,
 } from 'lucide-react';
-import { Language, Wallet } from '../types';
-import { formatCP } from '../utils/storage';
+import { Language, Wallet, InvestmentPlan } from '../types';
+import { getStoredPlans } from '../utils/plansStorage';
 
 interface EcommerceBannerProps {
   language: Language;
   wallet?: Wallet | null;
+  plans?: InvestmentPlan[];
   onNavigateTab: (tab: 'dashboard' | 'plans' | 'investments' | 'wallet' | 'calculator' | 'rules') => void;
   onOpenDeposit: () => void;
-  onOpenWithdraw: () => void;
+  onOpenWithdraw?: () => void;
   onSelectPlanByName?: (planName: string) => void;
 }
 
 export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
   language,
-  wallet,
+  plans,
   onNavigateTab,
   onOpenDeposit,
-  onOpenWithdraw,
 }) => {
   const isHi = language === 'hi';
   const [activeSlide, setActiveSlide] = useState(0);
 
-  const deals = [
-    {
-      id: 'deal-short-term',
-      tag: isHi ? '⚡ शॉर्ट टर्म निवेश प्लान (641 दिन)' : '⚡ SHORT TERM INVESTMENT PLAN (641 DAYS)',
-      tagColor: 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 font-black',
-      title: isHi ? 'शॉर्ट टर्म प्लान (641D लॉक) • हर 6 घंटे 0.041% GP' : 'Short Term Plan (641D Lock) • 0.041% GP Every 6h',
-      desc: isHi
-        ? 'न्यूनतम ₹1,00,000 • हर 6h में 0.041% GP ऑटो-क्रेडिट • परिपक्वता पर पूरा मूलधन वापसी'
-        : 'Min ₹1,00,000 • 0.041% GP auto-credited every 6h • Full Principal return at maturity',
-      badgeText: '0.164%/DAY',
-      badgeSub: isHi ? '641 दिन लॉक' : '641-Day Maturity',
-      ctaText: isHi ? 'शॉर्ट टर्म प्लान चुनें' : 'View Short Term Plan',
+  const activePlans = plans && plans.length > 0 ? plans : getStoredPlans();
+
+  interface DealItem {
+    id: string;
+    tag: string;
+    tagColor: string;
+    title: string;
+    desc: string;
+    badgeText: string;
+    badgeSub: string;
+    ctaText: string;
+    targetTab: 'dashboard' | 'plans' | 'investments' | 'wallet' | 'calculator' | 'rules';
+    action?: () => void;
+    gradient: string;
+    middleFeature: string;
+  }
+
+  const planDeals: DealItem[] = activePlans.map((plan) => {
+    const isShort = plan.id === 'short-term' || plan.durationDays === 641;
+    const isLong = plan.id === 'long-term' || plan.durationDays === 365;
+    const isDaily = plan.id === 'daily-deposit' || plan.durationDays === 360;
+    const isFd = plan.id === 'fixed-deposit' || plan.durationDays === 1825;
+
+    let tagColor = 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black';
+    let gradient = 'from-amber-950/40 via-slate-900/95 to-slate-950 border-amber-500/35';
+    let badgeText = `${(plan.dailyRoiPercent || 0).toFixed(2)}%/DAY`;
+    let badgeSub = isHi ? `${plan.durationDays} दिन प्लान` : `${plan.durationDays}-Day Plan`;
+    let middleFeature = isHi ? 'हर 6h में रिटर्न' : 'Every 6h';
+
+    if (isShort) {
+      tagColor = 'bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-400 text-slate-950 font-black';
+      gradient = 'from-amber-950/45 via-slate-900/95 to-slate-950 border-amber-500/45';
+      badgeText = isHi ? `हर 6h GP` : `0.041%/6h GP`;
+      badgeSub = isHi ? `${plan.durationDays} दिन लॉक` : `${plan.durationDays}-Day Maturity`;
+      middleFeature = isHi ? 'हर 6h में रिटर्न' : 'Every 6h';
+    } else if (isLong) {
+      tagColor = 'bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500 text-slate-950 font-black';
+      gradient = 'from-emerald-950/45 via-slate-900/95 to-slate-950 border-emerald-500/40';
+      badgeText = isHi ? `रॉयल्टी पाथ` : `Royalty Path`;
+      badgeSub = isHi ? `${plan.durationDays} दिन + रॉयल्टी` : `${plan.durationDays}D + Royalty`;
+      middleFeature = isHi ? 'हर 6h में रिटर्न' : 'Every 6h';
+    } else if (isDaily) {
+      tagColor = 'bg-gradient-to-r from-sky-400 via-cyan-300 to-blue-400 text-slate-950 font-black';
+      gradient = 'from-sky-950/45 via-slate-900/95 to-slate-950 border-sky-500/40';
+      badgeText = isHi ? `मासिक RD` : `Monthly RD`;
+      badgeSub = isHi ? `₹50-₹1k रोज़` : `Daily RD Plan`;
+      middleFeature = isHi ? '6.67% वार्षिक सरल ब्याज (RD)' : '6.67% p.a. RD';
+    } else if (isFd) {
+      tagColor = 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-slate-950 font-black';
+      gradient = 'from-blue-950/40 via-slate-900/95 to-slate-950 border-amber-500/35';
+      badgeText = `${plan.dailyRoiPercent}% p.a.`;
+      badgeSub = isHi ? `सावधि जमा FD` : `Fixed Deposit`;
+      middleFeature = isHi ? '7.5% वार्षिक फिक्स्ड रिटर्न' : '7.5% p.a. Fixed Return';
+    }
+
+    return {
+      id: `plan-deal-${plan.id}`,
+      tag: isHi ? `⚡ ${plan.nameHi || plan.name}` : `⚡ ${plan.name}`,
+      tagColor,
+      title: isHi ? `${plan.nameHi || plan.name} • ${plan.payoutFrequencyHi || plan.tagHi}` : `${plan.name} • ${plan.tag}`,
+      desc: isHi ? plan.descriptionHi : plan.description,
+      badgeText,
+      badgeSub,
+      ctaText: isHi ? 'प्लान चुनें' : 'Select Plan',
       targetTab: 'plans' as const,
-      gradient: 'from-amber-600/30 via-slate-900/90 to-emerald-950/40 border-amber-500/40',
-    },
-    {
-      id: 'deal-long-term',
-      tag: isHi ? '👑 लॉन्ग टर्म निवेश व रॉयल्टी प्लान (365 दिन)' : '👑 LONG TERM & ROYALTY PLAN (365 DAYS)',
-      tagColor: 'bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-black',
-      title: isHi ? 'लॉन्ग टर्म प्लान (365D लॉक) • हर 6 घंटे 0.033% GP' : 'Long Term Plan (365D Lock) • 0.033% GP Every 6h',
-      desc: isHi
-        ? 'सीमा ₹10,000 - ₹1,00,000 • 365D पर मूलधन वापसी या 1461D रॉयल्टी पाथवे विकल्प'
-        : 'Limit ₹10k - ₹1L • 365-day exit or 1461-day Royalty Pathway options',
-      badgeText: '0.132%/DAY',
-      badgeSub: isHi ? '365 दिन + रॉयल्टी' : '365D + Royalty',
-      ctaText: isHi ? 'लॉन्ग टर्म प्लान चुनें' : 'View Long Term Plan',
-      targetTab: 'plans' as const,
-      gradient: 'from-emerald-600/30 via-slate-900/90 to-teal-950/40 border-emerald-500/40',
-    },
+      action: () => onNavigateTab('plans'),
+      gradient,
+      middleFeature,
+    };
+  });
+
+  const deals: DealItem[] = [
+    ...planDeals,
     {
       id: 'deal-deposit',
       tag: isHi ? '⚡ इंस्टेंट UPI (केवल 2% शुल्क)' : '⚡ INSTANT UPI 2% FEE ONLY',
-      tagColor: 'bg-gradient-to-r from-cyan-400 to-blue-400 text-slate-950 font-black',
-      title: isHi ? 'केवल 2% शुल्क पर मिनटों में पैसे जोड़ें' : 'Instant UPI & QR Deposit (2% Fee Only)',
+      tagColor: 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 font-black',
+      title: isHi ? 'केवल 2% शुल्क पर तत्काल पैसे जोड़ें' : 'Instant UPI & QR Deposit (2% Fee Only)',
       desc: isHi
         ? 'PhonePe, Google Pay, Paytm व सभी UPI ऐप्स से डायरेक्ट जमा • 100% सुरक्षित'
         : 'Instant deposit via PhonePe, GPay, Paytm & UPI with 100% security',
@@ -75,7 +114,8 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
       ctaText: isHi ? 'पैसे जोड़ें (Deposit)' : 'Add Funds Now',
       targetTab: 'wallet' as const,
       action: onOpenDeposit,
-      gradient: 'from-cyan-600/30 via-slate-900/90 to-blue-950/40 border-cyan-500/40',
+      gradient: 'from-amber-950/40 via-slate-900/95 to-slate-950 border-amber-500/40',
+      middleFeature: isHi ? 'तत्काल UPI क्रेडिट' : 'Instant UPI Credit',
     },
   ];
 
@@ -134,11 +174,11 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
               </span>
               <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
                 <Flame className="w-3 h-3 text-amber-400" />
-                {isHi ? 'हर 6h में रिटर्न' : 'Every 6h'}
+                {currentDeal.middleFeature}
               </span>
               <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
                 <Percent className="w-3 h-3 text-cyan-400" />
-                {isHi ? '0% निकासी शुल्क' : '0% Fee'}
+                {isHi ? '2% निकासी शुल्क' : '2% Fee'}
               </span>
             </div>
           </div>
@@ -162,7 +202,7 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
                   onNavigateTab(currentDeal.targetTab);
                 }
               }}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-lg shadow-amber-950/30 transition-all cursor-pointer active:scale-95"
+              className="gcap-btn-gold px-4 py-2 font-black text-xs flex items-center gap-1.5 shadow-lg active:scale-95"
             >
               <span>{currentDeal.ctaText}</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -184,98 +224,7 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
           ))}
         </div>
       </div>
-
-      {/* Category Quick Tiles Bar */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-2.5">
-        {[
-          {
-            id: 'plans',
-            title: isHi ? 'सुपर प्लान्स' : 'Super Plans',
-            sub: isHi ? '641D / 365D' : 'Daily ROI',
-            icon: Flame,
-            badge: 'HOT',
-            color: 'from-amber-500/20 via-slate-900/90 to-slate-950/90 border-amber-500/40 text-amber-400',
-            badgeBg: 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950',
-            action: () => onNavigateTab('plans'),
-          },
-          {
-            id: 'investments',
-            title: isHi ? 'माई पोर्टफोलियो' : 'My Portfolio',
-            sub: isHi ? 'सक्रिय निवेश' : 'Active Growth',
-            icon: TrendingUp,
-            badge: 'LIVE',
-            color: 'from-emerald-500/20 via-slate-900/90 to-slate-950/90 border-emerald-500/40 text-emerald-400',
-            badgeBg: 'bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950',
-            action: () => onNavigateTab('investments'),
-          },
-          {
-            id: 'deposit',
-            title: isHi ? 'पैसे जोड़ें' : 'Add Funds',
-            sub: isHi ? 'Instant UPI' : '0% Charge',
-            icon: PlusCircle,
-            badge: '0% FEE',
-            color: 'from-cyan-500/20 via-slate-900/90 to-slate-950/90 border-cyan-500/40 text-cyan-400',
-            badgeBg: 'bg-gradient-to-r from-cyan-400 to-blue-400 text-slate-950',
-            action: onOpenDeposit,
-          },
-          {
-            id: 'withdraw',
-            title: isHi ? 'निकासी' : 'Withdraw',
-            sub: isHi ? 'सीधे बैंक / UPI' : 'Instant Payout',
-            icon: ArrowDownToLine,
-            badge: 'FAST',
-            color: 'from-purple-500/20 via-slate-900/90 to-slate-950/90 border-purple-500/40 text-purple-300',
-            badgeBg: 'bg-gradient-to-r from-purple-500 to-pink-500 text-white',
-            action: onOpenWithdraw,
-          },
-          {
-            id: 'calculator',
-            title: isHi ? 'कैलकुलेटर' : 'Calculator',
-            sub: isHi ? 'मुनाफा गिनें' : 'Check Returns',
-            icon: Sparkles,
-            badge: 'ROI',
-            color: 'from-teal-500/20 via-slate-900/90 to-slate-950/90 border-teal-500/40 text-teal-400',
-            badgeBg: 'bg-teal-500/20 text-teal-300 border border-teal-500/40',
-            action: () => onNavigateTab('calculator'),
-          },
-          {
-            id: 'wallet',
-            title: isHi ? 'वॉलेट लेजर' : 'Passbook',
-            sub: formatCP(Math.max(0, (wallet?.cpBalance || 0) + (wallet?.cashBalance || 0))),
-            icon: Tag,
-            badge: 'LEDGER',
-            color: 'from-indigo-500/20 via-slate-900/90 to-slate-950/90 border-indigo-500/40 text-indigo-400',
-            badgeBg: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40',
-            action: () => onNavigateTab('wallet'),
-          },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              onClick={item.action}
-              className={`p-3 rounded-2xl bg-gradient-to-b ${item.color} border shadow-lg hover:shadow-xl transition-all duration-200 cursor-pointer text-left flex flex-col justify-between group relative overflow-hidden active:scale-95`}
-            >
-              <div className="flex items-center justify-between w-full mb-1.5">
-                <div className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 text-white group-hover:scale-105 transition-transform shadow-inner">
-                  <Icon className="w-4 h-4" />
-                </div>
-                <span className={`text-[8px] sm:text-[9px] font-black px-2 py-0.5 rounded-full font-mono shadow-sm ${item.badgeBg}`}>
-                  {item.badge}
-                </span>
-              </div>
-              <div>
-                <div className="font-extrabold text-white text-xs sm:text-sm tracking-tight truncate font-display">
-                  {item.title}
-                </div>
-                <div className="text-[10px] text-slate-400 font-medium truncate mt-0.5">
-                  {item.sub}
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 };
+

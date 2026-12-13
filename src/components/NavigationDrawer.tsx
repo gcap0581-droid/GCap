@@ -590,13 +590,13 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               }> = [
                 {
                   key: 'INVESTMENTS',
-                  title: isHi ? 'निवेश व कैलकुलेटर' : 'Investments & Yield',
+                  title: isHi ? 'निवेश व पोर्टफोलियो' : 'Investments & Portfolio',
                   icon: Layers,
                   accentClass: 'text-amber-400',
                   items: [
                     {
                       id: 'dashboard',
-                      label: isHi ? 'मुख्य डैशबोर्ड' : 'Home Dashboard',
+                      label: isHi ? 'मुख्य होम डैशबोर्ड' : 'Home Dashboard',
                       icon: TrendingUp,
                       isActive: activeTab === 'dashboard',
                       onClick: () => {
@@ -606,9 +606,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                     },
                     {
                       id: 'plans',
-                      label: isHi ? 'सभी निवेश प्लान्स' : 'All Investment Plans',
+                      label: isHi ? 'सुपर निवेश प्लान्स (सभी प्लान)' : 'Super Investment Plans',
                       icon: Layers,
-                      meta: '1.8%–3.5%',
+                      meta: '641D / 365D',
                       isActive: activeTab === 'plans',
                       onClick: () => {
                         onSelectTab('plans');
@@ -619,7 +619,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                       id: 'investments',
                       label: isHi ? 'माई सक्रिय पोर्टफोलियो' : 'My Active Portfolio',
                       icon: BarChart3,
-                      meta: isHi ? 'लाइव' : 'Live',
+                      meta: isHi ? 'सक्रिय निवेश' : 'Active Growth',
                       isActive: activeTab === 'investments',
                       onClick: () => {
                         onSelectTab('investments');
@@ -630,6 +630,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                       id: 'calculator',
                       label: isHi ? 'दैनिक ROI कैलकुलेटर' : 'Daily ROI Calculator',
                       icon: Calculator,
+                      meta: isHi ? 'मुनाफा गिनें' : 'Check Returns',
                       isActive: activeTab === 'calculator',
                       onClick: () => {
                         onSelectTab('calculator');
@@ -640,15 +641,15 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 },
                 {
                   key: 'WALLET',
-                  title: isHi ? 'वॉलेट व बैंकिंग' : 'Wallet & Banking',
+                  title: isHi ? 'वॉलेट, जमा व निकासी' : 'Wallet & Banking',
                   icon: WalletIcon,
                   accentClass: 'text-emerald-400',
                   items: [
                     {
                       id: 'deposit',
-                      label: isHi ? 'पैसे जोड़ें (UPI / QR)' : 'Deposit Funds (UPI/QR)',
+                      label: isHi ? 'पैसे जोड़ें (Deposit Funds)' : 'Deposit Funds (UPI/QR)',
                       icon: PlusCircle,
-                      meta: isHi ? '0% शुल्क' : '0% Fee',
+                      meta: isHi ? 'Instant UPI' : '0% Fee',
                       onClick: () => {
                         onClose();
                         onOpenDeposit();
@@ -656,9 +657,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                     },
                     {
                       id: 'withdraw',
-                      label: isHi ? 'निकासी अनुरोध' : 'Withdrawal Request',
+                      label: isHi ? 'निकासी अनुरोध (Withdraw)' : 'Withdrawal Request',
                       icon: ArrowDownToLine,
-                      meta: '24x7',
+                      meta: isHi ? 'सीधे बैंक / UPI' : 'Bank/UPI',
                       onClick: () => {
                         onClose();
                         onOpenWithdraw();
@@ -676,8 +677,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                     },
                     {
                       id: 'wallet',
-                      label: isHi ? 'पासबुक व लेनदेन इतिहास' : 'Passbook & Ledger',
+                      label: isHi ? 'वॉलेट लेजर व पासबुक' : 'Wallet Ledger & Passbook',
                       icon: Receipt,
+                      meta: isHi ? 'लेजर स्टेटमेंट' : 'Passbook',
                       isActive: activeTab === 'wallet',
                       onClick: () => {
                         onSelectTab('wallet');
@@ -688,71 +690,23 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 },
                 {
                   key: 'DOCUMENTS',
-                  title: isHi ? 'दस्तावेज़, नियम व गाइड्स' : 'Documents, Rules & Guides',
+                  title: isHi ? 'कानूनी नीतियां व ई-बुक' : 'Legal, Rules & E-Book',
                   icon: ShieldCheck,
                   accentClass: 'text-teal-400',
                   items: [
                     {
                       id: 'rules',
-                      label: isHi ? 'आधिकारिक नियम व शर्तें' : 'Official Rules & Policies',
+                      label: isHi ? 'आधिकारिक नियम व नीतियां' : 'Official Rules & Policies',
                       icon: FileText,
                       onClick: () => {
                         onClose();
                         onOpenRules();
                       },
                     },
-                    ...(onOpenGuides
-                      ? [
-                          {
-                            id: 'guide-short',
-                            label: isHi ? '641D शॉर्ट टर्म गाइड' : '641D Short Term Guide',
-                            icon: Zap,
-                            meta: 'PDF',
-                            onClick: () => {
-                              onClose();
-                              onOpenGuides('SHORT_TERM');
-                            },
-                          },
-                          {
-                            id: 'guide-long',
-                            label: isHi ? '365D लॉन्ग टर्म गाइड' : '365D Long Term Guide',
-                            icon: TrendingUp,
-                            meta: 'PDF',
-                            onClick: () => {
-                              onClose();
-                              onOpenGuides('LONG_TERM');
-                            },
-                          },
-                          {
-                            id: 'guide-tds',
-                            label: isHi ? 'सरकारी TDS रिफंड गाइड' : 'Govt TDS Refund Guide',
-                            icon: Building2,
-                            meta: 'ITR',
-                            onClick: () => {
-                              onClose();
-                              onOpenGuides('TDS_REFUND');
-                            },
-                          },
-                        ]
-                      : []),
-                    ...(onOpenManual
-                      ? [
-                          {
-                            id: 'manual',
-                            label: isHi ? 'संचालन SOP व यूज़र मैन्युअल' : 'Operations SOP & Manual',
-                            icon: BookOpen,
-                            meta: 'SOP',
-                            onClick: () => {
-                              onClose();
-                              onOpenManual();
-                            },
-                          },
-                        ]
-                      : []),
                     {
                       id: 'ebook',
                       elementId: 'btn-drawer-gcap-ebook',
-                      label: isHi ? 'GCap कॉरपोरेट ई-बुक' : 'GCap Corporate E-Book',
+                      label: isHi ? 'GCap कॉरपोरेट ई-बुक (PDF)' : 'Corporate E-Book (PDF)',
                       icon: BookOpen,
                       meta: 'PDF',
                       isActive: activeTab === 'ebook',
@@ -780,19 +734,47 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                           },
                         ]
                       : []),
+                    ...(onOpenManual
+                      ? [
+                          {
+                            id: 'manual',
+                            label: isHi ? 'संचालन SOP व यूज़र मैन्युअल' : 'Operations SOP & Manual',
+                            icon: BookOpen,
+                            meta: 'SOP',
+                            onClick: () => {
+                              onClose();
+                              onOpenManual();
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(onOpenGuides
+                      ? [
+                          {
+                            id: 'guide-tds',
+                            label: isHi ? 'सरकारी TDS रिफंड गाइड' : 'Govt TDS Refund Guide',
+                            icon: Building2,
+                            meta: 'ITR',
+                            onClick: () => {
+                              onClose();
+                              onOpenGuides('TDS_REFUND');
+                            },
+                          },
+                        ]
+                      : []),
                   ],
                 },
                 {
                   key: 'REWARDS',
-                  title: isHi ? 'खाता, प्रोफाइल व रेफरल' : 'Account & Referrals',
+                  title: isHi ? 'प्रोफाइल, सुरक्षा व रेफरल' : 'Profile & Referral',
                   icon: Gift,
-                  accentClass: 'text-purple-400',
+                  accentClass: 'text-amber-400',
                   items: [
                     ...(onOpenProfile
                       ? [
                           {
                             id: 'profile',
-                            label: isHi ? 'प्रोफ़ाइल व बैंक विवरण' : 'Profile & Bank Details',
+                            label: isHi ? 'प्रोफ़ाइल, बैंक व पासवर्ड' : 'Profile, Bank & Password',
                             icon: User,
                             onClick: () => {
                               onClose();
@@ -803,7 +785,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                       : []),
                     {
                       id: 'referral',
-                      label: isHi ? 'ऐप शेयर करें व कमाएं' : 'Share App & Earn',
+                      label: isHi ? 'रेफरल लिंक व टीम बोनस' : 'Share App & Earn',
                       icon: Gift,
                       meta: '5% + 2%',
                       onClick: () => {
@@ -815,47 +797,20 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 },
                 {
                   key: 'MEDIA_APP',
-                  title: isHi ? 'मीडिया, ऐप व वेबसाइट' : 'Media, App & Website',
+                  title: isHi ? 'आधिकारिक मीडिया व ऐप्स' : 'Media, App & Website',
                   icon: Globe,
-                  accentClass: 'text-rose-400',
+                  accentClass: 'text-sky-400',
                   items: [
                     ...(onOpenSocialHub
                       ? [
                           {
                             id: 'social-hub',
                             elementId: 'btn-drawer-social-hub',
-                            label: isHi ? 'यूट्यूब व सोशल मीडिया हब' : 'YouTube & Social Hub',
+                            label: isHi ? 'यूट्यूब व सोशल मीडिया हब' : 'YouTube & Social Media Hub',
                             icon: Youtube,
                             onClick: () => {
                               onClose();
                               onOpenSocialHub();
-                            },
-                          },
-                        ]
-                      : []),
-                    ...(onOpenYouTubeChannel
-                      ? [
-                          {
-                            id: 'youtube-channel',
-                            label: isHi ? 'GCap Official यूट्यूब चैनल' : 'GCap Official YouTube',
-                            icon: Sparkles,
-                            onClick: () => {
-                              onClose();
-                              onOpenYouTubeChannel();
-                            },
-                          },
-                        ]
-                      : []),
-                    ...(onOpenYouTubeStudio
-                      ? [
-                          {
-                            id: 'youtube-studio',
-                            label: isHi ? 'यूट्यूब वीडियो स्टूडियो' : 'YouTube Video Studio',
-                            icon: Video,
-                            meta: 'HD',
-                            onClick: () => {
-                              onClose();
-                              onOpenYouTubeStudio();
                             },
                           },
                         ]
@@ -871,7 +826,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                       ? [
                           {
                             id: 'website',
-                            label: isHi ? 'ऑफिशियल वेबसाइट' : 'Official Website',
+                            label: isHi ? 'कंपनी ऑफिशियल वेबसाइट' : 'Official Website',
                             icon: Globe,
                             onClick: () => {
                               onClose();

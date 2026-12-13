@@ -5024,6 +5024,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           <EcommerceBanner
             language={language}
             wallet={displayWallet}
+            plans={plans}
             onNavigateTab={(tab) => setDesktopTab(tab as DesktopCategoryTab)}
             onOpenDeposit={() => setIsDepositOpen(true)}
             onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
@@ -5324,7 +5325,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">
                   4. {isHi ? 'निकासी व ट्रांसफर' : 'Withdrawal Policy'}
                 </span>
-                <p className="text-sm font-bold font-mono text-purple-300 mt-1">
+                <p className="text-sm font-bold font-mono text-amber-300 mt-1">
                   Min: {formatINR(rules?.minWithdrawal || 0)}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -5463,21 +5464,21 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
 
       {/* Suspended User Banner */}
       {currentUser && currentUser.status === 'SUSPENDED' && (
-        <div className="bg-gradient-to-r from-purple-950 via-slate-950 to-purple-950 border-b border-purple-500/50 px-4 py-3 text-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xl sticky top-0 z-40">
+        <div className="bg-gradient-to-r from-amber-950 via-slate-950 to-amber-950 border-b border-amber-500/50 px-4 py-3 text-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xl sticky top-0 z-40">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="p-2 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/40 shrink-0 font-bold animate-pulse text-base">
+            <span className="p-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0 font-bold animate-pulse text-base">
               🚫
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2 py-0.5 rounded-md bg-purple-500/30 text-purple-200 border border-purple-500/40 text-[10px] font-extrabold uppercase tracking-wider">
+                <span className="px-2 py-0.5 rounded-md bg-amber-500/30 text-amber-200 border border-amber-500/40 text-[10px] font-extrabold uppercase tracking-wider">
                   {isHi ? '⚠️ खाता निलंबित (Suspended Mode)' : '⚠️ Account Suspended'}
                 </span>
                 <span className="text-emerald-400 font-bold text-[11px]">
                   {isHi ? '✅ आप फंड जमा (Deposit) कर सकते हैं' : '✅ You can deposit funds normally'}
                 </span>
               </div>
-              <p className="text-purple-200 truncate mt-0.5 text-xs">
+              <p className="text-amber-200 truncate mt-0.5 text-xs">
                 <strong className="text-white">{isHi ? 'निलंबन का कारण:' : 'Reason:'}</strong>{' '}
                 {currentUser.suspendedReason || currentUser.suspendedReasonHi || (isHi ? 'सुरक्षा या सत्यापन हेतु खाता निलंबित किया गया है।' : 'Account suspended for verification.')}
               </p>
@@ -5488,7 +5489,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               setSuspendedActionTitle('');
               setIsSuspendedModalOpen(true);
             }}
-            className="px-3.5 py-1.5 rounded-xl bg-purple-500/30 hover:bg-purple-500/50 text-purple-200 font-bold border border-purple-500/50 shrink-0 cursor-pointer transition-all text-xs flex items-center gap-1"
+            className="gcap-btn-gold px-3.5 py-1.5 text-xs shrink-0 active:scale-95"
           >
             <span>{isHi ? 'पूरा विवरण देखें' : 'View Full Details'}</span>
           </button>
@@ -5815,6 +5816,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                     <EcommerceBanner
                       language={language}
                       wallet={displayWallet}
+                      plans={plans}
                       onNavigateTab={(tab) => setMobileTab(tab)}
                       onOpenDeposit={() => setIsDepositOpen(true)}
                       onOpenWithdraw={() => checkSuspendedAction(() => setIsWithdrawOpen(true), isHi ? 'निकासी (Withdrawal)' : 'Withdrawal')}
@@ -5977,7 +5979,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                         </div>
                         <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
                           <span className="text-[10px] text-slate-400 block">{isHi ? 'कम से कम निकासी' : 'Min Withdraw'}</span>
-                          <span className="font-mono font-bold text-purple-300">{formatINR(rules?.minWithdrawal || 0)}</span>
+                          <span className="font-mono font-bold text-amber-300">{formatINR(rules?.minWithdrawal || 0)}</span>
                         </div>
                         <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
                           <span className="text-[10px] text-slate-400 block">{isHi ? 'निकासी शुल्क' : 'Withdrawal Fee'}</span>

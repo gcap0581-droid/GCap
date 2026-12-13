@@ -161,7 +161,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
             <button
               id="btn-card-deposit"
               onClick={onOpenDeposit}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-extrabold text-xs shadow-lg shadow-emerald-900/40 active:scale-95 transition-all cursor-pointer"
+              className="gcap-btn-emerald py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 font-black active:scale-95"
             >
               <ArrowDownLeft className="w-4 h-4" />
               <span>{isHi ? '+ पैसे जोड़ें' : '+ Add CP'}</span>
@@ -170,7 +170,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
               id="btn-card-swap"
               onClick={() => onOpenSwap('CASH_TO_GP')}
               disabled={totalCpBalance <= 0}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-yellow-400 hover:to-amber-500 text-slate-950 font-black text-xs shadow-lg shadow-amber-900/40 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="gcap-btn-gold py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 font-black active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>🔄 {isHi ? 'CP → GP' : 'CP → GP'}</span>
             </button>
@@ -213,7 +213,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
               type="button"
               onClick={() => onOpenSwap('GP_TO_CASH')}
               disabled={(wallet.gpBalance || 0) <= 0}
-              className="py-1.5 px-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 font-bold text-[11px] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="gcap-btn-titanium py-1.5 px-3 text-[11px] font-bold active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isHi ? 'GP → CP' : 'GP → CP'}
             </button>
@@ -221,7 +221,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
               <button
                 id="btn-card-gp-transfer"
                 onClick={onOpenGpTransfer}
-                className="py-1.5 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-amber-600/20 hover:from-amber-500/30 hover:to-amber-600/30 text-amber-300 border border-amber-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
+                className="gcap-btn-sapphire py-1.5 px-3 text-xs font-bold active:scale-95"
               >
                 <span>⇄ GP QR / Send</span>
               </button>
@@ -267,18 +267,18 @@ export const WalletCard: React.FC<WalletCardProps> = ({
         </div>
 
         {/* Card 4: Withdrawable CP & Collected Plan GP */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-slate-900/95 via-slate-900/85 to-slate-950/95 border border-purple-500/30 p-5 shadow-xl shadow-black/50 flex flex-col justify-between hover:border-purple-400/50 transition-all duration-300 group">
-          <div className="absolute -top-12 -right-12 w-36 h-36 bg-purple-500/15 rounded-full blur-3xl pointer-events-none group-hover:bg-purple-500/25 transition-all"></div>
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-slate-900/95 via-slate-900/85 to-slate-950/95 border border-amber-500/35 p-5 shadow-xl shadow-black/50 flex flex-col justify-between hover:border-amber-400/50 transition-all duration-300 group">
+          <div className="absolute -top-12 -right-12 w-36 h-36 bg-amber-500/15 rounded-full blur-3xl pointer-events-none group-hover:bg-amber-500/25 transition-all"></div>
 
           <div>
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2 text-slate-300 text-xs font-semibold">
-                <div className="p-2 rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/30 shadow-inner">
+                <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shadow-inner">
                   <ArrowUpRight className="w-4 h-4" />
                 </div>
                 <span>{isHi ? 'निकासी CP व प्लान GP' : 'Withdrawable CP & Plan GP'}</span>
               </div>
-              <span className="text-[10px] font-bold text-purple-300 bg-purple-500/15 px-2 py-0.5 rounded-full border border-purple-500/30 shadow-sm">
+              <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 shadow-sm">
                 1 GP = {gpToCpRate} CP
               </span>
             </div>
@@ -312,7 +312,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
                   <span className="text-[10px] text-slate-400 block">
                     {isHi ? 'प्लान अर्निंग GP (निकासी हेतु बदलें):' : 'Collected Plan GP (Convert first):'}
                   </span>
-                  <span className="text-base font-black font-display text-purple-300">
+                  <span className="text-base font-black font-display text-amber-300">
                     {formatGP(collectedPlanGp)}
                   </span>
                   {collectedRoyaltyGp > 0 && (
@@ -333,7 +333,7 @@ export const WalletCard: React.FC<WalletCardProps> = ({
               id="btn-card-convert-gp-to-cp"
               type="button"
               onClick={() => onOpenSwap('GP_TO_CP')}
-              className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-purple-900/40 active:scale-95"
+              className="gcap-btn-gold w-full py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 active:scale-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{isHi ? '🔄 GP → CP बदलें (Withdraw हेतु)' : '🔄 Convert GP → CP'}</span>

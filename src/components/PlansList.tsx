@@ -282,8 +282,8 @@ export const PlansList: React.FC<PlansListProps> = ({
                   </div>
                   <div className="flex justify-between items-center text-slate-400 pt-1.5 border-t border-slate-800/50">
                     <span className="font-medium">{isHi ? 'निकासी रूपांतरण:' : 'Withdrawal Flow:'}</span>
-                    <span className="font-bold text-purple-300 flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 text-purple-400" />
+                    <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 text-amber-400" />
                       {isHi ? `GP → CP (1 GP = ${gpToCpRate} CP)` : `GP → CP (1 GP = ${gpToCpRate} CP)`}
                     </span>
                   </div>
@@ -307,13 +307,13 @@ export const PlansList: React.FC<PlansListProps> = ({
               <button
                 id={`btn-plan-invest-${plan.id}`}
                 onClick={() => onSelectPlan(plan)}
-                className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl active:scale-95 ${
+                className={`w-full py-3.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl active:scale-95 ${
                   isFeatured
-                    ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 shadow-amber-500/25'
-                    : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-emerald-500/25'
+                    ? 'gcap-btn-gold'
+                    : 'gcap-btn-emerald'
                 }`}
               >
-                <span>{isHi ? '⚡ GP से निवेश करें (Buy Deal)' : '⚡ Invest with GP (Buy Deal)'}</span>
+                <span>{isHi ? '⚡ GP से निवेश करें (Invest Plan)' : '⚡ Invest with GP (Invest Plan)'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

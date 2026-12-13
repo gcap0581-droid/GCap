@@ -26,7 +26,7 @@ export const DEFAULT_GCAP_RULES: AppRules = {
   maxDeposit: 1000000000,
   minWithdrawal: 500,
   maxWithdrawalPerDay: 5000000,
-  withdrawalFeePercent: 0,
+  withdrawalFeePercent: 2,
   withdrawalTiming: '1st to 5th of every month (9:00 AM - 6:00 PM IST)',
   withdrawalTimingHi: 'प्रत्येक माह की 1 से 5 तारीख तक (सुबह 9:00 से शाम 6:00 बजे तक)',
   dailyPayoutCycle: 'Every 6 Hours (0.041% STP / 0.033% LTP)',
