@@ -64,10 +64,10 @@ export const UserMessagePopupModal: React.FC<UserMessagePopupModalProps> = ({
       case 'SYSTEM':
         return {
           icon: AlertTriangle,
-          bg: 'from-purple-500/20 via-purple-500/10 to-transparent',
-          border: 'border-purple-500/40',
-          badgeBg: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
-          iconColor: 'text-purple-400',
+          bg: 'from-sky-500/20 via-sky-500/10 to-transparent',
+          border: 'border-sky-500/40',
+          badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+          iconColor: 'text-sky-400',
           label: isHi ? '⚙️ सिस्टम अपडेट' : '⚙️ System Update',
         };
       default:

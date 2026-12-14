@@ -120,9 +120,9 @@ export const CompanyBalanceCard: React.FC<CompanyBalanceCardProps> = ({
                     {isHi ? 'लो बैलेंस अलर्ट (<= ₹5 लाख)' : 'Low Balance (<= ₹5L)'}
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">
-                    <ShieldCheck className="w-3 h-3" />
-                    {isHi ? 'सक्रिय व पर्याप्त' : 'Healthy Reserve'}
+                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold whitespace-nowrap">
+                    <ShieldCheck className="w-3 h-3 shrink-0" />
+                    <span>{isHi ? 'सक्रिय व पर्याप्त' : 'Healthy Reserve'}</span>
                   </span>
                 )}
               </div>
@@ -154,16 +154,7 @@ export const CompanyBalanceCard: React.FC<CompanyBalanceCardProps> = ({
               <span>{isHi ? '- बैलेंस घटाएं' : '- Deduct Balance'}</span>
             </button>
 
-            {onChangeTxPasswordModalOpen && (
-              <button
-                onClick={onChangeTxPasswordModalOpen}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all cursor-pointer shadow-md"
-                title={isHi ? 'ट्रांजेक्शन पासवर्ड बदलें' : 'Change Transaction Password'}
-              >
-                <Key className="w-4 h-4 text-amber-400" />
-                <span>{isHi ? '🔑 पासवर्ड बदलें' : '🔑 Change Password'}</span>
-              </button>
-            )}
+
           </div>
         </div>
 
@@ -213,7 +204,7 @@ export const CompanyBalanceCard: React.FC<CompanyBalanceCardProps> = ({
                 <h4 className="text-sm font-extrabold text-amber-300">
                   {isHi ? 'एडमिन ट्रांजेक्शन चार्ज GP रिज़र्व' : 'Admin Collected Transaction Fee GP Balance'}
                 </h4>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold font-mono">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold font-mono whitespace-nowrap shrink-0">
                   {isHi ? 'पृथक GP बैलेंस' : 'Separated Fee GP'}
                 </span>
               </div>

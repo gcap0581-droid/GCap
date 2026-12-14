@@ -64,6 +64,7 @@ interface StoredAccount {
   phone: string;
   email?: string;
   address?: string;
+  dateOfBirth?: string;
   bankDetails?: BankAccountDetails;
   referralCode?: string;
   referredBy?: string;
@@ -373,6 +374,16 @@ interface ServerDB {
   messages?: AdminMessage[];
   companyLedger?: any[];
   smsSettings?: any;
+  metaCloudApiConfig?: {
+    enabled: boolean;
+    phoneNumberId: string;
+    wabaId: string;
+    accessToken: string;
+    verifiedDisplayName?: string;
+    updatedAt?: string;
+  };
+  autoWhatsAppLogs?: any[];
+  autoCelebrationSentKeys?: string[];
   tallyState?: any;
   readNotifications?: Record<string, string[]>;
   lastUpdated: string;
@@ -923,6 +934,24 @@ try {
                     db.smsSettings = docData;
                     changed = true;
                   }
+                } else if (docId === "whatsappAutomation" && docData && typeof docData === "object") {
+                  if (docData.metaCloudApiConfig && typeof docData.metaCloudApiConfig === "object") {
+                    db.metaCloudApiConfig = docData.metaCloudApiConfig;
+                    changed = true;
+                  }
+                  if (Array.isArray(docData.autoWhatsAppLogs)) {
+                    const existingIds = new Set((db.autoWhatsAppLogs || []).map((l: any) => l?.id));
+                    const merged = [...(db.autoWhatsAppLogs || [])];
+                    for (const log of docData.autoWhatsAppLogs) {
+                      if (log?.id && !existingIds.has(log.id)) merged.push(log);
+                    }
+                    db.autoWhatsAppLogs = merged.sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 300);
+                    changed = true;
+                  }
+                  if (Array.isArray(docData.autoCelebrationSentKeys)) {
+                    db.autoCelebrationSentKeys = Array.from(new Set([...(db.autoCelebrationSentKeys || []), ...docData.autoCelebrationSentKeys])).slice(-1500);
+                    changed = true;
+                  }
                 } else if (docId === "readNotifications" && docData && typeof docData === "object") {
                   if (!db.readNotifications) db.readNotifications = {};
                   for (const [uid, arr] of Object.entries(docData)) {
@@ -1295,6 +1324,14 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
       { id: "companyLedger", data: (db as any).companyLedger || [] },
       { id: "companyProfile", data: (db as any).companyProfile || null },
       { id: "smsSettings", data: db.smsSettings || null },
+      {
+        id: "whatsappAutomation",
+        data: {
+          metaCloudApiConfig: db.metaCloudApiConfig || null,
+          autoWhatsAppLogs: (db.autoWhatsAppLogs || []).slice(0, 300),
+          autoCelebrationSentKeys: (db.autoCelebrationSentKeys || []).slice(-1500),
+        },
+      },
       { id: "tallyState", data: db.tallyState || null },
       { id: "readNotifications", data: db.readNotifications || {} },
       { id: "presence", data: presenceMap }
@@ -1367,7 +1404,7 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
     const docs = [
       "users", "wallets", "investments", "transactions", "plans", "rules", 
       "liveConfig", "bankDetails", "treasury", "treasuryLogs", "messages", 
-      "deletedUserIds", "companyLedger", "companyProfile", "smsSettings", "tallyState", "readNotifications", "metadata"
+      "deletedUserIds", "companyLedger", "companyProfile", "smsSettings", "whatsappAutomation", "tallyState", "readNotifications", "metadata"
     ];
     
     const snaps = await withFirestoreWriteTimeout(
@@ -1384,6 +1421,7 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
       return null;
     }
 
+    const waAutoData = snapMap["whatsappAutomation"]?.data()?.data || null;
     const loadedDb: any = {
       users: snapMap["users"].data()?.data || [],
       wallets: snapMap["wallets"].data()?.data || {},
@@ -1399,6 +1437,9 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
       deletedUserIds: snapMap["deletedUserIds"].data()?.data || [],
       companyLedger: snapMap["companyLedger"]?.data()?.data || [],
       smsSettings: snapMap["smsSettings"]?.data()?.data || null,
+      metaCloudApiConfig: waAutoData?.metaCloudApiConfig || null,
+      autoWhatsAppLogs: Array.isArray(waAutoData?.autoWhatsAppLogs) ? waAutoData.autoWhatsAppLogs : [],
+      autoCelebrationSentKeys: Array.isArray(waAutoData?.autoCelebrationSentKeys) ? waAutoData.autoCelebrationSentKeys : [],
       tallyState: snapMap["tallyState"]?.data()?.data || null,
       readNotifications: snapMap["readNotifications"]?.data()?.data || {},
       companyProfile: (() => {
@@ -3561,6 +3602,416 @@ function saveDb(db: ServerDB, immediate: boolean = false, skipFirestore: boolean
   }
 }
 
+interface ServerFestivalDef {
+  dateKey: string;
+  nameHi: string;
+  nameEn: string;
+  sloganHi: string;
+  sloganEn: string;
+  icon: string;
+}
+
+const SERVER_NATIONAL_FESTIVALS: ServerFestivalDef[] = [
+  {
+    dateKey: "01-01",
+    icon: "🎉",
+    nameHi: "नव वर्ष",
+    nameEn: "New Year Day",
+    sloganHi: "🎉 नव वर्ष की हार्दिक शुभकामनाएं! यह नया साल आपके निवेश पोर्टफोलियो में ऐतिहासिक वृद्धि, सुख और समृद्धि लेकर आए। • जय हिंद! 🇮🇳",
+    sloganEn: "🎉 Happy New Year! May this fresh year bring record wealth growth, health, and prosperity to your family. • Jai Hind! 🇮🇳",
+  },
+  {
+    dateKey: "01-14",
+    icon: "🪁",
+    nameHi: "मकर संक्रांति / पोंगल",
+    nameEn: "Makar Sankranti / Pongal",
+    sloganHi: "🌅 मकर संक्रांति की हार्दिक शुभकामनाएं! आपके निवेश में समृद्धि की पतंग हमेशा ऊँचाइयों को छुए। • जय हिंद, जय भारत! 🇮🇳",
+    sloganEn: "🌅 Happy Makar Sankranti! May your portfolio soar high like colorful kites of prosperity. • Jai Hind! 🇮🇳",
+  },
+  {
+    dateKey: "01-26",
+    icon: "🇮🇳",
+    nameHi: "गणतंत्र दिवस",
+    nameEn: "Republic Day",
+    sloganHi: "🇮🇳 गणतंत्र दिवस की मंगलमय शुभकामनाएं! आइए देश की आर्थिक उन्नति और आत्मनिर्भर भारत में गर्व से भागीदार बनें। • जय हिंद! 🇮🇳",
+    sloganEn: "🇮🇳 Happy Republic Day! Let us build a stronger sovereign economic nation together. • Jai Hind! 🇮🇳",
+  },
+  {
+    dateKey: "03-14",
+    icon: "🔱",
+    nameHi: "महाशिवरात्रि",
+    nameEn: "Maha Shivratri",
+    sloganHi: "🔱 महाशिवरात्रि के पावन पर्व पर भोलेनाथ की कृपा से आपके जीवन में सुख, शांति और वित्तीय स्थिरता बनी रहे। • हर हर महादेव! 🙏",
+    sloganEn: "🔱 Happy Maha Shivratri! May Lord Shiva bless you with divine peace, strength and financial abundance. • Har Har Mahadev! 🙏",
+  },
+  {
+    dateKey: "03-25",
+    icon: "🎨",
+    nameHi: "होली महोत्सव",
+    nameEn: "Holi Festival",
+    sloganHi: "🎨 रंगों के पावन पर्व होली की अनंत शुभकामनाएं! आपके जीवन और पोर्टफोलियो में सफलता के अनगिनत रंग भरें। • हैप्पी होली! ✨",
+    sloganEn: "🎨 Happy Holi! May your life and investments be filled with vibrant colors of joy and compounding profits. • Happy Holi! ✨",
+  },
+  {
+    dateKey: "08-15",
+    icon: "🇮🇳",
+    nameHi: "स्वतंत्रता दिवस",
+    nameEn: "Independence Day",
+    sloganHi: "🇮🇳 स्वतंत्रता दिवस की गौरवशाली शुभकामनाएं! वित्तीय स्वतंत्रता की ओर आपका हर कदम अटूट हो। • वंदे मातरम! 🇮🇳",
+    sloganEn: "🇮🇳 Happy Independence Day! Empowering your financial independence with sovereign security. • Vande Mataram! 🇮🇳",
+  },
+  {
+    dateKey: "08-27",
+    icon: "🦚",
+    nameHi: "श्रीकृष्ण जन्माष्टमी",
+    nameEn: "Shri Krishna Janmashtami",
+    sloganHi: "🦚 श्री कृष्ण जन्माष्टमी की हार्दिक शुभकामनाएं! भगवान श्री कृष्ण का आशीर्वाद आपके धन और समृद्धि की रक्षा करे। • जय श्री कृष्ण! 🙏",
+    sloganEn: "🦚 Happy Janmashtami! May Lord Krishna bless your wealth with eternal growth and divine protection. • Jai Shri Krishna! 🙏",
+  },
+  {
+    dateKey: "10-02",
+    icon: "🕊️",
+    nameHi: "गांधी जयंती",
+    nameEn: "Gandhi Jayanti",
+    sloganHi: "🕊️ गांधी जयंती के पावन अवसर पर सत्य, अहिंसा और आत्मनिर्भरता के संकल्प को दोहराएँ। • जय भारत! 🇮🇳",
+    sloganEn: "🕊️ Happy Gandhi Jayanti! Honoring truth, discipline and self-reliance in every step of wealth creation. 🇮🇳",
+  },
+  {
+    dateKey: "10-20",
+    icon: "🏹",
+    nameHi: "विजयादशमी / दशहरा",
+    nameEn: "Dussehra / Vijayadashami",
+    sloganHi: "🏹 विजयादशमी की हार्दिक शुभकामनाएं! आपके जीवन की सभी वित्तीय बाधाओं और अनिश्चितताओं का आज अंत हो। • जय श्री राम! ✨",
+    sloganEn: "🏹 Happy Dussehra! May righteousness triumph over every financial challenge in your life. • Jai Shri Ram! ✨",
+  },
+  {
+    dateKey: "11-01",
+    icon: "🪔",
+    nameHi: "दीपावली महापर्व",
+    nameEn: "Diwali Festival",
+    sloganHi: "🪔 दीपावली के पावन पर्व पर माँ लक्ष्मी और गणेश जी की कृपा से आपके घर में धन, वैभव और अटूट समृद्धि बरसे। • शुभ दीपावली! 🌟",
+    sloganEn: "🪔 Happy Diwali! May Goddess Lakshmi and Lord Ganesha bless your family with boundless wealth and prosperity. • Happy Diwali! 🌟",
+  },
+  {
+    dateKey: "11-03",
+    icon: "🪷",
+    nameHi: "गोवर्धन पूजा / भाई दूज",
+    nameEn: "Govardhan Puja / Bhai Dooj",
+    sloganHi: "🪷 गोवर्धन पूजा व भाई दूज की हार्दिक शुभकामनाएं! आपका निवेश परिवार की सुरक्षा का सबसे मजबूत स्तंभ बने। 🙏",
+    sloganEn: "🪷 Happy Govardhan Puja & Bhai Dooj! May your investments stand rock-solid as a shield for your family. 🙏",
+  },
+  {
+    dateKey: "12-25",
+    icon: "🎄",
+    nameHi: "क्रिसमस दिवस",
+    nameEn: "Christmas Day",
+    sloganHi: "🎄 क्रिसमस की हार्दिक शुभकामनाएं! यह पावन पर्व आपके और आपके परिवार के लिए खुशियां और सफलता लेकर आए। • मेरी क्रिसमस! 🌟",
+    sloganEn: "🎄 Merry Christmas & Season Greetings! May your holidays be filled with joy and financial milestones. 🌟",
+  },
+  {
+    dateKey: "12-31",
+    icon: "🎆",
+    nameHi: "नव वर्ष पूर्वसंध्या",
+    nameEn: "New Year Eve",
+    sloganHi: "🎆 नव वर्ष की अग्रिम हार्दिक शुभकामनाएं! आने वाला वर्ष आपके सपनों और वित्तीय लक्ष्यों को नई ऊँचाइयों पर ले जाए। • नववर्ष मंगलमय हो! 🎉",
+    sloganEn: "🎆 Happy New Year in advance! May the coming year fulfill all your wealth goals and dreams. • Cheers! 🎉",
+  },
+];
+
+function getIstYearAndMmDd(): { yyyy: string; mmDd: string; dateStrHi: string } {
+  const now = new Date();
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const [yyyy, mm, dd] = ymd.split("-");
+  const dateStrHi = new Intl.DateTimeFormat("hi-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(now);
+  return { yyyy, mmDd: `${mm}-${dd}`, dateStrHi };
+}
+
+function formatServerWaPhone(rawPhone?: string): string {
+  if (!rawPhone) return "";
+  const digits = String(rawPhone).replace(/\D/g, "");
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length >= 11 && digits.length <= 15) return digits;
+  return "";
+}
+
+function getEffectiveMetaWaConfig(db: ServerDB) {
+  const stored = db.metaCloudApiConfig;
+  const envPhoneId = String(process.env.META_WA_PHONE_NUMBER_ID || "").replace(/[^0-9]/g, "");
+  const envWabaId = String(process.env.META_WA_WABA_ID || "").replace(/[^0-9]/g, "");
+  const envToken = String(process.env.META_WA_ACCESS_TOKEN || "").trim();
+  return {
+    enabled: Boolean(stored?.enabled ?? (envPhoneId && envToken)),
+    phoneNumberId: (stored?.phoneNumberId || envPhoneId).replace(/[^0-9]/g, ""),
+    wabaId: (stored?.wabaId || envWabaId).replace(/[^0-9]/g, ""),
+    accessToken: (stored?.accessToken || envToken).trim(),
+  };
+}
+
+async function sendMetaWhatsAppText(
+  phoneNumberId: string,
+  accessToken: string,
+  toWaPhone: string,
+  bodyText: string
+): Promise<boolean> {
+  if (!/^\d{6,32}$/.test(phoneNumberId) || !accessToken || !/^\d{10,15}$/.test(toWaPhone)) {
+    return false;
+  }
+  try {
+    const endpoint = `https://graph.facebook.com/v19.0/${phoneNumberId}/messages`;
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: toWaPhone,
+        type: "text",
+        text: { preview_url: false, body: bodyText },
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return resp.ok;
+  } catch (err) {
+    console.log("[Auto WhatsApp API Notice]:", err);
+    return false;
+  }
+}
+
+let isAutoCelebrationRunning = false;
+async function processAutoCelebrationMessages(db: ServerDB): Promise<{
+  panelDispatched: number;
+  whatsappDispatched: number;
+}> {
+  if (isAutoCelebrationRunning) return { panelDispatched: 0, whatsappDispatched: 0 };
+  isAutoCelebrationRunning = true;
+  let panelDispatched = 0;
+  let whatsappDispatched = 0;
+
+  try {
+    if (!db.messages) db.messages = [];
+    if (!db.autoWhatsAppLogs) db.autoWhatsAppLogs = [];
+    if (!db.autoCelebrationSentKeys) db.autoCelebrationSentKeys = [];
+
+    const sentSet = new Set<string>(db.autoCelebrationSentKeys);
+    const { yyyy, mmDd, dateStrHi } = getIstYearAndMmDd();
+    const companyName = db.companyProfile?.companyName || "GCap OPC Private Limited";
+    const supportPhone = db.companyProfile?.supportPhone || "+91 8603504808";
+    const metaCfg = getEffectiveMetaWaConfig(db);
+    const isMetaActive = Boolean(metaCfg.enabled && /^\d{6,32}$/.test(metaCfg.phoneNumberId) && metaCfg.accessToken);
+    const activeUsers = (db.users || []).filter((u) => u && u.role !== "ADMIN" && u.status === "ACTIVE");
+
+    let dbModified = false;
+
+    const pushLog = (logEntry: any) => {
+      db.autoWhatsAppLogs = [logEntry, ...(db.autoWhatsAppLogs || []).filter((x: any) => x?.id !== logEntry.id)].slice(0, 300);
+      dbModified = true;
+    };
+
+    // 1. Check Today's Nationwide Indian Festival
+    const todayFest = SERVER_NATIONAL_FESTIVALS.find((f) => f.dateKey === mmDd);
+    if (todayFest) {
+      const festMsgId = `auto-fest-${yyyy}-${todayFest.dateKey}`;
+      const existingMsg = db.messages.find((m) => m.id === festMsgId);
+
+      if (!existingMsg) {
+        const festMsg: AdminMessage = {
+          id: festMsgId,
+          title: `${todayFest.icon} Special Celebration: ${todayFest.nameEn}`,
+          titleHi: `${todayFest.icon} विशेष उत्सव बधाई: ${todayFest.nameHi}`,
+          content: `${todayFest.sloganEn}\n\nWarm regards,\nManagement Team (${companyName})`,
+          contentHi: `${todayFest.sloganHi}\n\nसादर शुभकामनाओं सहित,\nप्रबंधन टीम (${companyName})`,
+          senderName: companyName,
+          targetType: "ALL",
+          priority: "URGENT",
+          category: "BONUS",
+          showPopup: true,
+          createdAt: new Date().toISOString(),
+          timestamp: Date.now(),
+          readByUserIds: [],
+          dismissedByUserIds: [],
+        };
+        db.messages = [festMsg, ...db.messages];
+        panelDispatched++;
+        dbModified = true;
+
+        pushLog({
+          id: `AUTO-PANEL-FEST-${yyyy}-${todayFest.dateKey}`,
+          type: "BROADCAST_NOTICE",
+          title: `${todayFest.icon} ऑटो उत्सव बधाई (यूज़र पैनल व नोटिफिकेशन): ${todayFest.nameHi}`,
+          recipientPhone: `समस्त सक्रिय यूज़र्स (${activeUsers.length})`,
+          recipientName: "समस्त सक्रिय निवेशक",
+          recipientRole: "INVESTOR",
+          messageBody: festMsg.contentHi,
+          timestamp: Date.now(),
+          dateStr: dateStrHi,
+          status: "DISPATCHED",
+          referenceId: festMsgId,
+        });
+
+        broadcastRealtimeEvent("admin_message", festMsg);
+        broadcastRealtimeEvent("state_changed", {
+          type: "MESSAGE_CREATED",
+          message: festMsg,
+          timestamp: Date.now(),
+        });
+      }
+
+      // Automatic Meta WhatsApp Cloud API Dispatch for each active user
+      if (isMetaActive) {
+        for (const u of activeUsers) {
+          const waKey = `wa-fest-${yyyy}-${todayFest.dateKey}-${u.id}`;
+          if (sentSet.has(waKey)) continue;
+          const waPhone = formatServerWaPhone(u.phone);
+          if (!waPhone) continue;
+          const waText =
+            `*👑 ${companyName} — विशेष शुभकामना संदेश*\n\n` +
+            `प्रिय *${u.name || "सम्मानित निवेशक"}*,\n\n` +
+            `${todayFest.icon} *${todayFest.nameHi} की हार्दिक शुभकामनाएं!*\n\n` +
+            `${todayFest.sloganHi}\n\n` +
+            `_सादर शुभकामनाओं सहित,_\n*प्रबंधन टीम (${companyName})*\n📞 हेल्पलाइन: ${supportPhone}`;
+
+          const sent = await sendMetaWhatsAppText(metaCfg.phoneNumberId, metaCfg.accessToken, waPhone, waText);
+          if (sent) {
+            sentSet.add(waKey);
+            whatsappDispatched++;
+            dbModified = true;
+            pushLog({
+              id: `AUTO-WA-FEST-${yyyy}-${todayFest.dateKey}-${u.id}`,
+              type: "BROADCAST_NOTICE",
+              title: `${todayFest.icon} ऑटो उत्सव बधाई (WhatsApp): ${todayFest.nameHi}`,
+              recipientPhone: u.phone || waPhone,
+              recipientName: u.name || "Investor",
+              recipientRole: "INVESTOR",
+              messageBody: waText,
+              timestamp: Date.now(),
+              dateStr: dateStrHi,
+              status: "DISPATCHED",
+              referenceId: waKey,
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Check Every Active User's Birthday (Date of Birth)
+    for (const u of activeUsers) {
+      const dob = String(u.dateOfBirth || "").trim();
+      if (!dob) continue;
+      const isBdayToday = (dob.length >= 5 && dob.slice(-5) === mmDd) || dob.includes(`-${mmDd}`);
+      if (!isBdayToday) continue;
+
+      const bdayMsgId = `auto-bday-${yyyy}-${u.id}`;
+      const existingBday = db.messages.find((m) => m.id === bdayMsgId);
+      const bdaySloganHi = `🎈 ईश्वर आपको दीर्घायु, उत्तम स्वास्थ्य और असीम धन-समृद्धि प्रदान करे। आपके निवेश हमेशा बुलंदियों को छुएं! • जय हिंद! 🇮🇳`;
+      const bdaySloganEn = `🎈 Wishing you a wonderful birthday filled with health, happiness, and soaring investment returns! • Jai Hind! 🇮🇳`;
+
+      if (!existingBday) {
+        const bdayMsg: AdminMessage = {
+          id: bdayMsgId,
+          title: `🎂 Happy Birthday, ${u.name || "Investor"}!`,
+          titleHi: `🎂 जन्मदिन की हार्दिक शुभकामनाएं, ${u.name || "प्रिय निवेशक"}!`,
+          content: `${bdaySloganEn}\n\nWarm regards,\nManagement Team (${companyName})`,
+          contentHi: `${bdaySloganHi}\n\nसादर शुभकामनाओं सहित,\nप्रबंधन टीम (${companyName})`,
+          senderName: companyName,
+          targetType: "SINGLE",
+          targetUserId: u.id,
+          targetUserLoginId: u.loginId,
+          targetUserName: u.name,
+          priority: "URGENT",
+          category: "BONUS",
+          showPopup: true,
+          createdAt: new Date().toISOString(),
+          timestamp: Date.now(),
+          readByUserIds: [],
+          dismissedByUserIds: [],
+        };
+        db.messages = [bdayMsg, ...db.messages];
+        panelDispatched++;
+        dbModified = true;
+
+        pushLog({
+          id: `AUTO-PANEL-BDAY-${yyyy}-${u.id}`,
+          type: "BROADCAST_NOTICE",
+          title: `🎂 ऑटो जन्मदिन बधाई (यूज़र पैनल व नोटिफिकेशन)`,
+          recipientPhone: u.phone || u.loginId || "",
+          recipientName: u.name || "Investor",
+          recipientRole: "INVESTOR",
+          messageBody: bdayMsg.contentHi,
+          timestamp: Date.now(),
+          dateStr: dateStrHi,
+          status: "DISPATCHED",
+          referenceId: bdayMsgId,
+        });
+
+        broadcastRealtimeEvent("admin_message", bdayMsg);
+        broadcastRealtimeEvent("state_changed", {
+          type: "MESSAGE_CREATED",
+          message: bdayMsg,
+          timestamp: Date.now(),
+        });
+      }
+
+      if (isMetaActive) {
+        const waBdayKey = `wa-bday-${yyyy}-${u.id}`;
+        if (!sentSet.has(waBdayKey)) {
+          const waPhone = formatServerWaPhone(u.phone);
+          if (waPhone) {
+            const waText =
+              `*👑 ${companyName} — विशेष शुभकामना संदेश*\n\n` +
+              `प्रिय *${u.name || "सम्मानित निवेशक"}*,\n\n` +
+              `🎂 *जन्मदिन की हार्दिक शुभकामनाएं!*\n\n` +
+              `${bdaySloganHi}\n\n` +
+              `_सादर शुभकामनाओं सहित,_\n*प्रबंधन टीम (${companyName})*\n📞 हेल्पलाइन: ${supportPhone}`;
+
+            const sent = await sendMetaWhatsAppText(metaCfg.phoneNumberId, metaCfg.accessToken, waPhone, waText);
+            if (sent) {
+              sentSet.add(waBdayKey);
+              whatsappDispatched++;
+              dbModified = true;
+              pushLog({
+                id: `AUTO-WA-BDAY-${yyyy}-${u.id}`,
+                type: "BROADCAST_NOTICE",
+                title: `🎂 ऑटो जन्मदिन बधाई (WhatsApp)`,
+                recipientPhone: u.phone || waPhone,
+                recipientName: u.name || "Investor",
+                recipientRole: "INVESTOR",
+                messageBody: waText,
+                timestamp: Date.now(),
+                dateStr: dateStrHi,
+                status: "DISPATCHED",
+                referenceId: waBdayKey,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (dbModified) {
+      db.autoCelebrationSentKeys = Array.from(sentSet).slice(-1500);
+      saveDb(db, true);
+    }
+  } catch (err) {
+    console.log("[Auto Celebration Engine Error]:", err);
+  } finally {
+    isAutoCelebrationRunning = false;
+  }
+
+  return { panelDispatched, whatsappDispatched };
+}
+
 // Flush any pending save on process exit
 function flushPendingFirestoreSave() {
   try {
@@ -4567,7 +5018,8 @@ async function startServer() {
     });
 
     if (req.path === "/central-state.json" && !userId && !role) {
-      return res.json({ ...db, users: validUsers });
+      const { metaCloudApiConfig: _m, ...safeSnapshot } = db as any;
+      return res.json({ ...safeSnapshot, users: validUsers });
     }
 
     const reqRole = String(role || "").toUpperCase();
@@ -6040,6 +6492,118 @@ async function startServer() {
     res.json({ success: true, syncedCount: addedCount, totalMessages: db.messages.length });
   });
 
+  // GET: Admin Meta WhatsApp Cloud API Config (masked secret, admin-only)
+  app.get("/api/admin/whatsapp-meta-config", (req, res) => {
+    const db = ensureDb();
+    if (!isTallyAdminRequest(req, db)) {
+      return res.status(403).json({ success: false, error: "Forbidden: Admin access required" });
+    }
+    const stored = db.metaCloudApiConfig;
+    const envPhoneId = String(process.env.META_WA_PHONE_NUMBER_ID || "").trim();
+    const envWabaId = String(process.env.META_WA_WABA_ID || "").trim();
+    const envToken = String(process.env.META_WA_ACCESS_TOKEN || "").trim();
+
+    const phoneNumberId = stored?.phoneNumberId || envPhoneId;
+    const wabaId = stored?.wabaId || envWabaId;
+    const rawToken = stored?.accessToken || envToken;
+    const enabled = Boolean(stored?.enabled ?? (envPhoneId && envToken));
+    const maskedToken = rawToken
+      ? `${rawToken.slice(0, 4)}••••••••${rawToken.slice(-4)}`
+      : "";
+
+    return res.json({
+      success: true,
+      config: {
+        enabled,
+        phoneNumberId,
+        wabaId,
+        verifiedDisplayName: stored?.verifiedDisplayName || db.companyProfile?.companyName || "GCap OPC Private Limited",
+        hasAccessToken: Boolean(rawToken),
+        accessTokenMasked: maskedToken,
+      },
+    });
+  });
+
+  // POST: Save Admin Meta WhatsApp Cloud API Config (admin-only)
+  app.post("/api/admin/whatsapp-meta-config", (req, res) => {
+    const db = ensureDb();
+    if (!isTallyAdminRequest(req, db)) {
+      return res.status(403).json({ success: false, error: "Forbidden: Admin access required" });
+    }
+    const { enabled, phoneNumberId, wabaId, accessToken, verifiedDisplayName, clearToken } = req.body || {};
+    const cleanPhoneId = String(phoneNumberId || "").replace(/[^0-9]/g, "").slice(0, 32);
+    const cleanWabaId = String(wabaId || "").replace(/[^0-9]/g, "").slice(0, 32);
+    const incomingToken = typeof accessToken === "string" ? accessToken.trim() : "";
+    const isMaskedToken = incomingToken.includes("••••");
+    const existingToken = db.metaCloudApiConfig?.accessToken || String(process.env.META_WA_ACCESS_TOKEN || "").trim();
+    const finalToken = clearToken
+      ? ""
+      : incomingToken && !isMaskedToken
+      ? incomingToken
+      : existingToken;
+
+    db.metaCloudApiConfig = {
+      enabled: Boolean(enabled),
+      phoneNumberId: cleanPhoneId,
+      wabaId: cleanWabaId,
+      accessToken: finalToken,
+      verifiedDisplayName: String(verifiedDisplayName || db.companyProfile?.companyName || "GCap OPC Private Limited").trim(),
+      updatedAt: new Date().toISOString(),
+    };
+    saveDb(db, true);
+
+    if (db.metaCloudApiConfig.enabled && db.metaCloudApiConfig.phoneNumberId && finalToken) {
+      processAutoCelebrationMessages(db).catch(() => {});
+    }
+
+    return res.json({
+      success: true,
+      config: {
+        enabled: db.metaCloudApiConfig.enabled,
+        phoneNumberId: db.metaCloudApiConfig.phoneNumberId,
+        wabaId: db.metaCloudApiConfig.wabaId,
+        verifiedDisplayName: db.metaCloudApiConfig.verifiedDisplayName,
+        hasAccessToken: Boolean(finalToken),
+        accessTokenMasked: finalToken ? `${finalToken.slice(0, 4)}••••••••${finalToken.slice(-4)}` : "",
+      },
+    });
+  });
+
+  // GET: Admin Auto WhatsApp & Celebration Dispatch Audit Logs (admin-only)
+  app.get("/api/admin/whatsapp-auto-logs", (req, res) => {
+    const db = ensureDb();
+    if (!isTallyAdminRequest(req, db)) {
+      return res.status(403).json({ success: false, error: "Forbidden: Admin access required" });
+    }
+    const effectiveMeta = getEffectiveMetaWaConfig(db);
+    return res.json({
+      success: true,
+      logs: db.autoWhatsAppLogs || [],
+      metaApiActive: Boolean(effectiveMeta.enabled && effectiveMeta.phoneNumberId && effectiveMeta.accessToken),
+    });
+  });
+
+  // POST: Clear Server Auto WhatsApp Logs (admin-only)
+  app.post("/api/admin/whatsapp-auto-logs/clear", (req, res) => {
+    const db = ensureDb();
+    if (!isTallyAdminRequest(req, db)) {
+      return res.status(403).json({ success: false, error: "Forbidden: Admin access required" });
+    }
+    db.autoWhatsAppLogs = [];
+    saveDb(db, true);
+    return res.json({ success: true });
+  });
+
+  // POST: Trigger immediate automatic festival/birthday dispatch check (admin-only)
+  app.post("/api/admin/whatsapp-trigger-check", async (req, res) => {
+    const db = ensureDb();
+    if (!isTallyAdminRequest(req, db)) {
+      return res.status(403).json({ success: false, error: "Forbidden: Admin access required" });
+    }
+    const result = await processAutoCelebrationMessages(db);
+    return res.json({ success: true, ...result });
+  });
+
   // POST: Mark message as read by a user (immediate local + Firebase persistence)
   app.post("/api/messages/:id/read", async (req, res) => {
     const { id } = req.params;
@@ -6715,6 +7279,9 @@ async function startServer() {
       });
     }
 
+    const rawDob = typeof req.body.dateOfBirth === "string" ? req.body.dateOfBirth.trim() : "";
+    const validDob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : undefined;
+
     const newAccount: StoredAccount = {
       id: `usr-${Date.now()}`,
       loginId: cleanLoginId,
@@ -6722,6 +7289,7 @@ async function startServer() {
       role: "USER",
       phone: cleanPhone,
       email: email ? String(email).replace(/\s+/g, '') : `${cleanPhone.replace(/[^0-9]/g, '').slice(-10) || 'user'}@gcap.user`,
+      dateOfBirth: validDob,
       referralCode: `GCAP-${cleanPhone.slice(-6).toUpperCase()}`,
       referredBy: referralCode ? String(referralCode).trim().toUpperCase() : "GCAP-DIRECT",
       joinedDate: new Date().toISOString().split("T")[0],
@@ -6777,6 +7345,8 @@ async function startServer() {
       timestamp: Date.now(),
     });
     broadcastRealtimeEvent("state_changed", { type: "USER_REGISTER", timestamp: Date.now() });
+
+    processAutoCelebrationMessages(db).catch(() => {});
 
     res.json({ success: true, user: profile, account: newAccount });
   });
@@ -7043,7 +7613,7 @@ async function startServer() {
 
   // POST: Admin Add User
   app.post("/api/users/add", (req, res) => {
-    const { name, phone, password, role, status, joinedDate, loginId, email, referralCode, referredBy, bankDetails, permissions } = req.body || {};
+    const { name, phone, password, role, status, joinedDate, loginId, email, dateOfBirth, referralCode, referredBy, bankDetails, permissions } = req.body || {};
 
     const cleanName = String(name || "").trim();
     const rawPhone = String(phone || "").trim();
@@ -7085,6 +7655,8 @@ async function startServer() {
 
     const newUserId = `usr-${Date.now()}`;
     const formattedPhone = rawPhone.startsWith("+") ? rawPhone : `+91 ${cleanPhone10}`;
+    const rawAddDob = typeof dateOfBirth === "string" ? dateOfBirth.trim() : "";
+    const validAddDob = /^\d{4}-\d{2}-\d{2}$/.test(rawAddDob) ? rawAddDob : undefined;
 
     const newAccount: StoredAccount = {
       id: newUserId,
@@ -7100,6 +7672,7 @@ async function startServer() {
         }
         return clean;
       })(),
+      dateOfBirth: validAddDob,
       referralCode: userReferralCode,
       referredBy: userReferredBy,
       joinedDate: String(joinedDate || "").trim() || new Date().toISOString().split("T")[0],
@@ -7147,6 +7720,8 @@ async function startServer() {
 
     console.log(`[GCap DB] Admin created user successfully: ${newAccount.name} (${newAccount.phone}) [ID: ${newAccount.id}]`);
 
+    processAutoCelebrationMessages(db).catch(() => {});
+
     res.json({ success: true, user: profile, account: newAccount });
   });
 
@@ -7176,6 +7751,10 @@ async function startServer() {
     if (updates.phone !== undefined) current.phone = updates.phone.trim();
     if (updates.email !== undefined) current.email = updates.email.trim();
     if (updates.address !== undefined) current.address = updates.address.trim();
+    if (updates.dateOfBirth !== undefined) {
+      const dobStr = String(updates.dateOfBirth || "").trim();
+      current.dateOfBirth = /^\d{4}-\d{2}-\d{2}$/.test(dobStr) ? dobStr : undefined;
+    }
     if (updates.password && updates.password.trim()) {
       current.passwordHash = updates.password.trim();
       current.password = updates.password.trim();
@@ -7236,6 +7815,10 @@ async function startServer() {
       timestamp: Date.now(),
     });
     broadcastRealtimeEvent("state_changed", { type: "USER_UPDATE", timestamp: Date.now() });
+
+    if (updates.dateOfBirth !== undefined || updates.status !== undefined) {
+      processAutoCelebrationMessages(db).catch(() => {});
+    }
 
     res.json({ success: true, user: profile, account: current });
   });
@@ -7917,6 +8500,14 @@ async function startServer() {
   }
 
   // Periodic background check for 6-hour cycle payouts and presence reaper
+  let lastAutoCelebrationCheckAt = 0;
+  setTimeout(() => {
+    try {
+      const db = ensureDb();
+      processAutoCelebrationMessages(db).catch(() => {});
+    } catch (_) {}
+  }, 4000);
+
   setInterval(() => {
     try {
       const db = ensureDb();
@@ -7926,6 +8517,12 @@ async function startServer() {
         broadcastRealtimeEvent("investments_updated", { investments: db.investments, timestamp: Date.now() });
         broadcastRealtimeEvent("wallets_updated", { wallets: db.wallets, timestamp: Date.now() });
         broadcastRealtimeEvent("transactions_updated", { transactions: db.transactions, timestamp: Date.now() });
+      }
+
+      const nowCheck = Date.now();
+      if (nowCheck - lastAutoCelebrationCheckAt > 60000) {
+        lastAutoCelebrationCheckAt = nowCheck;
+        processAutoCelebrationMessages(db).catch(() => {});
       }
 
       // Presence Reaper: Check for users who haven't sent a heartbeat in > 25 seconds

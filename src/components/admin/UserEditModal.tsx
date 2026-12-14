@@ -40,6 +40,7 @@ export interface UserEditModalProps {
     role: UserRole;
     status: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED';
     joinedDate?: string;
+    dateOfBirth?: string;
     referralCode?: string;
     referredBy?: string;
     bankDetails?: BankAccountDetails;
@@ -85,6 +86,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [role, setRole] = useState<UserRole>('USER');
   const [status, setStatus] = useState<'ACTIVE' | 'BLOCKED' | 'SUSPENDED'>('ACTIVE');
   const [joinedDate, setJoinedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [referredBy, setReferredBy] = useState('');
 
@@ -152,6 +154,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setRole(user.role || 'USER');
         setStatus(user.status || 'ACTIVE');
         setJoinedDate(user.joinedDate || new Date().toISOString().split('T')[0]);
+        setDateOfBirth(user.dateOfBirth || '');
         setReferralCode(user.referralCode || '');
         setReferredBy(user.referredBy || '');
 
@@ -350,6 +353,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           role,
           status,
           joinedDate: joinedDate.trim(),
+          dateOfBirth: dateOfBirth.trim() || undefined,
           referralCode: referralCode.trim() || undefined,
           referredBy: referredBy.trim() || undefined,
           bankDetails: (accountNumber.trim() || upiId.trim() || bankName.trim() || ifscCode.trim()) ? {
@@ -833,7 +837,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
                     {isHi ? 'पंजीकरण तिथि (Joined Date):' : 'Joined Date:'}
                   </label>
@@ -842,6 +846,18 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                     value={joinedDate}
                     onChange={(e) => setJoinedDate(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-amber-300 focus:border-cyan-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    {isHi ? 'जन्मतिथि (Date of Birth - बर्थडे विश हेतु):' : 'Date of Birth (Auto Birthday Wish):'}
+                  </label>
+                  <input
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-emerald-300 focus:border-cyan-400 focus:outline-none"
                   />
                 </div>
               </div>

@@ -338,7 +338,7 @@ export const AdminTreasuryTab: React.FC<AdminTreasuryTabProps> = ({
                 <h4 className="text-sm sm:text-base font-black text-amber-300">
                   {isHi ? 'एडमिन ट्रांजेक्शन चार्ज GP रिज़र्व' : 'Admin Collected Transaction Fee GP Balance'}
                 </h4>
-                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold font-mono">
+                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold font-mono whitespace-nowrap shrink-0">
                   {isHi ? 'पृथक GP खजाना' : 'Separated Fee GP'}
                 </span>
               </div>

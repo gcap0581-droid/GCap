@@ -71,6 +71,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
 
   // Bank Account State
   const [accountHolder, setAccountHolder] = useState('');
@@ -136,6 +137,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
       setEmail(currentUser.email || (isAdminUser ? (effectiveCompany?.supportEmail || effectiveRules?.supportEmail || '') : ''));
       setAddress(currentUser.address || (isAdminUser ? (effectiveCompany?.registeredAddress || '') : ''));
+      setDateOfBirth(currentUser.dateOfBirth || '');
       setNewPassword('');
       setConfirmPassword('');
       setNewTxPassword('');
@@ -273,6 +275,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     const updates: {
       email?: string;
       address?: string;
+      dateOfBirth?: string;
       password?: string;
       passwordHash?: string;
       transactionPassword?: string;
@@ -329,6 +332,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       }
       if (address.trim() !== (currentUser.address || '')) {
         updates.address = address.trim();
+      }
+      if (dateOfBirth.trim() !== (currentUser.dateOfBirth || '')) {
+        updates.dateOfBirth = dateOfBirth.trim();
       }
     }
 
@@ -1141,6 +1147,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         onChange={(e) => setAddress(e.target.value)}
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:border-cyan-400 focus:outline-none"
                         placeholder="e.g. City, State"
+                      />
+                    </div>
+
+                    {/* Date of Birth (For Auto Birthday Wishes) */}
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        {isHi ? 'जन्मतिथि (Date of Birth - बर्थडे शुभकामनाओं हेतु):' : 'Date of Birth (For Birthday Wishes):'}
+                      </label>
+                      <input
+                        type="date"
+                        value={dateOfBirth}
+                        onChange={(e) => setDateOfBirth(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-mono text-xs focus:border-cyan-400 focus:outline-none"
                       />
                     </div>
                   </div>

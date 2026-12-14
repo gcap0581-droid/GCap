@@ -1995,6 +1995,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* TAB 15: WHATSAPP HUB & TEST SUITE */}
       {activeSubTab === 'WHATSAPP_HUB' && (
         <AdminWhatsAppHubTab
+          adminUser={adminUser}
           language={language}
           companyProfile={companyProfile || undefined}
           onSaveCompanyProfile={onSaveCompanyProfile}

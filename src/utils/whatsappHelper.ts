@@ -52,7 +52,14 @@ export function getMetaCloudApiConfig(): MetaCloudApiConfig {
 export function saveMetaCloudApiConfig(config: MetaCloudApiConfig): void {
   try {
     if (typeof window !== 'undefined') {
-      localStorage.setItem(META_CLOUD_API_STORAGE_KEY, JSON.stringify(config));
+      const safeLocalMeta: MetaCloudApiConfig = {
+        enabled: Boolean(config.enabled),
+        phoneNumberId: config.phoneNumberId || '',
+        wabaId: config.wabaId || '',
+        accessToken: '',
+        verifiedDisplayName: config.verifiedDisplayName || 'GCap OPC Private Limited',
+      };
+      localStorage.setItem(META_CLOUD_API_STORAGE_KEY, JSON.stringify(safeLocalMeta));
     }
   } catch (err) {
     console.log('Failed to save Meta Cloud API config', err);

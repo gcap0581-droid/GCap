@@ -27,6 +27,7 @@ import { AdminMessage, Language, UserProfile, Wallet, ActiveInvestment } from '.
 import { translateEnglishToHindi } from '../../utils/translate';
 import { apiSyncAdminMessagesBatch } from '../../utils/centralSync';
 import { sendWhatsAppAlert, createBroadcastWhatsAppAlert } from '../../utils/whatsappHelper';
+import { NATIONAL_FESTIVALS, getTodayMmDd, createCelebrationWhatsAppAlert } from '../../utils/celebrationHelper';
 
 interface AdminMessagesTabProps {
   language: Language;
@@ -936,7 +937,7 @@ export const AdminMessagesTab: React.FC<AdminMessagesTabProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full pt-3">
             {/* 1-Click WhatsApp Broadcast Button */}
             <button
               type="button"
@@ -946,10 +947,10 @@ export const AdminMessagesTab: React.FC<AdminMessagesTabProps> = ({
                 const targetPhone = selectedUserId ? users.find(u => u.id === selectedUserId)?.phone : undefined;
                 sendWhatsAppAlert(createBroadcastWhatsAppAlert(effectiveTitle, effectiveBody, targetPhone));
               }}
-              className="px-4 py-3 rounded-xl bg-green-600 hover:bg-green-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-green-950/40 active:scale-95"
+              className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-700 to-green-600 hover:from-emerald-600 hover:to-green-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-green-950/50 active:scale-95"
               title={isHi ? 'व्हाट्सएप पर डायरेक्ट सूचना भेजें' : 'Send via 1-Click WhatsApp'}
             >
-              <MessageCircle className="w-4 h-4 fill-current" />
+              <MessageCircle className="w-4 h-4 fill-current text-emerald-200" />
               <span>{isHi ? '📲 WhatsApp ब्रॉडकास्ट' : '📲 WhatsApp Broadcast'}</span>
             </button>
 
@@ -957,7 +958,7 @@ export const AdminMessagesTab: React.FC<AdminMessagesTabProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-emerald-500 to-teal-500 hover:from-amber-400 hover:to-teal-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/20 disabled:opacity-50"
+              className="w-full py-3.5 px-4 rounded-xl gcap-btn-gold font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg active:scale-95 disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
               <span>
@@ -966,7 +967,7 @@ export const AdminMessagesTab: React.FC<AdminMessagesTabProps> = ({
                     ? 'प्रसारित हो रहा है...'
                     : 'Broadcasting...'
                   : isHi
-                  ? '🚀 लाइव भेजें (In-App)'
+                  ? '🚀 लाइव भेजें (In-App Broadcast)'
                   : '🚀 Broadcast (In-App)'}
               </span>
             </button>
@@ -1117,6 +1118,114 @@ export const AdminMessagesTab: React.FC<AdminMessagesTabProps> = ({
             })}
           </div>
         )}
+      </div>
+
+      {/* 4. Date-Wise Automated Festival & Birthday Wish Calendar */}
+      <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-amber-500/30 space-y-4 shadow-xl" id="admin-auto-wish-calendar">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
+            <div>
+              <h3 className="font-bold text-sm sm:text-base text-white">
+                {isHi
+                  ? 'स्वचालित त्योहार व जन्मदिन संदेश सूची (दिनांक अनुसार)'
+                  : 'Automated Festival & Birthday Wish List (Date-Wise)'}
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                {isHi
+                  ? 'इन तिथियों और यूज़र की जन्मतिथि पर यूज़र पैनल व WhatsApp पर स्लोगन के साथ संदेश स्वतः जाते हैं।'
+                  : 'Greetings & slogans automatically appear on User Panel and WhatsApp on these dates and user birthdays.'}
+              </p>
+            </div>
+          </div>
+          <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap self-start sm:self-center">
+            {isHi ? '100% स्वचालित' : 'Auto-Active'}
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-[11px] text-slate-400 uppercase tracking-wider">
+                <th className="py-2.5 px-3">{isHi ? 'दिनांक' : 'Date'}</th>
+                <th className="py-2.5 px-3">{isHi ? 'अवसर / त्योहार' : 'Occasion'}</th>
+                <th className="py-2.5 px-3">{isHi ? 'ऑटो संदेश व स्लोगन' : 'Auto Message & Slogan'}</th>
+                <th className="py-2.5 px-3 text-right">{isHi ? 'परीक्षण' : 'Action'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              <tr className="bg-amber-950/20">
+                <td className="py-2.5 px-3 font-mono font-bold text-amber-300 whitespace-nowrap">
+                  🎂 {isHi ? 'जन्मतिथि' : 'User DOB'}
+                </td>
+                <td className="py-2.5 px-3 font-bold text-white whitespace-nowrap">
+                  {isHi ? 'यूज़र का जन्मदिन' : 'User Birthday'}
+                </td>
+                <td className="py-2.5 px-3 text-slate-300 max-w-md">
+                  {isHi
+                    ? 'ईश्वर आपको दीर्घायु, उत्तम स्वास्थ्य और असीम धन-समृद्धि प्रदान करे। आपके निवेश हमेशा बुलंदियों को छुएं! • जय हिंद!'
+                    : 'Wishing you a wonderful birthday filled with health, happiness, and soaring investment returns! • Jai Hind!'}
+                </td>
+                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      sendWhatsAppAlert(
+                        createCelebrationWhatsAppAlert({
+                          type: 'BIRTHDAY',
+                          userName: isHi ? 'अमित कुमार' : 'Amit Kumar',
+                          isHi,
+                        })
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[11px] font-bold cursor-pointer"
+                  >
+                    {isHi ? 'टेस्ट' : 'Test'}
+                  </button>
+                </td>
+              </tr>
+
+              {NATIONAL_FESTIVALS.map((fest) => {
+                const isToday = getTodayMmDd() === fest.dateKey;
+                return (
+                  <tr key={fest.dateKey} className={isToday ? 'bg-emerald-950/30' : 'hover:bg-slate-950/60'}>
+                    <td className="py-2.5 px-3 font-mono font-bold text-emerald-300 whitespace-nowrap">
+                      {fest.icon} {isHi ? fest.dateLabelHi : fest.dateLabelEn}
+                    </td>
+                    <td className="py-2.5 px-3 font-bold text-white whitespace-nowrap">
+                      <span>{isHi ? fest.nameHi : fest.nameEn}</span>
+                      {isToday && (
+                        <span className="ml-2 text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                          {isHi ? 'आज' : 'TODAY'}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-300 max-w-md">
+                      {isHi ? fest.sloganHi : fest.sloganEn}
+                    </td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendWhatsAppAlert(
+                            createCelebrationWhatsAppAlert({
+                              type: 'FESTIVAL',
+                              festival: fest,
+                              isHi,
+                            })
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-green-600/20 hover:bg-green-600/35 text-green-300 border border-green-500/30 text-[11px] font-bold cursor-pointer"
+                      >
+                        {isHi ? 'टेस्ट' : 'Test'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

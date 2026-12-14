@@ -144,6 +144,7 @@ import { AndroidFrame } from './AndroidFrame';
 import { LiveAnnouncementBanner } from './LiveAnnouncementBanner';
 import { DesktopCategoryNav } from './DesktopCategoryNav';
 import { EcommerceBanner } from './EcommerceBanner';
+import { CelebrationBannerCard } from './CelebrationBannerCard';
 import { NavigationDrawer } from './NavigationDrawer';
 import { audioAnnouncer } from '../utils/audioAnnouncer';
 
@@ -1738,6 +1739,26 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     if (Array.isArray(m.dismissedByUserIds) && m.dismissedByUserIds.includes(currentUser.id)) return false;
     return !(Array.isArray(m.readByUserIds) && m.readByUserIds.includes(currentUser.id));
   }).length;
+
+  // Automatically pop up special Festival & Birthday Auto-Wish messages once per user
+  useEffect(() => {
+    if (!currentUser || currentUser.role === 'ADMIN') return;
+    if (activePopupMessageRef.current) return;
+    const celebMsg = userVisibleMessages.find((m) => {
+      if (!m || !m.id) return false;
+      const isAutoCelebration = m.id.startsWith('auto-fest-') || m.id.startsWith('auto-bday-');
+      if (!isAutoCelebration) return false;
+      if (readNotifIds.has(m.id)) return false;
+      if (Array.isArray(currentUser.dismissedPopupMsgIds) && currentUser.dismissedPopupMsgIds.includes(m.id)) return false;
+      if (Array.isArray(m.dismissedByUserIds) && m.dismissedByUserIds.includes(currentUser.id)) return false;
+      if (Array.isArray(m.readByUserIds) && m.readByUserIds.includes(currentUser.id)) return false;
+      return true;
+    });
+    if (celebMsg) {
+      setActivePopupMessage(celebMsg);
+      playRealtimeChime('info');
+    }
+  }, [userVisibleMessages, currentUser, readNotifIds]);
 
   const handleSendAdminMessage = async (msg: Partial<AdminMessage>): Promise<boolean> => {
     try {
@@ -5020,6 +5041,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       {/* Category 1: Overview / Dashboard (Amazon & Flipkart Style Deals & Showcase) */}
       {desktopTab === 'dashboard' && (
         <div className="space-y-6 animate-in fade-in duration-300">
+          <CelebrationBannerCard user={currentUser} language={language} />
           {/* Flipkart / Amazon Style Hero Banner & Deal Sliders */}
           <EcommerceBanner
             language={language}
@@ -5812,6 +5834,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
               <>
                 {mobileTab === 'dashboard' && (
                   <div className="space-y-4">
+                    <CelebrationBannerCard user={currentUser} language={language} />
                     {/* Flipkart / Amazon Mobile Hero Carousel Banner */}
                     <EcommerceBanner
                       language={language}

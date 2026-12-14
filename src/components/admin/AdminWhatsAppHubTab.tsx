@@ -25,7 +25,7 @@ import {
   Globe,
   Award,
 } from 'lucide-react';
-import { Language, CompanyProfile, WhatsAppDispatchLog, WhatsAppAlertType, MetaCloudApiConfig } from '../../types';
+import { Language, CompanyProfile, WhatsAppDispatchLog, WhatsAppAlertType, MetaCloudApiConfig, UserProfile } from '../../types';
 import {
   WHATSAPP_TEST_SAMPLES,
   getStoredWhatsAppLogs,
@@ -40,14 +40,23 @@ import {
 } from '../../utils/whatsappHelper';
 import { formatINR } from '../../utils/storage';
 import { saveStoredCompanyProfile, getStoredCompanyProfile } from '../../utils/companyStorage';
+import {
+  NATIONAL_FESTIVALS,
+  getTodayMmDd,
+  createCelebrationWhatsAppAlert,
+  FestivalGreeting,
+} from '../../utils/celebrationHelper';
+import { apiFetch } from '../../utils/apiConfig';
 
 interface AdminWhatsAppHubTabProps {
+  adminUser?: UserProfile;
   language: Language;
   companyProfile?: CompanyProfile;
   onSaveCompanyProfile?: (profile: CompanyProfile) => void;
 }
 
 export const AdminWhatsAppHubTab: React.FC<AdminWhatsAppHubTabProps> = ({
+  adminUser,
   language,
   companyProfile: propCompanyProfile,
   onSaveCompanyProfile,
@@ -69,24 +78,110 @@ export const AdminWhatsAppHubTab: React.FC<AdminWhatsAppHubTabProps> = ({
   
   // Meta Cloud API State
   const [metaConfig, setMetaConfig] = useState<MetaCloudApiConfig>(getMetaCloudApiConfig());
+  const [hasServerToken, setHasServerToken] = useState<boolean>(false);
+  const [serverTokenMask, setServerTokenMask] = useState<string>('');
+  const [isMetaApiLive, setIsMetaApiLive] = useState<boolean>(false);
   const [isMetaGuideOpen, setIsMetaGuideOpen] = useState<boolean>(true);
   const [isMetaConfigOpen, setIsMetaConfigOpen] = useState<boolean>(false);
   const [metaSaved, setMetaSaved] = useState<boolean>(false);
 
+  const mergeAndSetLogs = (serverLogs: WhatsAppDispatchLog[] = []) => {
+    const localLogs = getStoredWhatsAppLogs();
+    const map = new Map<string, WhatsAppDispatchLog>();
+    [...serverLogs, ...localLogs].forEach((entry) => {
+      if (entry && entry.id) {
+        if (!map.has(entry.id)) map.set(entry.id, entry);
+      }
+    });
+    const merged = Array.from(map.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    setLogs(merged);
+  };
+
+  const refreshServerWhatsAppSync = async () => {
+    mergeAndSetLogs([]);
+    const uid = adminUser?.id || '';
+    if (!uid) return;
+    try {
+      const [cfgRes, logsRes] = await Promise.all([
+        apiFetch(`/api/admin/whatsapp-meta-config?userId=${encodeURIComponent(uid)}`, {
+          headers: { 'x-user-id': uid },
+        }),
+        apiFetch(`/api/admin/whatsapp-auto-logs?userId=${encodeURIComponent(uid)}`, {
+          headers: { 'x-user-id': uid },
+        }),
+      ]);
+      if (cfgRes.ok) {
+        const cfgJson = await cfgRes.json().catch(() => null);
+        if (cfgJson?.success && cfgJson.config) {
+          setMetaConfig({
+            enabled: Boolean(cfgJson.config.enabled),
+            phoneNumberId: cfgJson.config.phoneNumberId || '',
+            wabaId: cfgJson.config.wabaId || '',
+            accessToken: '',
+            verifiedDisplayName: cfgJson.config.verifiedDisplayName || 'GCap OPC Private Limited',
+          });
+          setHasServerToken(Boolean(cfgJson.config.hasAccessToken));
+          setServerTokenMask(cfgJson.config.accessTokenMasked || '');
+          setIsMetaApiLive(
+            Boolean(cfgJson.config.enabled && cfgJson.config.phoneNumberId && cfgJson.config.hasAccessToken)
+          );
+        }
+      }
+      if (logsRes.ok) {
+        const logsJson = await logsRes.json().catch(() => null);
+        if (logsJson?.success && Array.isArray(logsJson.logs)) {
+          mergeAndSetLogs(logsJson.logs);
+          if (typeof logsJson.metaApiActive === 'boolean') {
+            setIsMetaApiLive(logsJson.metaApiActive);
+          }
+        }
+      }
+    } catch {}
+  };
+
   useEffect(() => {
-    setLogs(getStoredWhatsAppLogs());
-    setMetaConfig(getMetaCloudApiConfig());
-  }, []);
+    refreshServerWhatsAppSync();
+  }, [adminUser?.id]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  const handleSaveMetaConfig = () => {
+  const handleSaveMetaConfig = async () => {
     saveMetaCloudApiConfig(metaConfig);
+    const uid = adminUser?.id || '';
+    try {
+      const res = await apiFetch('/api/admin/whatsapp-meta-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': uid,
+        },
+        body: JSON.stringify({
+          userId: uid,
+          enabled: metaConfig.enabled,
+          phoneNumberId: metaConfig.phoneNumberId,
+          wabaId: metaConfig.wabaId,
+          accessToken: metaConfig.accessToken,
+          verifiedDisplayName: metaConfig.verifiedDisplayName,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.success && data.config) {
+          setHasServerToken(Boolean(data.config.hasAccessToken));
+          setServerTokenMask(data.config.accessTokenMasked || '');
+          setIsMetaApiLive(
+            Boolean(data.config.enabled && data.config.phoneNumberId && data.config.hasAccessToken)
+          );
+          setMetaConfig((prev) => ({ ...prev, accessToken: '' }));
+        }
+      }
+    } catch {}
+    await refreshServerWhatsAppSync();
     setMetaSaved(true);
-    showToast(isHi ? '✅ Meta Cloud API सेटिंग्स सुरक्षित हो गईं!' : '✅ Meta Cloud API settings saved!');
+    showToast(isHi ? '✅ Meta क्लाउड API सेटिंग्स सुरक्षित हो गईं!' : '✅ Meta Cloud API settings saved!');
     setTimeout(() => setMetaSaved(false), 2500);
   };
 
@@ -110,7 +205,7 @@ export const AdminWhatsAppHubTab: React.FC<AdminWhatsAppHubTabProps> = ({
     const alertData = sample.generateAlert(target);
     const success = sendWhatsAppAlert(alertData);
     if (success) {
-      setLogs(getStoredWhatsAppLogs());
+      refreshServerWhatsAppSync();
       showToast(
         isHi
           ? `🚀 WhatsApp खुल रहा है: "${sample.nameHi}" (${target})`
@@ -126,9 +221,17 @@ export const AdminWhatsAppHubTab: React.FC<AdminWhatsAppHubTabProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleClearLogs = () => {
+  const handleClearLogs = async () => {
     if (window.confirm(isHi ? 'क्या आप सभी WhatsApp लॉग्स साफ़ करना चाहते हैं?' : 'Clear all WhatsApp dispatch logs?')) {
       clearWhatsAppLogs();
+      const uid = adminUser?.id || '';
+      if (uid) {
+        await apiFetch('/api/admin/whatsapp-auto-logs/clear', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-user-id': uid },
+          body: JSON.stringify({ userId: uid }),
+        }).catch(() => {});
+      }
       setLogs([]);
       showToast(isHi ? '🗑️ सभी लॉग्स साफ़ कर दिए गए।' : '🗑️ All logs cleared.');
     }
@@ -181,7 +284,7 @@ export const AdminWhatsAppHubTab: React.FC<AdminWhatsAppHubTabProps> = ({
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setLogs(getStoredWhatsAppLogs())}
+            onClick={() => refreshServerWhatsAppSync()}
             className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border border-slate-700"
           >
             <RefreshCw className="w-3.5 h-3.5 text-green-400" />
@@ -444,13 +547,18 @@ export const AdminWhatsAppHubTab: React.FC<AdminWhatsAppHubTabProps> = ({
 
               <div className="md:col-span-2">
                 <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                  Permanent Access Token (System User Token):
+                  {isHi ? 'स्थायी एक्सेस टोकन' : 'Permanent Access Token (System User Token):'}
+                  {hasServerToken && (
+                    <span className="ml-2 text-emerald-400 font-mono">
+                      ({isHi ? `सर्वर पर सुरक्षित: ${serverTokenMask}` : `Saved on server: ${serverTokenMask}`})
+                    </span>
+                  )}
                 </label>
                 <input
                   type="password"
                   value={metaConfig.accessToken}
                   onChange={(e) => setMetaConfig({ ...metaConfig, accessToken: e.target.value })}
-                  placeholder="EAAG..."
+                  placeholder={hasServerToken ? (isHi ? 'नया टोकन बदलने के लिए यहाँ दर्ज करें' : 'Enter new token to replace existing') : 'EAAG...'}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-xs focus:outline-none focus:border-emerald-400"
                 />
               </div>
@@ -585,6 +693,182 @@ export const AdminWhatsAppHubTab: React.FC<AdminWhatsAppHubTabProps> = ({
               </div>
             ) : null}
           </div>
+        </div>
+      </div>
+
+      {/* 3B. Date-Wise Festival & Birthday Auto-Wish Schedule */}
+      <div className="p-5 rounded-2xl bg-slate-900 border border-amber-500/30 space-y-4 shadow-xl" id="admin-festival-wish-schedule">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-sm sm:text-base text-white flex items-center gap-2 flex-wrap">
+                <span>
+                  {isHi
+                    ? 'त्योहार एवं जन्मदिन ऑटो-विश कैलेंडर (दिनांक अनुसार सूची)'
+                    : 'Date-Wise Festival & Birthday Auto-Wish Schedule'}
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold whitespace-nowrap">
+                  {isHi ? '100% स्वचालित' : '100% Auto'}
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {isHi
+                  ? 'इन सभी तय तिथियों पर और प्रत्येक यूज़र के जन्मदिन पर यूज़र पैनल व WhatsApp पर बधाई संदेश व स्लोगन स्वतः भेजे जाते हैं।'
+                  : 'Automated greetings and slogans display on user dashboards and dispatch via WhatsApp on every listed date and user birthday.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <span className="text-xs font-mono text-amber-300 bg-amber-500/10 px-3 py-1 rounded-lg border border-amber-500/30 whitespace-nowrap">
+              {NATIONAL_FESTIVALS.length + 1} {isHi ? 'नियम सक्रिय' : 'Active Rules'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (!isMetaApiLive) {
+                  setIsMetaConfigOpen(true);
+                }
+              }}
+              className={`text-[11px] font-bold px-3 py-1 rounded-lg border whitespace-nowrap transition-all ${
+                isMetaApiLive
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  : 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/40 cursor-pointer'
+              }`}
+            >
+              {isMetaApiLive
+                ? isHi
+                  ? '✅ ऑटो व्हाट्सएप API चालू'
+                  : '✅ Auto WhatsApp API Live'
+                : isHi
+                ? '⚙️ ऑटो व्हाट्सएप API जोड़ें'
+                : '⚙️ Connect Auto WhatsApp API'}
+            </button>
+          </div>
+        </div>
+
+        {/* Birthday Automatic Rule Card */}
+        <div className="p-4 rounded-xl bg-gradient-to-r from-amber-950/40 via-slate-950 to-emerald-950/30 border border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="text-2xl shrink-0 p-2 rounded-xl bg-slate-900 border border-amber-500/30">🎂</span>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap">
+                  {isHi ? 'प्रत्येक यूज़र की जन्मतिथि' : 'Every User DOB'}
+                </span>
+                <h4 className="text-xs sm:text-sm font-black text-white">
+                  {isHi ? 'स्वचालित जन्मदिन शुभकामना एवं स्लोगन' : 'Automatic User Birthday Greeting & Slogan'}
+                </h4>
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                {isHi
+                  ? '🎈 ईश्वर आपको दीर्घायु, उत्तम स्वास्थ्य और असीम धन-समृद्धि प्रदान करे। आपके निवेश हमेशा बुलंदियों को छुएं! • जय हिंद! 🇮🇳'
+                  : '🎈 Wishing you a wonderful birthday filled with health, happiness, and soaring investment returns! • Jai Hind! 🇮🇳'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = customTestPhone.trim() || adminPhone.trim();
+              const alertData = createCelebrationWhatsAppAlert({
+                type: 'BIRTHDAY',
+                userName: isHi ? 'अमित कुमार' : 'Amit Kumar',
+                phone: target,
+                isHi,
+              });
+              if (sendWhatsAppAlert(alertData)) {
+                refreshServerWhatsAppSync();
+                showToast(
+                  isHi
+                    ? `🎂 बर्थडे विश सैंपल WhatsApp खुल रहा है (${target})`
+                    : `🎂 Opening Birthday greeting test (${target})`
+                );
+              }
+            }}
+            className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-all whitespace-nowrap"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>{isHi ? 'टेस्ट भेजें' : 'Test Wish'}</span>
+          </button>
+        </div>
+
+        {/* Chronological Date-Wise Festival List */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {NATIONAL_FESTIVALS.map((fest: FestivalGreeting) => {
+            const isToday = getTodayMmDd() === fest.dateKey;
+            return (
+              <div
+                key={fest.dateKey}
+                className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-3 ${
+                  isToday
+                    ? 'bg-emerald-950/35 border-emerald-400/60 shadow-lg shadow-emerald-950/30'
+                    : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xl shrink-0">{fest.icon}</span>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-black text-white truncate">
+                          {isHi ? fest.nameHi : fest.nameEn}
+                        </h4>
+                        <span className="text-[10px] font-mono text-amber-400 font-bold block">
+                          📅 {isHi ? fest.dateLabelHi : fest.dateLabelEn} ({fest.dateKey})
+                        </span>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
+                        isToday
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50 animate-pulse'
+                          : 'bg-slate-900 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {isToday ? (isHi ? '🟢 आज सक्रिय' : '🟢 Active Today') : isHi ? 'तय तिथि' : 'Scheduled'}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-300 leading-relaxed bg-slate-900/70 p-2.5 rounded-lg border border-slate-800/80">
+                    {isHi ? fest.sloganHi : fest.sloganEn}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = customTestPhone.trim() || adminPhone.trim();
+                      const alertData = createCelebrationWhatsAppAlert({
+                        type: 'FESTIVAL',
+                        festival: fest,
+                        userName: isHi ? 'सम्मानित निवेशक' : 'Valued Investor',
+                        phone: target,
+                        isHi,
+                      });
+                      if (sendWhatsAppAlert(alertData)) {
+                        refreshServerWhatsAppSync();
+                        showToast(
+                          isHi
+                            ? `${fest.icon} "${fest.nameHi}" विश सैंपल WhatsApp खुल रहा है`
+                            : `${fest.icon} Opening "${fest.nameEn}" wish test`
+                        );
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-green-600/20 hover:bg-green-600/35 text-green-300 border border-green-500/40 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{isHi ? 'WhatsApp टेस्ट भेजें' : 'Test on WhatsApp'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
