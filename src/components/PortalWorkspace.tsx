@@ -145,6 +145,7 @@ import { LiveAnnouncementBanner } from './LiveAnnouncementBanner';
 import { DesktopCategoryNav } from './DesktopCategoryNav';
 import { EcommerceBanner } from './EcommerceBanner';
 import { CelebrationBannerCard } from './CelebrationBannerCard';
+import { getIstTodayInfo, isUserBirthday } from '../utils/celebrationHelper';
 import { NavigationDrawer } from './NavigationDrawer';
 import { audioAnnouncer } from '../utils/audioAnnouncer';
 
@@ -1740,14 +1741,34 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     return !(Array.isArray(m.readByUserIds) && m.readByUserIds.includes(currentUser.id));
   }).length;
 
-  // Automatically pop up special Festival & Birthday Auto-Wish messages once per user
+  // Automatically pop up special Festival & Birthday Auto-Wish messages once per user (strictly for TODAY's IST date)
   useEffect(() => {
     if (!currentUser || currentUser.role === 'ADMIN') return;
-    if (activePopupMessageRef.current) return;
+    const istToday = getIstTodayInfo();
+    const currentYear = istToday.ymd.slice(0, 4);
+
+    // If an open celebration popup belongs to yesterday, close it automatically
+    if (activePopupMessageRef.current) {
+      const openId = activePopupMessageRef.current.id || '';
+      const isOpenFest = openId.startsWith('auto-fest-');
+      const isOpenBday = openId.startsWith('auto-bday-');
+      if (
+        (isOpenFest && openId !== `auto-fest-${istToday.ymd}`) ||
+        (isOpenBday && !isUserBirthday(currentUser, istToday.dateKey))
+      ) {
+        setActivePopupMessage(null);
+      } else {
+        return;
+      }
+    }
+
     const celebMsg = userVisibleMessages.find((m) => {
       if (!m || !m.id) return false;
-      const isAutoCelebration = m.id.startsWith('auto-fest-') || m.id.startsWith('auto-bday-');
-      if (!isAutoCelebration) return false;
+      const isFestToday = m.id === `auto-fest-${istToday.ymd}`;
+      const isBdayToday =
+        m.id.startsWith(`auto-bday-${currentYear}-`) &&
+        isUserBirthday(currentUser, istToday.dateKey);
+      if (!isFestToday && !isBdayToday) return false;
       if (readNotifIds.has(m.id)) return false;
       if (Array.isArray(currentUser.dismissedPopupMsgIds) && currentUser.dismissedPopupMsgIds.includes(m.id)) return false;
       if (Array.isArray(m.dismissedByUserIds) && m.dismissedByUserIds.includes(currentUser.id)) return false;

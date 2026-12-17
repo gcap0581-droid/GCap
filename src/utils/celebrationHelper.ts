@@ -152,28 +152,56 @@ export const NATIONAL_FESTIVALS: FestivalGreeting[] = [
   },
 ];
 
-export function getTodayMmDd(): string {
+export interface IstTodayInfo {
+  ymd: string;      // YYYY-MM-DD
+  dateKey: string;  // MM-DD
+  dateLabelHi: string;
+  dateLabelEn: string;
+}
+
+export function getIstTodayInfo(now: Date = new Date()): IstTodayInfo {
   try {
     const ymd = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Kolkata',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).format(new Date());
+    }).format(now);
     const [, mm, dd] = ymd.split('-');
-    if (mm && dd) return `${mm}-${dd}`;
+    const dateLabelHi = new Intl.DateTimeFormat('hi-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'long',
+    }).format(now);
+    const dateLabelEn = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+    }).format(now);
+    if (mm && dd) {
+      return { ymd, dateKey: `${mm}-${dd}`, dateLabelHi, dateLabelEn };
+    }
   } catch {}
-  const today = new Date();
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  return `${mm}-${dd}`;
+  const yyyy = String(now.getFullYear());
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return {
+    ymd: `${yyyy}-${mm}-${dd}`,
+    dateKey: `${mm}-${dd}`,
+    dateLabelHi: `${dd}-${mm}`,
+    dateLabelEn: `${dd}-${mm}`,
+  };
+}
+
+export function getTodayMmDd(): string {
+  return getIstTodayInfo().dateKey;
 }
 
 /**
  * Checks if today is a nationwide festival or celebration
  */
-export function getTodayFestival(): FestivalGreeting | null {
-  const key = getTodayMmDd();
+export function getTodayFestival(dateKeyOverride?: string): FestivalGreeting | null {
+  const key = dateKeyOverride || getTodayMmDd();
   const found = NATIONAL_FESTIVALS.find((f) => f.dateKey === key);
   return found || null;
 }
@@ -181,14 +209,82 @@ export function getTodayFestival(): FestivalGreeting | null {
 /**
  * Checks if today is the user's birthday (matches YYYY-MM-DD or MM-DD in dateOfBirth)
  */
-export function isUserBirthday(user?: UserProfile | null): boolean {
+export function isUserBirthday(user?: UserProfile | null, dateKeyOverride?: string): boolean {
   if (!user || !user.dateOfBirth) return false;
-  const todayKey = getTodayMmDd();
+  const todayKey = dateKeyOverride || getTodayMmDd();
   const dob = String(user.dateOfBirth).trim();
   // Match YYYY-MM-DD suffix or MM-DD
   if (dob.length >= 5 && dob.slice(-5) === todayKey) return true;
   if (dob.includes(`-${todayKey}`)) return true;
   return false;
+}
+
+export interface ActiveCelebrationItem {
+  id: string;
+  type: 'FESTIVAL' | 'BIRTHDAY';
+  icon: string;
+  eyebrow: string;
+  title: string;
+  slogan: string;
+  tickerText: string;
+  festival?: FestivalGreeting;
+}
+
+/**
+ * Returns ALL active celebrations for today (Birthday + Festival if both fall on the same date)
+ */
+export function getActiveCelebrations(
+  user?: UserProfile | null,
+  isHi: boolean = true,
+  dateKeyOverride?: string
+): ActiveCelebrationItem[] {
+  const ist = getIstTodayInfo();
+  const activeKey = dateKeyOverride || ist.dateKey;
+  const dateLabel = isHi ? ist.dateLabelHi : ist.dateLabelEn;
+  const results: ActiveCelebrationItem[] = [];
+
+  if (isUserBirthday(user, activeKey)) {
+    const userName = user?.name?.trim() || (isHi ? 'प्रिय निवेशक' : 'Valued Investor');
+    const title = isHi
+      ? `जन्मदिन की हार्दिक शुभकामनाएं, ${userName}!`
+      : `Happy Birthday, ${userName}!`;
+    const slogan = isHi
+      ? `ईश्वर आपको दीर्घायु, उत्तम स्वास्थ्य और असीम धन-समृद्धि प्रदान करे। आपके निवेश हमेशा बुलंदियों को छुएं! • जय हिंद!`
+      : `Wishing you a wonderful birthday filled with health, happiness, and soaring investment returns! • Jai Hind!`;
+    results.push({
+      id: `bday-${activeKey}-${user?.id || 'user'}`,
+      type: 'BIRTHDAY',
+      icon: '🎂',
+      eyebrow: isHi ? `आज आपका विशेष जन्मदिन · ${dateLabel}` : `Your Special Birthday · ${dateLabel}`,
+      title,
+      slogan,
+      tickerText: isHi
+        ? `🎂 ${title} · ${slogan} · सादर: GCap प्रबंधन टीम`
+        : `🎂 ${title} · ${slogan} · Warm regards: GCap Management Team`,
+    });
+  }
+
+  const festival = getTodayFestival(activeKey);
+  if (festival) {
+    const title = isHi
+      ? `${festival.nameHi} की हार्दिक शुभकामनाएं!`
+      : `Happy ${festival.nameEn}!`;
+    const slogan = isHi ? festival.sloganHi : festival.sloganEn;
+    results.push({
+      id: `fest-${activeKey}-${festival.dateKey}`,
+      type: 'FESTIVAL',
+      icon: festival.icon,
+      eyebrow: isHi ? `विशेष राष्ट्रीय उत्सव · ${dateLabel}` : `Special National Celebration · ${dateLabel}`,
+      title,
+      slogan,
+      tickerText: isHi
+        ? `${festival.icon} ${title} · ${slogan} · सादर: GCap प्रबंधन टीम`
+        : `${festival.icon} ${title} · ${slogan} · Warm regards: GCap Management Team`,
+      festival,
+    });
+  }
+
+  return results;
 }
 
 /**
@@ -198,30 +294,17 @@ export function getActiveCelebrationMessage(
   user?: UserProfile | null,
   isHi: boolean = true
 ): { title: string; slogan: string; type: 'FESTIVAL' | 'BIRTHDAY'; icon: string } | null {
-  const festival = getTodayFestival();
-  if (festival) {
-    return {
-      title: isHi ? `${festival.icon} विशेष उत्सव: ${festival.nameHi}` : `${festival.icon} Special Celebration: ${festival.nameEn}`,
-      slogan: isHi ? festival.sloganHi : festival.sloganEn,
-      type: 'FESTIVAL',
-      icon: festival.icon,
-    };
-  }
-
-  if (isUserBirthday(user)) {
-    return {
-      title: isHi
-        ? `🎂 जन्मदिन की हार्दिक शुभकामनाएं, ${user?.name || 'प्रिय निवेशक'}!`
-        : `🎂 Happy Birthday, ${user?.name || 'Investor'}!`,
-      slogan: isHi
-        ? `🎈 ईश्वर आपको दीर्घायु, उत्तम स्वास्थ्य और असीम धन-समृद्धि प्रदान करे। आपके निवेश हमेशा बुलंदियों को छुएं! • जय हिंद! 🇮🇳`
-        : `🎈 Wishing you a wonderful birthday filled with health, happiness, and soaring investment returns! • Jai Hind! 🇮🇳`,
-      type: 'BIRTHDAY',
-      icon: '🎂',
-    };
-  }
-
-  return null;
+  const list = getActiveCelebrations(user, isHi);
+  if (list.length === 0) return null;
+  const first = list[0];
+  return {
+    title: first.type === 'FESTIVAL' && first.festival
+      ? (isHi ? `${first.festival.icon} विशेष उत्सव: ${first.festival.nameHi}` : `${first.festival.icon} Special Celebration: ${first.festival.nameEn}`)
+      : `🎂 ${first.title}`,
+    slogan: first.slogan,
+    type: first.type,
+    icon: first.icon,
+  };
 }
 
 /**

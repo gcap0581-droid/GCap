@@ -437,3 +437,31 @@ h1, h2, h3, h4, .font-display {
 .animate-speaking-motion {
   animation: speakingMotion 0.8s ease-in-out infinite;
 }
+
+@keyframes gcapBannerMarquee {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.gcap-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: gcapBannerMarquee 26s linear infinite;
+  will-change: transform;
+}
+
+.gcap-marquee-viewport:hover .gcap-marquee-track,
+.gcap-marquee-viewport:focus-within .gcap-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gcap-marquee-track {
+    animation: none;
+  }
+}
+
