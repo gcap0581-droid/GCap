@@ -2767,7 +2767,24 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     const targetTxns = sourceTxns.filter((t) => t && doesRecordBelongToUser(targetUser, t));
     setTransactions(targetTxns);
 
-    const targetWallet = reconcileUserWallet(targetUser, null, targetInvs, targetTxns);
+    let cachedBaseWallet: Partial<Wallet> | null = null;
+    try {
+      const phoneDigits = String(targetUser.phone || '').replace(/[^0-9]/g, '');
+      const phone10 = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : phoneDigits;
+      const aliasKeys = [targetUser.id, targetUser.loginId, phone10].filter(Boolean) as string[];
+      for (const k of aliasKeys) {
+        const raw = localStorage.getItem(`inv_portal_wallet_${k}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            cachedBaseWallet = parsed;
+            break;
+          }
+        }
+      }
+    } catch {}
+
+    const targetWallet = reconcileUserWallet(targetUser, cachedBaseWallet, targetInvs, targetTxns);
     setWallet(targetWallet);
     setStoredWallet(targetWallet, targetUser.id);
 

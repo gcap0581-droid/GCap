@@ -19,7 +19,7 @@ import {
   CompanyTreasury,
   ActiveInvestment,
 } from '../types';
-import { formatINR, formatCP } from '../utils/storage';
+import { formatINR, formatGP } from '../utils/storage';
 import { PRIMARY_COMPANY_LOGO } from '../utils/logoAssets';
 
 interface NavbarProps {
@@ -74,6 +74,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isHi = language === 'hi';
   const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF';
   const isCompanyView = isAdminHubActive && isAdmin;
+  const totalUserGp = Math.max(
+    0,
+    Math.round(
+      ((wallet?.gpBalance || 0) +
+        (wallet?.totalEarned || 0) +
+        (wallet?.royaltyEarned || 0)) * 100
+    ) / 100
+  );
 
   return (
     <header className="sticky top-0 z-40 bg-slate-950/85 backdrop-blur-2xl border-b border-white/[0.08] text-white shadow-2xl shadow-black/60 w-full transition-all">
@@ -160,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title={
                   isCompanyView
                     ? (isHi ? 'कंपनी मुख्य बैलेंस' : 'Company Main Balance')
-                    : (isHi ? 'मुख्य CP बैलेंस (Main CP Balance)' : 'Main CP Balance')
+                    : (isHi ? 'कुल GP बैलेंस (प्लान व अर्निंग GP)' : 'Total GP Balance (Plan & Earning GP)')
                 }
               >
                 {!isCompanyView ? (
@@ -172,12 +180,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="text-[9px] text-slate-400 block font-semibold hidden md:block">
                     {isCompanyView
                       ? (isHi ? 'कंपनी बैलेंस' : 'Company Balance')
-                      : (isHi ? 'CP बैलेंस' : 'CP Balance')}
+                      : (isHi ? 'GP बैलेंस' : 'GP Balance')}
                   </span>
-                  <span className="text-[11px] sm:text-sm font-extrabold font-mono text-emerald-300 whitespace-nowrap">
+                  <span className={`text-[11px] sm:text-sm font-extrabold font-mono whitespace-nowrap ${isCompanyView ? 'text-emerald-300' : 'text-amber-300'}`}>
                     {isCompanyView
                       ? formatINR(treasury?.balance !== undefined ? treasury.balance : 0)
-                      : formatCP(Math.max(0, (wallet?.cpBalance || 0) + (wallet?.cashBalance || 0)))}
+                      : formatGP(totalUserGp)}
                   </span>
                 </div>
               </div>

@@ -33,7 +33,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { Language, UserProfile, Wallet, DesktopCategoryTab, CompanyTreasury, ActiveInvestment } from '../types';
-import { formatINR, formatCP } from '../utils/storage';
+import { formatINR, formatGP } from '../utils/storage';
 import { OFFICIAL_APK_DOWNLOAD_URL } from '../utils/apkConfig';
 
 interface AndroidFrameProps {
@@ -107,10 +107,13 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
     }
   }, [activeTab, isAdminHubActive]);
 
-  const hasLongTermPlan = Boolean(investments && investments.some((i) => i.planId === 'long-term' || Boolean(i.royaltyStage)));
-  const hasRoyaltyStarted = !isAdmin && hasLongTermPlan && (
-    (wallet?.royaltyEarned !== undefined && wallet.royaltyEarned > 0) ||
-    (investments && investments.some(i => i.status === 'ACTIVE' && i.royaltyStage === '1825D_ROYALTY'))
+  const totalUserGp = Math.max(
+    0,
+    Math.round(
+      ((wallet?.gpBalance || 0) +
+        (wallet?.totalEarned || 0) +
+        (wallet?.royaltyEarned || 0)) * 100
+    ) / 100
   );
 
   const handleMobileSearch = (e: React.FormEvent) => {
@@ -202,7 +205,7 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
               title={
                 isCompanyView
                   ? (isHi ? 'कंपनी मुख्य बैलेंस' : 'Company Treasury Balance')
-                  : (isHi ? 'मुख्य CP बैलेंस' : 'Main CP Balance')
+                  : (isHi ? 'कुल GP बैलेंस (प्लान व अर्निंग GP)' : 'Total GP Balance (Plan & Earning GP)')
               }
             >
               {!isCompanyView ? (
@@ -210,10 +213,10 @@ export const AndroidFrame: React.FC<AndroidFrameProps> = ({
               ) : (
                 <WalletIcon className="w-3.5 h-3.5 text-emerald-400" />
               )}
-              <span className="text-xs font-mono font-bold text-emerald-300">
+              <span className={`text-xs font-mono font-bold whitespace-nowrap ${isCompanyView ? 'text-emerald-300' : 'text-amber-300'}`}>
                 {isCompanyView
                   ? formatINR(treasury?.balance !== undefined ? treasury.balance : 0)
-                  : formatCP(Math.max(0, (wallet?.cpBalance || 0) + (wallet?.cashBalance || 0)))}
+                  : formatGP(totalUserGp)}
               </span>
             </div>
           )}
