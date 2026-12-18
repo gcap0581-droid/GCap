@@ -1198,15 +1198,23 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                     </div>
                     <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
                       <span className="text-slate-400 font-sans block text-[11px]">ROC Jurisdiction:</span>
-                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">{companyProfile.rocJurisdiction || 'ROC Patna, Bihar'}</span>
+                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">{activeProfile.rocJurisdiction || 'ROC Patna, Bihar'}</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'अधिकृत पूंजी (Authorised Capital):' : 'Authorised Capital:'}</span>
+                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">
+                        {activeProfile.authorizedCapital && !/55\s*,?\s*00|55\s*(crore|cr|करोड़|lakh|लाख)/i.test(activeProfile.authorizedCapital)
+                          ? activeProfile.authorizedCapital
+                          : '₹10,00,000'}
+                      </span>
                     </div>
                     <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
                       <span className="text-slate-400 font-sans block text-[11px]">Corporate PAN:</span>
-                      <span className="text-white font-bold text-xs mt-0.5 block">{companyProfile.pan || 'AANCG4365Q'}</span>
+                      <span className="text-white font-bold text-xs mt-0.5 block">{activeProfile.pan || 'AANCG4365Q'}</span>
                     </div>
                     <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
                       <span className="text-slate-400 font-sans block text-[11px]">Corporate TAN:</span>
-                      <span className="text-white font-bold text-xs mt-0.5 block">{companyProfile.tan || 'PTNG16977C'}</span>
+                      <span className="text-white font-bold text-xs mt-0.5 block">{activeProfile.tan || 'PTNG16977C'}</span>
                     </div>
                   </div>
                 </div>

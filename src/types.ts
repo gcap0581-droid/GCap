@@ -331,7 +331,7 @@ export interface CompanyProfile {
   incorporationDate?: string; // e.g. "2026-09-05"
   rocJurisdiction?: string; // e.g. "ROC Patna, Bihar"
   companyType?: string; // e.g. "Private Limited Company (Non-Govt Company)"
-  authorizedCapital?: string; // e.g. "₹55,00,00,000"
+  authorizedCapital?: string; // e.g. "₹10,00,000"
   paidUpCapital?: string; // e.g. "₹1,00,00,000"
   registeredAddress?: string; // e.g. "Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113"
   corporateAddress?: string; // e.g. "Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113"

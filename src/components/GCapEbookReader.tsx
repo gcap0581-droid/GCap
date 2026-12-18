@@ -548,9 +548,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                 { k: 'GSTIN', v: liveProfile.gstin || (isHi ? 'पंजीकृत FinTech / लागू नियमानुसार' : 'Registered FinTech / Exempt Category'), mono: true },
                 { k: isHi ? 'स्थापना दिनांक' : 'Incorporation Date', v: liveProfile.incorporationDate || '2026-09-23', mono: true },
                 { k: isHi ? 'ROC क्षेत्राधिकार' : 'ROC Jurisdiction', v: liveProfile.rocJurisdiction || 'ROC Patna, Bihar' },
-                ...(publicWebsiteMode
-                  ? []
-                  : [{ k: isHi ? 'अधिकृत पूंजी (Authorized Capital)' : 'Authorized Capital', v: liveProfile.authorizedCapital || '₹55,00,00,000', mono: true }]),
+                { k: isHi ? 'अधिकृत पूंजी (Authorized Capital)' : 'Authorized Capital', v: (liveProfile.authorizedCapital && !/55\s*,?\s*00|55\s*(crore|cr|करोड़|lakh|लाख)/i.test(liveProfile.authorizedCapital) ? liveProfile.authorizedCapital : '₹10,00,000'), mono: true },
                 { k: isHi ? 'प्रदत्त पूंजी (Paid-Up Capital)' : 'Paid-Up Capital', v: liveProfile.paidUpCapital || '₹1,00,00,000', mono: true },
                 { k: isHi ? 'प्रबंध निदेशक' : 'Managing Director', v: `${director} (${liveProfile.signatoryDin || 'DIN: 11964641'})` },
                 { k: isHi ? 'इकाई प्रकार' : 'Entity Classification', v: liveProfile.companyType || 'Private Limited Company (OPC)' },

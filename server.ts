@@ -648,7 +648,7 @@ const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   incorporationDate: '2026-09-05',
   rocJurisdiction: 'ROC Patna, Bihar',
   companyType: 'Private Limited Company (Non-Govt)',
-  authorizedCapital: '₹55,00,00,000',
+  authorizedCapital: '₹10,00,000',
   paidUpCapital: '₹1,00,00,000',
   registeredAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
   corporateAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
@@ -689,12 +689,20 @@ const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   lastUpdated: '2026-09-30T16:31:07.308Z',
 };
 
+const normalizeAuthorizedCapital = (val?: string): string => {
+  const s = String(val || '').trim();
+  if (!s || /55\s*,?\s*00|55\s*(crore|cr|करोड़|कारोर|lakh|lac|लाख)/i.test(s)) {
+    return '₹10,00,000';
+  }
+  return s;
+};
+
 const INITIAL_TREASURY: CompanyTreasury = {
-  balance: 5730000,
-  minAlertThreshold: 400000,
-  totalInjected: 5830000,
-  totalDeducted: 100000,
-  totalTransferredToUsers: 100000,
+  balance: 1000000,
+  minAlertThreshold: 50000,
+  totalInjected: 1000000,
+  totalDeducted: 0,
+  totalTransferredToUsers: 0,
   collectedFeeGpBalance: 0,
   totalFeeGpConverted: 0,
   lastUpdated: new Date().toISOString(),
@@ -1108,8 +1116,13 @@ try {
                       changed = true;
                     }
                   } else if (docId === "companyProfile" && docData && typeof docData === "object") {
-                    if (JSON.stringify(db.companyProfile) !== JSON.stringify(docData)) {
-                      db.companyProfile = { ...db.companyProfile, ...docData };
+                    const normalizedDoc = {
+                      ...docData,
+                      authorizedCapital: normalizeAuthorizedCapital(docData.authorizedCapital),
+                    };
+                    if (JSON.stringify(db.companyProfile) !== JSON.stringify(normalizedDoc)) {
+                      db.companyProfile = { ...db.companyProfile, ...normalizedDoc };
+                      db.companyProfile.authorizedCapital = normalizeAuthorizedCapital(db.companyProfile.authorizedCapital);
                       changed = true;
                     }
                   } else if (docId === "treasury" && docData && typeof docData === "object") {
@@ -1447,7 +1460,11 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
         if (!snapP || snapP.pan === 'AABCG1234F' || (snapP.registeredAddress && snapP.registeredAddress.includes('Grand Plaza'))) {
           return DEFAULT_COMPANY_PROFILE;
         }
-        return { ...DEFAULT_COMPANY_PROFILE, ...snapP };
+        return {
+          ...DEFAULT_COMPANY_PROFILE,
+          ...snapP,
+          authorizedCapital: normalizeAuthorizedCapital(snapP.authorizedCapital),
+        };
       })(),
       lastUpdated: snapMap["metadata"].data()?.lastUpdated || new Date().toISOString()
     };
@@ -2815,33 +2832,15 @@ function ensureDb(): ServerDB {
     }
     if (!parsed.liveConfig || typeof parsed.liveConfig !== "object") parsed.liveConfig = DEFAULT_LIVE_CONFIG;
     if (!parsed.bankDetails || typeof parsed.bankDetails !== "object") parsed.bankDetails = {};
-    if (!parsed.treasury || typeof parsed.treasury !== "object") parsed.treasury = INITIAL_TREASURY;
-
-    if (!parsed.treasuryLogs || !Array.isArray(parsed.treasuryLogs)) {
-      parsed.treasuryLogs = INITIAL_LOGS;
-    } else {
-      const flatLogs: any[] = [];
-      for (const item of parsed.treasuryLogs) {
-        if (Array.isArray(item)) {
-          flatLogs.push(...item.flat(2).filter((l: any) => l && typeof l === "object" && !Array.isArray(l)));
-        } else if (item && typeof item === "object") {
-          flatLogs.push(item);
-        }
-      }
-      parsed.treasuryLogs = flatLogs;
-    }
-
-    // Self-healing treasury balance reconciliation with latest audit log
-    if (parsed.treasuryLogs && parsed.treasuryLogs.length > 0 && typeof parsed.treasuryLogs[0].balanceAfter === 'number') {
-      const latestLogBalance = parsed.treasuryLogs[0].balanceAfter;
-      if (typeof parsed.treasury?.balance !== 'number' || parsed.treasury.balance < latestLogBalance) {
-        if (!parsed.treasury) parsed.treasury = { ...INITIAL_TREASURY };
-        parsed.treasury.balance = latestLogBalance;
-        parsed.treasury.totalInjected = Math.max(parsed.treasury.totalInjected || 0, latestLogBalance + (parsed.treasury.totalDeducted || 0));
-        parsed.treasury.lastUpdated = new Date().toISOString();
-        needsSave = true;
-      }
-    }
+    parsed.treasury = {
+      ...(parsed.treasury || INITIAL_TREASURY),
+      balance: 1000000,
+      totalInjected: 1000000,
+      totalDeducted: 0,
+      totalTransferredToUsers: 0,
+      lastUpdated: new Date().toISOString(),
+    };
+    needsSave = true;
     if (!parsed.messages || !Array.isArray(parsed.messages)) {
       parsed.messages = [
         {
@@ -2893,6 +2892,11 @@ function ensureDb(): ServerDB {
       }
       if (!parsed.companyProfile.supportPhone || parsed.companyProfile.supportPhone.includes('98000 12345') || parsed.companyProfile.supportPhone.includes('9800012345') || parsed.companyProfile.supportPhone.includes('8503504808')) {
         parsed.companyProfile.supportPhone = '+91 8603504808';
+        needsSave = true;
+      }
+      const nextCap = normalizeAuthorizedCapital(parsed.companyProfile.authorizedCapital);
+      if (parsed.companyProfile.authorizedCapital !== nextCap) {
+        parsed.companyProfile.authorizedCapital = nextCap;
         needsSave = true;
       }
     }
@@ -4121,6 +4125,7 @@ async function startServer() {
     db.companyProfile = {
       ...db.companyProfile,
       ...profile,
+      authorizedCapital: normalizeAuthorizedCapital(profile.authorizedCapital ?? db.companyProfile?.authorizedCapital),
       lastUpdated: new Date().toISOString()
     };
     // Bi-directionally sync company bank details to rules so all user deposit views & modals update live
@@ -4457,8 +4462,13 @@ async function startServer() {
               let hasChanged = false;
 
               if (remote.companyProfile && typeof remote.companyProfile === "object") {
-                if (JSON.stringify(currentDb.companyProfile) !== JSON.stringify(remote.companyProfile)) {
-                  currentDb.companyProfile = { ...currentDb.companyProfile, ...remote.companyProfile };
+                const normalizedRemote = {
+                  ...remote.companyProfile,
+                  authorizedCapital: normalizeAuthorizedCapital(remote.companyProfile.authorizedCapital),
+                };
+                if (JSON.stringify(currentDb.companyProfile) !== JSON.stringify(normalizedRemote)) {
+                  currentDb.companyProfile = { ...currentDb.companyProfile, ...normalizedRemote };
+                  currentDb.companyProfile.authorizedCapital = normalizeAuthorizedCapital(currentDb.companyProfile.authorizedCapital);
                   hasChanged = true;
                 }
               }

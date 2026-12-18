@@ -14,7 +14,7 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   incorporationDate: '2026-09-23',
   rocJurisdiction: 'ROC Patna, Bihar',
   companyType: 'Private Limited Company (Non-Govt)',
-  authorizedCapital: '₹55,00,00,000',
+  authorizedCapital: '₹10,00,000',
   paidUpCapital: '₹1,00,00,000',
   registeredAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
   corporateAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
@@ -66,11 +66,26 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   lastUpdated: '2026-09-30T16:31:07.308Z',
 };
 
+function normalizeAuthorizedCapital(val?: string): string {
+  const s = String(val || '').trim();
+  if (!s) return '₹10,00,000';
+  if (/55\s*,?\s*00|55\s*(crore|cr|करोड़|कारोर|lakh|lac|लाख)/i.test(s)) {
+    return '₹10,00,000';
+  }
+  return s;
+}
+
 /**
  * Safely merges incoming company profile updates without erasing custom non-empty fields
  */
 export function mergeCompanyProfiles(base: CompanyProfile, incoming?: Partial<CompanyProfile> | null): CompanyProfile {
-  if (!incoming || typeof incoming !== 'object') return base || DEFAULT_COMPANY_PROFILE;
+  if (!incoming || typeof incoming !== 'object') {
+    const fallback = base || DEFAULT_COMPANY_PROFILE;
+    return {
+      ...fallback,
+      authorizedCapital: normalizeAuthorizedCapital(fallback.authorizedCapital),
+    };
+  }
   const baseObj = base || DEFAULT_COMPANY_PROFILE;
 
   const baseTs = baseObj.lastUpdated ? new Date(baseObj.lastUpdated).getTime() : 0;
@@ -122,6 +137,7 @@ export function mergeCompanyProfiles(base: CompanyProfile, incoming?: Partial<Co
   if (!merged.supportPhone || merged.supportPhone.includes('98000 12345') || merged.supportPhone.includes('9800012345') || merged.supportPhone.includes('8503504808')) {
     merged.supportPhone = '+91 8603504808';
   }
+  merged.authorizedCapital = normalizeAuthorizedCapital(merged.authorizedCapital);
 
   return merged;
 }
@@ -165,6 +181,7 @@ export function saveStoredCompanyProfile(profile: CompanyProfile): void {
   try {
     const payload = {
       ...profile,
+      authorizedCapital: normalizeAuthorizedCapital(profile.authorizedCapital),
       lastUpdated: new Date().toISOString(),
     };
     localStorage.setItem(COMPANY_PROFILE_STORAGE_KEY, JSON.stringify(payload));

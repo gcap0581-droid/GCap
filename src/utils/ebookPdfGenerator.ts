@@ -574,9 +574,7 @@ export async function generateGCapEbookPdf({
         { label: isHi ? 'GSTIN पंजीकरण' : 'GSTIN Status', value: companyProfile.gstin || 'Exempt / Registered FinTech', mono: true },
         { label: isHi ? 'स्थापना दिनांक' : 'Incorporation Date', value: companyProfile.incorporationDate || '2026-09-23', mono: true },
         { label: isHi ? 'ROC क्षेत्राधिकार' : 'ROC Jurisdiction', value: companyProfile.rocJurisdiction || 'ROC Patna, Bihar' },
-        ...(publicWebsiteMode
-          ? []
-          : [{ label: isHi ? 'अधिकृत पूंजी (Authorized)' : 'Authorized Capital', value: companyProfile.authorizedCapital || '₹55,00,00,000', mono: true }]),
+        { label: isHi ? 'अधिकृत पूंजी (Authorized)' : 'Authorized Capital', value: (companyProfile.authorizedCapital && !/55\s*,?\s*00|55\s*(crore|cr|करोड़|lakh|लाख)/i.test(companyProfile.authorizedCapital) ? companyProfile.authorizedCapital : '₹10,00,000'), mono: true },
         { label: isHi ? 'प्रदत्त पूंजी (Paid-Up)' : 'Paid-Up Capital', value: companyProfile.paidUpCapital || '₹1,00,00,000', mono: true },
         { label: isHi ? 'प्रबंध निदेशक' : 'Director & Signatory', value: `${director} (${companyProfile.signatoryDin || 'DIN: 11964641'})` },
         { label: isHi ? 'कंपनी श्रेणी' : 'Entity Classification', value: companyProfile.companyType || 'One Person Private Limited' },

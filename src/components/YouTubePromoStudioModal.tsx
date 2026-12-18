@@ -675,6 +675,10 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                           <span className="text-slate-400">ROC Jurisdiction:</span>
                           <span className="font-mono font-bold text-amber-400">ROC Patna, Bihar</span>
                         </li>
+                        <li className="flex justify-between gap-2 border-b border-slate-900 pb-1">
+                          <span className="text-slate-400">{isHi ? 'अधिकृत पूंजी (Authorised):' : 'Authorised Capital:'}</span>
+                          <span className="font-mono font-bold text-emerald-400">₹10,00,000 (10 Lakh)</span>
+                        </li>
                         <li className="flex justify-between gap-2">
                           <span className="text-slate-400">Axis Bank UPI / A/C:</span>
                           <span className="font-mono font-bold text-sky-400">924010008662307 (UTIB0001219)</span>

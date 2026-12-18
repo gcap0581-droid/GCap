@@ -353,7 +353,7 @@ export const AdminCompanyProfileTab: React.FC<AdminCompanyProfileTabProps> = ({
                   type="text"
                   value={formData.authorizedCapital || ''}
                   onChange={(e) => handleChange('authorizedCapital', e.target.value)}
-                  placeholder="e.g. ₹5,00,00,000"
+                  placeholder="e.g. ₹10,00,000"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
