@@ -33,7 +33,7 @@ interface YouTubeNativeActionBarProps {
 export const YouTubeNativeActionBar: React.FC<YouTubeNativeActionBarProps> = ({
   channelUrl = 'https://www.youtube.com/@GCapOPCPrivateLimited',
   videoUrl = 'https://www.youtube.com/@GCapOPCPrivateLimited',
-  videoTitle = 'GCap OPC Private Limited - Official Plan & 6-Hour Return Guide',
+  videoTitle = 'GCap OPC Private Limited - Official Corporate Film & Plan Guide',
   channelName = 'GCap Official',
   subscribersCount = '12.5K subscribers',
   initialLikes = 3742,

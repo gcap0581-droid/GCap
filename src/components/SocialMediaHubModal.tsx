@@ -178,8 +178,8 @@ export const SocialMediaHubModal: React.FC<SocialMediaHubModalProps> = ({
       color: 'from-red-600 to-rose-700',
       badgeColor: 'bg-red-500/20 text-red-400 border-red-500/30',
       description: isHi
-        ? 'जीकैप के आधिकारिक वीडियो, निवेश प्लान गाइड, 6-घंटे रिटर्न ट्यूटोरियल और यूट्यूब प्रोमो वीडियो।'
-        : 'Official GCap promotional videos, investment plan tutorials, and 6-hour cycle guides.',
+        ? 'जीकैप के आधिकारिक वीडियो, कॉरपोरेट प्रोफाइल गाइड, निवेश योजना विवरण और यूट्यूब प्रोमो वीडियो।'
+        : 'Official GCap promotional videos, investment plan tutorials, and corporate profile guides.',
       subscribers: '12.5K Subscribers',
       actionText: isHi ? 'यूट्यूब पर देखें व सब्सक्राइब करें' : 'Subscribe on YouTube',
     },
@@ -192,8 +192,8 @@ export const SocialMediaHubModal: React.FC<SocialMediaHubModalProps> = ({
       color: 'from-sky-500 to-blue-600',
       badgeColor: 'bg-sky-500/20 text-sky-400 border-sky-500/30',
       description: isHi
-        ? 'दैनिक रिटर्न पेआउट अलर्ट, कंपनी अपडेट्स और लाइव कम्युनिटी डिस्कशंस के लिए जुड़ें।'
-        : 'Join for daily payout alerts, company updates, and live community discussions.',
+        ? 'कंपनी अपडेट्स, योजना विवरण और लाइव कम्युनिटी डिस्कशंस के लिए जुड़ें।'
+        : 'Join for company updates, scheme announcements, and live community discussions.',
       subscribers: '24.8K Members',
       actionText: isHi ? 'टेलीग्राम चैनल से जुड़ें' : 'Join Telegram Channel',
     },
@@ -234,8 +234,8 @@ export const SocialMediaHubModal: React.FC<SocialMediaHubModalProps> = ({
       color: 'from-pink-500 via-rose-500 to-purple-600',
       badgeColor: 'bg-pink-500/20 text-pink-400 border-pink-500/30',
       description: isHi
-        ? 'शॉर्ट इंफॉर्मेटिव रील्स, डेली पेआउट स्क्रीनशॉट्स और लेटेस्ट बिजनेस हाइलाइट्स।'
-        : 'Informative reels, daily payout highlights, and business updates.',
+        ? 'शॉर्ट इंफॉर्मेटिव रील्स, कॉरपोरेट अपडेट्स और लेटेस्ट बिजनेस हाइलाइट्स।'
+        : 'Informative reels, corporate updates, and business highlights.',
       subscribers: '15.2K Followers',
       actionText: isHi ? 'इंस्टाग्राम पर फॉलो करें' : 'Follow on Instagram',
     },
@@ -452,7 +452,7 @@ export const SocialMediaHubModal: React.FC<SocialMediaHubModalProps> = ({
             ) : (
               <div className="w-full aspect-video rounded-xl overflow-hidden border border-amber-500/40 shadow-2xl relative bg-black">
                 <video
-                  src="/assets/video/GCap_Official_Promo_HD.mp4"
+                  src="/assets/video/GCap_Official_Promo_HD.mp4?v=4.0"
                   poster="/assets/commercial/scene1_director.jpg"
                   controls
                   playsInline
@@ -466,7 +466,7 @@ export const SocialMediaHubModal: React.FC<SocialMediaHubModalProps> = ({
             <YouTubeNativeActionBar
               channelUrl={youtubeChannelUrl}
               videoUrl={prof.featuredVideoUrl || youtubeChannelUrl}
-              videoTitle={isHi ? `${prof.companyName || 'GCap OPC Private Limited'} - 6-घंटे ऑटो-पेआउट व प्लान ट्यूटोरियल` : `${prof.companyName || 'GCap OPC Private Limited'} - Official Plan & Payout Tutorial`}
+              videoTitle={isHi ? `${prof.companyName || 'GCap OPC Private Limited'} - आधिकारिक कॉरपोरेट फिल्म व प्लान ट्यूटोरियल` : `${prof.companyName || 'GCap OPC Private Limited'} - Official Corporate Film & Plan Guide`}
               channelName="GCap Official"
               subscribersCount="12.5K subscribers"
               initialLikes={3742}

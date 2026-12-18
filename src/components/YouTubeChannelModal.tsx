@@ -73,54 +73,54 @@ interface YouTubeChannelModalProps {
 const DEFAULT_VIDEOS: VideoItem[] = [
   {
     id: 'gcap_official_promo_hd',
-    title: 'जीकैप (OPC) प्राइवेट लिमिटेड — संपूर्ण कंपनी, MCA CIN, All 4 Plans & Payout Full HD Commercial',
-    duration: '3:52',
+    title: 'जीकैप (OPC) प्राइवेट लिमिटेड — संपूर्ण कंपनी परिचय, MCA CIN व निवेश योजनाएं (Official HD Film)',
+    duration: '2:30',
     views: '48.6K',
     date: 'Featured Official Film',
     thumbnail: '/assets/commercial/scene1_director.jpg',
     isFeatured: true,
     category: 'Official Commercial',
-    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=4.0',
   },
   {
     id: 'gcap_plan_641',
-    title: '641-Day शॉर्ट टर्म गोल्ड प्लान (₹160/दिन प्रति लाख, ₹2,02,560* रिटर्न) — पूरा विवरण',
-    duration: '0:34',
+    title: '641-Day शॉर्ट टर्म गोल्ड प्लान — दीर्घकालिक पूंजी सुरक्षा व परिपक्वता लाभ का विवरण',
+    duration: '0:19',
     views: '29.4K',
     date: 'Official Guide',
     thumbnail: '/assets/commercial/scene2_advisor.jpg',
     category: 'Gold Plan',
-    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=34',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=4.0#t=27',
   },
   {
     id: 'gcap_all_schemes',
-    title: '365-Day रॉयल्टी (1461D), 1-Year दैनिक जमा RD (₹50/दिन से ~₹18,650) व 5-Year FD (7.5% वार्षिक) गाइड',
-    duration: '0:40',
+    title: '365-Day रॉयल्टी (1461D), 1-Year नियमित RD बचत व 5-Year FD (7.5% वार्षिक) गाइड',
+    duration: '0:26',
     views: '24.9K',
     date: 'Schemes Guide',
     thumbnail: '/assets/commercial/scene3_investor.jpg',
     category: 'All Schemes',
-    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=69',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=4.0#t=46',
   },
   {
     id: 'gcap_upi_gpswap',
     title: 'Axis Bank Ltd. (UTIB0001219) UPI जमा व GP Instant Swap (1 CP = 0.98 GP) ट्यूटोरियल',
-    duration: '0:34',
+    duration: '0:23',
     views: '32.1K',
     date: 'Deposit Guide',
     thumbnail: '/assets/commercial/scene4_upi.jpg',
     category: 'GP Swap',
-    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=108',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=4.0#t=72',
   },
   {
     id: 'gcap_withdrawal_guide',
     title: '0% शुल्क सीधी बैंक व UPI निकासी (1–5 तारीख अर्निंग • 6–10 तारीख रॉयल्टी • FD पर कभी भी)',
-    duration: '0:30',
+    duration: '0:20',
     views: '19.8K',
     date: 'Payout Rules',
     thumbnail: '/assets/commercial/scene5_family.jpg',
     category: 'Bank Withdrawal',
-    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=3.0#t=173',
+    localVideoUrl: '/assets/video/GCap_Official_Promo_HD.mp4?v=4.0#t=110',
   },
 ];
 
@@ -128,14 +128,14 @@ const INITIAL_COMMENTS: CommentItem[] = [
   {
     id: 'c1',
     author: 'Ramesh Sharma',
-    text: 'बहुत ही बेहतरीन प्लान है जीकैप का! मेरा 6-घंटे का रिटर्न डायरेक्ट बैंक में आया है।',
+    text: 'बहुत ही बेहतरीन व पारदर्शी कंपनी है जीकैप! पूरा बैंक और MCA रिकॉर्ड वेरीफाइड है।',
     date: '1 day ago',
     likes: 24,
   },
   {
     id: 'c2',
     author: 'Vikram Singh (Patna)',
-    text: '100% Guaranteed Payouts. Best official channel for tutorials.',
+    text: 'Transparent Digital Ledger & Bank Settlement. Best official channel for tutorials.',
     date: '2 days ago',
     likes: 18,
   },
@@ -185,10 +185,10 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
   const [pinInput, setPinInput] = useState<string>('');
   const [pinError, setPinError] = useState<string | null>(null);
 
-  // Persistent Video List Storage (v3 cleans legacy placeholders and showcases Full HD Commercial)
+  // Persistent Video List Storage (v4 showcases updated clean Full HD Commercial)
   const [videos, setVideos] = useState<VideoItem[]>(() => {
     try {
-      const saved = localStorage.getItem('gcap_yt_channel_videos_v3');
+      const saved = localStorage.getItem('gcap_yt_channel_videos_v4');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -233,7 +233,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
   const saveVideosToStorage = (updatedList: VideoItem[]) => {
     setVideos(updatedList);
     try {
-      localStorage.setItem('gcap_yt_channel_videos_v3', JSON.stringify(updatedList));
+      localStorage.setItem('gcap_yt_channel_videos_v4', JSON.stringify(updatedList));
       window.dispatchEvent(new CustomEvent('gcap_yt_videos_updated', { detail: updatedList }));
     } catch {}
   };
@@ -417,7 +417,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
   const shortsList = [
     {
       id: 1,
-      title: '⚡ 6-घंटे में 100% ऑटो पेआउट बैंक खाते में!',
+      title: '⚡ 0% शुल्क सीधी बैंक व UPI निकासी नियम!',
       views: '45K views',
       duration: '0:48',
       thumbnail: 'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=500&q=80',
@@ -609,7 +609,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
 
           <div className="text-xs text-slate-300 leading-relaxed font-normal">
             <span>
-              GCap OPC Private Limited (CIN: U66190BR2026OPC088307). Official channel for company film, scheme tutorials, 6-hour payouts, and investor support.
+              GCap OPC Private Limited (CIN: U66190BR2026OPC088307). Official channel for corporate film, investment scheme tutorials, and investor support.
             </span>
             <button
               onClick={() => setShowBioModal(true)}
@@ -1073,7 +1073,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
                   GCap Official Daily Live Support Session
                 </h3>
                 <p className="text-xs text-slate-300">
-                  हर शाम 6:00 बजे लाइव Q&A और 6-घंटे पेआउट वेरिफिकेशन ब्रॉडकास्ट।
+                  हर शाम 6:00 बजे लाइव Q&A और योजना जानकारी व सहायता सत्र।
                 </p>
                 <button
                   onClick={() => triggerToast(isHi ? 'लाइव रिमाइंडर सेट किया गया!' : 'Live reminder set!')}
@@ -1405,7 +1405,7 @@ export const YouTubeChannelModal: React.FC<YouTubeChannelModalProps> = ({
                 GCap OPC Private Limited (Corporate Identification Number: U66190BR2026OPC088307).
               </p>
               <p>
-                जीकैप का यह आधिकारिक यूट्यूब चैनल सभी निवेशकों को सुरक्षित एवं 6-घंटे ऑटो-पेआउट प्लान्स, अकाउंट एक्टिवेशन और डायरेक्ट बैंक ट्रांसफर की पारदर्शी जानकारी प्रदान करता है।
+                जीकैप का यह आधिकारिक यूट्यूब चैनल सभी निवेशकों को सुरक्षित कॉरपोरेट वेल्थ योजनाओं, अकाउंट एक्टिवेशन और डायरेक्ट बैंक ट्रांसफर की पारदर्शी जानकारी प्रदान करता है।
               </p>
 
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 font-mono text-[11px]">

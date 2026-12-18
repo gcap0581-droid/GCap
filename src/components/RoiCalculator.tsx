@@ -16,6 +16,7 @@ interface RoiCalculatorProps {
   initialPlanId?: string;
   ctaMode?: 'INVEST' | 'LOGIN';
   rules?: AppRules;
+  publicWebsiteMode?: boolean;
 }
 
 const AMOUNT_CANDIDATES = [
@@ -84,6 +85,7 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
   initialPlanId,
   ctaMode = 'INVEST',
   rules,
+  publicWebsiteMode = false,
 }) => {
   const gpToCpRate = rules?.gpToCpRate && rules.gpToCpRate > 0 ? rules.gpToCpRate : 1;
   const isHi = language === 'hi';
@@ -294,6 +296,8 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                         ? `6.9%–7.5% /${isHi ? 'वार्षिक FD' : 'p.a. FD'}`
                         : plan.id === 'daily-deposit'
                         ? `${plan.dailyRoiPercent}% /${isHi ? 'वार्षिक RD (12 माह)' : 'p.a. RD (12M)'}`
+                        : publicWebsiteMode
+                        ? (isHi ? `${plan.durationDays} दिन परिपक्वता प्लान` : `${plan.durationDays}D Maturity Term`)
                         : `${plan.dailyRoiPercent}% /${isHi ? 'दिन' : 'day'} (${(plan.dailyRoiPercent / 4).toFixed(3)}%/6h)`}
                     </div>
                     <div className="text-[11px] text-slate-400 mt-1 font-medium flex flex-wrap items-center justify-between gap-1">
@@ -318,7 +322,9 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
               <div>
                 <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
                   {isDailyDeposit
-                    ? (isHi ? '2. दैनिक जमा GP दर्ज करें:' : '2. Daily Deposit Amount (GP):')
+                    ? publicWebsiteMode
+                      ? (isHi ? '2. नियमित RD जमा GP दर्ज करें:' : '2. Regular RD Deposit (GP):')
+                      : (isHi ? '2. दैनिक जमा GP दर्ज करें:' : '2. Daily Deposit Amount (GP):')
                     : (isHi ? '2. निवेश GP दर्ज करें:' : '2. Investment Amount (GP):')}
                 </label>
                 <span className="text-[11px] font-mono text-emerald-400/90">
@@ -606,6 +612,8 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                     ? (isHi ? 'मासिक RD किस्त (30 दिन जमा):' : 'Monthly Pooled RD (30d):')
                     : isFixedDeposit
                     ? (isHi ? 'FD वार्षिक ब्याज दर:' : 'FD Annual Interest Rate:')
+                    : publicWebsiteMode
+                    ? (isHi ? 'कुल परिपक्वता लाभ (GP):' : 'Estimated Maturity Gain (GP):')
                     : (isHi ? 'दैनिक GP रिटर्न:' : 'Daily GP Return:')}
                 </span>
                 <span className="font-mono font-black text-emerald-400 text-sm text-right">
@@ -613,6 +621,8 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
                     ? `${formatGP(safeAmount * 30)} / ${isHi ? 'माह' : 'mo'} (${currentPlan.dailyRoiPercent}% ${isHi ? 'वार्षिक RD' : 'p.a.'})`
                     : isFixedDeposit
                     ? `${fdActiveRate}% / ${isHi ? 'वार्षिक (Safety + Fixed)' : 'p.a. (Safety + Fixed)'}`
+                    : publicWebsiteMode
+                    ? `+${formatGP(totalProfit)} (${totalRoiPercent.toFixed(1)}%)`
                     : `+${formatGP(dailyReturn)} / ${isHi ? 'दिन' : 'day'}`}
                 </span>
               </div>
@@ -627,13 +637,17 @@ export const RoiCalculator: React.FC<RoiCalculatorProps> = ({
 
               {isDailyDeposit && (
                 <div className="text-[11px] bg-emerald-950/40 p-2.5 rounded-2xl border border-emerald-500/30 text-emerald-200/95 leading-relaxed">
-                  {isHi
-                    ? `RD नियम (GP): रोज़ ${formatGP(safeAmount)} जमा → 30 दिन में ${formatGP(safeAmount * 30)} की मासिक RD किस्त। 1 साल (360 दिन) में कुल ${formatGP(safeAmount * 360)} जमा होगा → लगभग ${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} मिलेगा।`
-                    : `RD Rule (GP): ${formatGP(safeAmount)}/day pools into ${formatGP(safeAmount * 30)}/mo RD installment. In 1Y (360d) deposit ${formatGP(safeAmount * 360)} → maturity ~${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} (${currentPlan.dailyRoiPercent}% p.a.).`}
+                  {publicWebsiteMode
+                    ? (isHi
+                        ? `RD नियम (GP): ${formatGP(safeAmount * 30)} की मासिक RD किस्त। 1 साल (12 माह) में कुल ${formatGP(safeAmount * 360)} जमा होगा → लगभग ${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} मिलेगा।`
+                        : `RD Rule (GP): ${formatGP(safeAmount * 30)}/mo RD installment. Over 1Y (12M) deposit ${formatGP(safeAmount * 360)} → maturity ~${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} (${currentPlan.dailyRoiPercent}% p.a.).`)
+                    : (isHi
+                        ? `RD नियम (GP): रोज़ ${formatGP(safeAmount)} जमा → 30 दिन में ${formatGP(safeAmount * 30)} की मासिक RD किस्त। 1 साल (360 दिन) में कुल ${formatGP(safeAmount * 360)} जमा होगा → लगभग ${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} मिलेगा।`
+                        : `RD Rule (GP): ${formatGP(safeAmount)}/day pools into ${formatGP(safeAmount * 30)}/mo RD installment. In 1Y (360d) deposit ${formatGP(safeAmount * 360)} → maturity ~${formatGP(Math.round(safeAmount * 360 + Array.from({ length: 12 }, (_, idx) => Math.round(((safeAmount * (idx + 1) * 30 * (currentPlan.dailyRoiPercent / 12)) / 100) * 100) / 100).reduce((a, b) => a + b, 0)))} (${currentPlan.dailyRoiPercent}% p.a.).`)}
                 </div>
               )}
 
-              {has6hCycle && (
+              {has6hCycle && !publicWebsiteMode && (
                 <div className="flex items-center justify-between text-xs bg-emerald-950/50 p-2.5 rounded-2xl border border-emerald-500/30 shadow-inner">
                   <span className="text-emerald-300 font-bold">
                     {isHi ? 'हर 6 घंटे का GP रिटर्न:' : 'Every 6h GP Return:'}

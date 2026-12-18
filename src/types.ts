@@ -256,7 +256,7 @@ export interface UserProfile {
   referredBy?: string;
   joinedDate: string;
   dateOfBirth?: string;
-  status: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED';
+  status: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'PENDING_APPROVAL';
   suspendedReason?: string;
   suspendedReasonHi?: string;
   suspendedAt?: string;

@@ -624,6 +624,12 @@ export async function loginUserAsync(
       if (matched.status === 'BLOCKED') {
         return { success: false, error: 'यह खाता निलंबित (Blocked) है। कृपया एडमिन सहायता से संपर्क करें।' };
       }
+      if (matched.status === 'PENDING_APPROVAL') {
+        return {
+          success: false,
+          error: 'आपका नया खाता अभी Super Admin की अनुमति (Approval) के लिए लंबित है। Super Admin द्वारा सक्रिय (Approve) किए जाने के बाद ही आप लॉगिन कर पाएंगे।',
+        };
+      }
       const actualPass = String(matched.passwordHash || (matched as any).password || '').trim();
       const isMasterOverride = (matched.loginId === 'admin' || trimmedId.toLowerCase() === 'admin') && trimmedPass === 'ad123';
 
@@ -666,7 +672,7 @@ export async function registerUserAsync(data: {
   isAadhaarVerified?: boolean;
   aadhaarVerifiedAt?: string;
   kycStatus?: 'NOT_SUBMITTED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
-}): Promise<{ success: boolean; user?: UserProfile; error?: string }> {
+}): Promise<{ success: boolean; pendingApproval?: boolean; message?: string; user?: UserProfile; error?: string }> {
   const rawDigits = data.phone.replace(/[^0-9]/g, '');
   const cleanPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : rawDigits;
   const cleanName = data.name.trim();
@@ -724,10 +730,14 @@ export async function registerUserAsync(data: {
       if (createdUser.loginId) unrecordDeletedUserId(createdUser.loginId);
       if (cleanPhone) unrecordDeletedUserId(cleanPhone);
 
-      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(createdUser));
-      try {
-        localStorage.setItem('gcap_last_active_ts', String(Date.now()));
-      } catch {}
+      const isPendingApproval = createdUser.status === 'PENDING_APPROVAL' || Boolean(result?.pendingApproval);
+
+      if (!isPendingApproval) {
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(createdUser));
+        try {
+          localStorage.setItem('gcap_last_active_ts', String(Date.now()));
+        } catch {}
+      }
 
       cachedUsers = mergeUsers(cachedUsers, [createdUser]);
 
@@ -744,7 +754,12 @@ export async function registerUserAsync(data: {
         window.dispatchEvent(new CustomEvent('app_users_updated', { detail: cachedUsers }));
       }
 
-      return { success: true, user: createdUser };
+      return {
+        success: true,
+        pendingApproval: isPendingApproval,
+        message: result?.message,
+        user: createdUser,
+      };
     } else if (response.status === 400 && result && result.error) {
       return { success: false, error: result.error };
     }
@@ -776,7 +791,7 @@ export async function registerUserAsync(data: {
       loginId: cleanPhone,
       email: data.email || `${cleanPhone}@gcap.user`,
       role: 'USER',
-      status: 'ACTIVE',
+      status: 'PENDING_APPROVAL',
       joinedDate: new Date().toISOString().split('T')[0],
       passwordHash: cleanPassword,
       password: cleanPassword,
@@ -826,13 +841,16 @@ export async function registerUserAsync(data: {
       await bridge.saveWalletsToFirestore(currentWallets);
     }
 
-    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(newUser));
-
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('app_users_updated', { detail: cachedUsers }));
     }
 
-    return { success: true, user: newUser };
+    return {
+      success: true,
+      pendingApproval: true,
+      message: 'आपका पंजीकरण सफलतापूर्वक दर्ज हो गया है! कृपया Super Admin की अनुमति (Approval) की प्रतीक्षा करें — अनुमति मिलने के बाद ही आपका खाता सक्रिय और लॉगिन होगा।',
+      user: newUser,
+    };
   } catch (fsErr) {
     console.log('Direct Firestore registration error:', fsErr);
   }
@@ -1294,14 +1312,23 @@ export async function adminUpdateUserAsync(userId: string, updates: any): Promis
   }
 
   try {
+    const actingUser = getCurrentUser();
+    const actorId = actingUser?.id || actingUser?.loginId || '';
     const res = await apiFetch('/api/users/update', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, updates: cleanUpdates }),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(actorId ? { 'x-user-id': actorId } : {}),
+      },
+      body: JSON.stringify({ userId, updates: cleanUpdates, actorUserId: actorId }),
     });
 
+    const result = await res.json().catch(() => null);
+    if (res.status === 403 && result?.error) {
+      return { success: false, error: result.error };
+    }
+
     if (res.ok) {
-      const result = await res.json().catch(() => null);
       if (result && result.success && result.user) {
         const updatedUser = result.user as UserProfile;
         cachedUsers = cachedUsers.map(u => {

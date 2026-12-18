@@ -55,7 +55,12 @@ function readInitialUserSession(): UserProfile | null {
         return null;
       }
     }
-    return JSON.parse(raw) as UserProfile;
+    const parsed = JSON.parse(raw) as UserProfile;
+    if (!parsed || parsed.status === 'PENDING_APPROVAL') {
+      clearStoredAuthSession();
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -258,6 +263,10 @@ export default function App() {
       <>
         <LoginPage
           onLoginSuccess={(user) => {
+            if (user?.status === 'PENDING_APPROVAL') {
+              clearStoredAuthSession();
+              return;
+            }
             try {
               localStorage.setItem(LAST_ACTIVE_TS_KEY, String(Date.now()));
               localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));

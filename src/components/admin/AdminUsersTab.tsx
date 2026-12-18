@@ -46,14 +46,15 @@ interface AdminUsersTabProps {
   onAddUser: () => void;
   onEditUser: (user: UserProfile) => void;
   onEditUserWallet?: (user: UserProfile) => void;
-  onToggleUserStatus: (userId: string, currentStatus: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED') => void;
+  onToggleUserStatus: (userId: string, currentStatus: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'PENDING_APPROVAL') => void;
   onSuspendUser?: (userId: string, status: 'SUSPENDED' | 'ACTIVE', reason?: string) => Promise<void> | void;
   onDeleteUser: (userId: string) => void;
   onViewAgreement?: (user: UserProfile) => void;
   onOpenUserPanel?: (user: UserProfile) => void;
   onRefresh?: () => void;
   isSyncing?: boolean;
-  defaultFilterStatus?: 'ALL' | 'ONLINE' | 'OFFLINE' | 'USER' | 'ADMIN' | 'SUSPENDED';
+  isSuperAdmin?: boolean;
+  defaultFilterStatus?: 'ALL' | 'ONLINE' | 'OFFLINE' | 'USER' | 'ADMIN' | 'SUSPENDED' | 'PENDING_APPROVAL';
 }
 
 export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
@@ -72,12 +73,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   onOpenUserPanel,
   onRefresh,
   isSyncing = false,
+  isSuperAdmin = true,
   defaultFilterStatus,
 }) => {
-  console.log('[DEBUG] AdminUsersTab users prop:', users);
   const isHi = language === 'hi';
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'ALL' | 'ONLINE' | 'OFFLINE' | 'USER' | 'ADMIN' | 'SUSPENDED'>(defaultFilterStatus || 'ALL');
+  const [filterStatus, setFilterStatus] = useState<'ALL' | 'ONLINE' | 'OFFLINE' | 'USER' | 'ADMIN' | 'SUSPENDED' | 'PENDING_APPROVAL'>(defaultFilterStatus || 'ALL');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [suspendTargetUser, setSuspendTargetUser] = useState<UserProfile | null>(null);
 
@@ -92,6 +93,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const onlineAdmins = enrichedUsers.filter((u) => u && u.role === 'ADMIN' && Boolean(u.isOnline));
   const onlineCount = enrichedUsers.filter((u) => u && Boolean(u.isOnline)).length;
   const offlineCount = enrichedUsers.length - onlineCount;
+  const pendingApprovalCount = enrichedUsers.filter((u) => u && u.status === 'PENDING_APPROVAL').length;
 
   const formatDateTime = (isoStr?: string) => {
     if (!isoStr) return isHi ? 'उपलब्ध नहीं' : 'Not recorded';
@@ -112,8 +114,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     }
   };
 
-  const filteredUsers = enrichedUsers; 
-  /*
   const filteredUsers = enrichedUsers.filter((u) => {
     if (!u) return false;
     const uPhone = String(u.phone || '').trim();
@@ -123,7 +123,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     const search = searchTerm.toLowerCase().trim();
     const searchClean = search.replace(/[^0-9]/g, '');
 
-    // Primary matching by Mobile Number first, then Name/ID if entered
     const matchesSearch =
       !search ||
       (searchClean && uCleanPhone.includes(searchClean)) ||
@@ -138,11 +137,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
       (filterStatus === 'OFFLINE' && !isOnline) ||
       (filterStatus === 'USER' && u.role === 'USER') ||
       (filterStatus === 'ADMIN' && u.role === 'ADMIN') ||
-      (filterStatus === 'SUSPENDED' && u.status === 'SUSPENDED');
+      (filterStatus === 'SUSPENDED' && u.status === 'SUSPENDED') ||
+      (filterStatus === 'PENDING_APPROVAL' && u.status === 'PENDING_APPROVAL');
 
     return matchesSearch && matchesStatus;
   });
-  */
 
   const userToDelete = enrichedUsers.find((u) => u && u.id === deleteConfirmId);
 
@@ -393,8 +392,42 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
           >
             🚫 {isHi ? 'निलंबित' : 'Suspended'}
           </button>
+          <button
+            onClick={() => setFilterStatus('PENDING_APPROVAL')}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              filterStatus === 'PENDING_APPROVAL'
+                ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60 shadow-sm'
+                : pendingApprovalCount > 0
+                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30 animate-pulse'
+                : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            ⏳ {isHi ? `अनुमति लंबित (${pendingApprovalCount})` : `Pending Approval (${pendingApprovalCount})`}
+          </button>
         </div>
       </div>
+
+      {/* Pending Super Admin Approval Alert */}
+      {pendingApprovalCount > 0 && (
+        <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200 shadow-lg">
+          <div className="flex items-center gap-2.5">
+            <Hourglass className="w-4 h-4 text-amber-400 animate-pulse shrink-0" />
+            <span className="font-bold">
+              {isHi
+                ? `${pendingApprovalCount} नए पंजीकृत यूज़र Super Admin की अनुमति (Approval) के लिए प्रतीक्षा कर रहे हैं। बिना अनुमति के वे लॉगिन नहीं कर पाएंगे।`
+                : `${pendingApprovalCount} newly registered account(s) are awaiting Super Admin approval before login.`}
+            </span>
+          </div>
+          {filterStatus !== 'PENDING_APPROVAL' && (
+            <button
+              onClick={() => setFilterStatus('PENDING_APPROVAL')}
+              className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] shrink-0 cursor-pointer"
+            >
+              {isHi ? 'लंबित खाते देखें' : 'View Pending'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Active Presence Filter Banner */}
       {(filterStatus === 'ONLINE' || filterStatus === 'OFFLINE') && (
@@ -446,6 +479,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             const isAdmin = u.role === 'ADMIN';
             const isBlocked = u.status === 'BLOCKED';
             const isSuspended = u.status === 'SUSPENDED';
+            const isPendingApproval = u.status === 'PENDING_APPROVAL';
             const uPhone10 = (u.phone || "").replace(/[^0-9]/g, "").slice(-10);
             const uPhoneClean = (u.phone || "").replace(/[^0-9]/g, "");
             const rawUserWallet = getWalletForUser(u.id, wallets, users, investments, transactions);
@@ -560,15 +594,23 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded border ${
-                          isSuspended
+                          isPendingApproval
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 animate-pulse'
+                            : isSuspended
                             ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
                             : isBlocked
                             ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
                             : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                         }`}
                       >
-                        <span className={`w-1 h-1 rounded-full ${isSuspended ? 'bg-purple-400 animate-pulse' : isBlocked ? 'bg-rose-500' : 'bg-emerald-400'}`} />
-                        {isSuspended ? (isHi ? '🚫 निलंबित' : '🚫 Suspended') : isBlocked ? (isHi ? 'ब्लॉक' : 'Blocked') : (isHi ? 'सक्रिय' : 'Active')}
+                        <span className={`w-1 h-1 rounded-full ${isPendingApproval ? 'bg-amber-400' : isSuspended ? 'bg-purple-400 animate-pulse' : isBlocked ? 'bg-rose-500' : 'bg-emerald-400'}`} />
+                        {isPendingApproval
+                          ? (isHi ? '⏳ अनुमति लंबित' : '⏳ Pending')
+                          : isSuspended
+                          ? (isHi ? '🚫 निलंबित' : '🚫 Suspended')
+                          : isBlocked
+                          ? (isHi ? 'ब्लॉक' : 'Blocked')
+                          : (isHi ? 'सक्रिय' : 'Active')}
                       </span>
                     </div>
                   </div>
@@ -770,7 +812,17 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {isPendingApproval && isSuperAdmin && (
+                      <button
+                        onClick={() => onToggleUserStatus(u.id, u.status)}
+                        className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-slate-950 text-xs font-black flex items-center gap-1 shadow-md shadow-emerald-500/30 cursor-pointer"
+                        title={isHi ? 'Super Admin अनुमति दें (खाता सक्रिय करें)' : 'Approve & Activate Account'}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isHi ? '✅ सक्रिय करें (Approve)' : '✅ Approve'}</span>
+                      </button>
+                    )}
                     {onViewAgreement && (
                       <button
                         onClick={() => onViewAgreement(u)}
@@ -858,6 +910,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   const isAdmin = u.role === 'ADMIN';
                   const isBlocked = u.status === 'BLOCKED';
                   const isSuspended = u.status === 'SUSPENDED';
+                  const isPendingApproval = u.status === 'PENDING_APPROVAL';
                   const uPhone10 = (u.phone || "").replace(/[^0-9]/g, "").slice(-10);
                   const uPhoneClean = (u.phone || "").replace(/[^0-9]/g, "");
                   const rawUserWallet = getWalletForUser(u.id, wallets, users, investments, transactions);
@@ -1045,15 +1098,23 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                             </span>
                             <span
                               className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded border ${
-                                isSuspended
+                                isPendingApproval
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 animate-pulse'
+                                  : isSuspended
                                   ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
                                   : isBlocked
                                   ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
                                   : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                               }`}
                             >
-                              <span className={`w-1 h-1 rounded-full ${isSuspended ? 'bg-purple-400 animate-pulse' : isBlocked ? 'bg-rose-500' : 'bg-emerald-400'}`} />
-                              {isSuspended ? (isHi ? '🚫 निलंबित' : '🚫 Suspended') : isBlocked ? (isHi ? 'ब्लॉक' : 'Blocked') : (isHi ? 'सक्रिय' : 'Active')}
+                              <span className={`w-1 h-1 rounded-full ${isPendingApproval ? 'bg-amber-400' : isSuspended ? 'bg-purple-400 animate-pulse' : isBlocked ? 'bg-rose-500' : 'bg-emerald-400'}`} />
+                              {isPendingApproval
+                                ? (isHi ? '⏳ अनुमति लंबित' : '⏳ Pending')
+                                : isSuspended
+                                ? (isHi ? '🚫 निलंबित' : '🚫 Suspended')
+                                : isBlocked
+                                ? (isHi ? 'ब्लॉक' : 'Blocked')
+                                : (isHi ? 'सक्रिय' : 'Active')}
                             </span>
                           </div>
                         </div>
@@ -1085,6 +1146,18 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       {/* Action Buttons */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                      {/* Approve Pending User (Super Admin Only) */}
+                          {isPendingApproval && isSuperAdmin && (
+                            <button
+                              onClick={() => onToggleUserStatus(u.id, u.status)}
+                              className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-slate-950 text-xs font-black flex items-center gap-1 transition-all cursor-pointer shadow-md shadow-emerald-500/25"
+                              title={isHi ? 'Super Admin अनुमति दें (खाता सक्रिय करें)' : 'Approve & Activate Account'}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isHi ? '✅ सक्रिय करें' : '✅ Approve'}</span>
+                            </button>
+                          )}
+
                       {/* Quick Direct User Panel Login */}
                           <button
                             onClick={() => onOpenUserPanel?.(u)}

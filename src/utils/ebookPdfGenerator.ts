@@ -17,6 +17,7 @@ export interface GenerateEbookPdfParams {
   liveConfig?: LiveInterfaceConfig | null;
   treasury?: CompanyTreasury | null;
   language: Language;
+  publicWebsiteMode?: boolean;
   onProgress?: (percent: number, stageLabel: string) => void;
 }
 
@@ -304,6 +305,7 @@ export async function generateGCapEbookPdf({
   rules,
   liveConfig,
   language,
+  publicWebsiteMode = false,
   onProgress,
 }: GenerateEbookPdfParams): Promise<void> {
   const isHi = language === 'hi';
@@ -498,7 +500,7 @@ export async function generateGCapEbookPdf({
       ? [
           ['अध्याय 01–02', 'कंपनी परिचय, वैधानिक पंजीकरण (MCA/PAN/TAN) व DPIIT Startup India', 'पृष्ठ 02'],
           ['अध्याय 03', 'सभी लाइव निवेश योजनाएँ (641D, 365D रॉयल्टी, 1-साल RD व 1–5 साल FD)', 'पृष्ठ 03'],
-          ['अध्याय 04', 'G-Points प्रणाली, आधिकारिक बैंक, 6-घंटे चक्र, निकासी व TDS नियम', 'पृष्ठ 04'],
+          ['अध्याय 04', publicWebsiteMode ? 'G-Points प्रणाली, आधिकारिक बैंक, निकासी व TDS नियम' : 'G-Points प्रणाली, आधिकारिक बैंक, 6-घंटे चक्र, निकासी व TDS नियम', 'पृष्ठ 04'],
           ['अध्याय 05', 'निवेशक संचालन प्रक्रिया (SOP), सुरक्षा गाइड, सहायता व आधिकारिक मुहर', 'पृष्ठ 05'],
         ]
       : [
@@ -572,7 +574,9 @@ export async function generateGCapEbookPdf({
         { label: isHi ? 'GSTIN पंजीकरण' : 'GSTIN Status', value: companyProfile.gstin || 'Exempt / Registered FinTech', mono: true },
         { label: isHi ? 'स्थापना दिनांक' : 'Incorporation Date', value: companyProfile.incorporationDate || '2026-09-23', mono: true },
         { label: isHi ? 'ROC क्षेत्राधिकार' : 'ROC Jurisdiction', value: companyProfile.rocJurisdiction || 'ROC Patna, Bihar' },
-        { label: isHi ? 'अधिकृत पूंजी (Authorized)' : 'Authorized Capital', value: companyProfile.authorizedCapital || '₹55,00,00,000', mono: true },
+        ...(publicWebsiteMode
+          ? []
+          : [{ label: isHi ? 'अधिकृत पूंजी (Authorized)' : 'Authorized Capital', value: companyProfile.authorizedCapital || '₹55,00,00,000', mono: true }]),
         { label: isHi ? 'प्रदत्त पूंजी (Paid-Up)' : 'Paid-Up Capital', value: companyProfile.paidUpCapital || '₹1,00,00,000', mono: true },
         { label: isHi ? 'प्रबंध निदेशक' : 'Director & Signatory', value: `${director} (${companyProfile.signatoryDin || 'DIN: 11964641'})` },
         { label: isHi ? 'कंपनी श्रेणी' : 'Entity Classification', value: companyProfile.companyType || 'One Person Private Limited' },
@@ -701,9 +705,17 @@ export async function generateGCapEbookPdf({
       // Right-aligned rate badge text (plain editorial typography, no pill clutter)
       let rateSummary = `${plan.dailyRoiPercent}%`;
       if (plan.id === 'short-term') {
-        rateSummary = isHi ? `${shortRate.toFixed(3)}% / 6h (${(shortRate * 4).toFixed(3)}%/दिन)` : `${shortRate.toFixed(3)}% / 6h (${(shortRate * 4).toFixed(3)}%/day)`;
+        rateSummary = publicWebsiteMode
+          ? (isHi ? '641-दिन परिपक्वता लाभ' : '641-Day Maturity Yield')
+          : isHi
+          ? `${shortRate.toFixed(3)}% / 6h (${(shortRate * 4).toFixed(3)}%/दिन)`
+          : `${shortRate.toFixed(3)}% / 6h (${(shortRate * 4).toFixed(3)}%/day)`;
       } else if (plan.id === 'long-term') {
-        rateSummary = isHi ? `${longRate.toFixed(3)}% / 6h + रॉयल्टी` : `${longRate.toFixed(3)}% / 6h + Royalty`;
+        rateSummary = publicWebsiteMode
+          ? (isHi ? '365D टर्म + रॉयल्टी' : '365D Term + Royalty')
+          : isHi
+          ? `${longRate.toFixed(3)}% / 6h + रॉयल्टी`
+          : `${longRate.toFixed(3)}% / 6h + Royalty`;
       } else if (plan.id === 'daily-deposit') {
         rateSummary = isHi ? `${plan.dailyRoiPercent}% वार्षिक RD` : `${plan.dailyRoiPercent}% p.a. RD`;
       } else if (plan.id === 'fixed-deposit') {
@@ -744,7 +756,11 @@ export async function generateGCapEbookPdf({
     ctx.fillStyle = COLORS.ink;
     ctx.font = `700 23px ${FONT_SERIF}`;
     ctx.fillText(
-      isHi
+      publicWebsiteMode
+        ? isHi
+          ? 'FD ब्याज दर तालिका (₹1,00,000 पर उदाहरण) एवं नियमित बचत (RD) नियम'
+          : 'Fixed Deposit Interest Tiers (₹1,00,000 Example) & Regular RD Rule'
+        : isHi
         ? 'FD ब्याज दर तालिका (₹1,00,000 पर उदाहरण) एवं दैनिक जमा (RD) नियम'
         : 'Fixed Deposit Interest Tiers (₹1,00,000 Example) & Daily RD Rule',
       MARGIN_X,
@@ -792,7 +808,11 @@ export async function generateGCapEbookPdf({
     ctx.fillStyle = COLORS.inkMuted;
     ctx.font = `600 18px ${FONT_SANS}`;
     ctx.fillText(
-      isHi
+      publicWebsiteMode
+        ? isHi
+          ? '• नियमित बचत (RD): ₹1,500/माह किस्त • 1 साल (12 माह) जमा = ₹18,000 → परिपक्वता ~₹18,650 (+₹650 लाभ)'
+          : '• Regular Savings (RD): ₹1,500/month installment • 1 Year (12M) deposit = ₹18,000 → Maturity ~₹18,650 (+₹650 gain)'
+        : isHi
         ? '• दैनिक जमा (RD): रोज़ ₹50 जमा = ₹1,500/माह किस्त • 1 साल (360 दिन) जमा = ₹18,000 → परिपक्वता ~₹18,650 (+₹650 लाभ)'
         : '• Daily Deposit (RD): ₹50/day = ₹1,500/month installment • 1 Year (360d) deposit = ₹18,000 → Maturity ~₹18,650 (+₹650 gain)',
       MARGIN_X,
@@ -823,7 +843,11 @@ export async function generateGCapEbookPdf({
       ctx,
       '04',
       isHi ? 'G-Points अर्थव्यवस्था, बैंकिंग एवं निकासी नियम' : 'G-Points Economy, Official Banking & Payout Mechanics',
-      isHi
+      publicWebsiteMode
+        ? isHi
+          ? 'वॉलेट स्वैप दर, सत्यापित बैंक खाता, निकासी विंडो और सरकारी टैक्स संरचना'
+          : 'Live GP conversion rate, company bank/UPI channels, payout windows, and tax rules'
+        : isHi
         ? 'वॉलेट स्वैप दर, सत्यापित बैंक खाता, 6-घंटे के चक्र स्लैब और सरकारी टैक्स संरचना'
         : 'Live GP conversion rate, company bank/UPI channels, fixed IST slabs, and withdrawal deductions',
       152
@@ -845,49 +869,53 @@ export async function generateGCapEbookPdf({
         { label: isHi ? 'खाताधारक नाम' : 'Beneficiary Account Name', value: bankHolder },
         { label: isHi ? 'आधिकारिक कंपनी UPI ID' : 'Verified Company UPI ID', value: upiId, mono: true },
         { label: isHi ? 'न्यूनतम जमा (Min Deposit)' : 'Minimum Deposit Limit', value: fmtInr(rules.minDeposit || 10000), mono: true },
-        { label: isHi ? 'न्यूनतम / दैनिक निकासी' : 'Withdrawal Limits', value: `${fmtInr(rules.minWithdrawal || 500)} – ${fmtInr(rules.maxWithdrawalPerDay || 5000000)}/day`, mono: true },
+        { label: publicWebsiteMode ? (isHi ? 'न्यूनतम / अधिकतम निकासी' : 'Withdrawal Limits') : (isHi ? 'न्यूनतम / दैनिक निकासी' : 'Withdrawal Limits'), value: publicWebsiteMode ? `${fmtInr(rules.minWithdrawal || 500)} – ${fmtInr(rules.maxWithdrawalPerDay || 5000000)}` : `${fmtInr(rules.minWithdrawal || 500)} – ${fmtInr(rules.maxWithdrawalPerDay || 5000000)}/day`, mono: true },
         { label: isHi ? 'सरकारी TDS कटौती' : 'Government TDS Rate', value: `${rules.tdsPercent ?? 5}% (ITR Refundable)`, mono: true },
         { label: isHi ? 'एडमिन व निकासी शुल्क' : 'Admin & Withdrawal Charges', value: `Admin: ${rules.adminFeePercent ?? 0.02}% • Withdraw Fee: ${rules.withdrawalFeePercent ?? 0}%`, mono: true },
       ],
       y
     );
 
-    // 4 Fixed Cycle Slabs Card
-    ctx.fillStyle = COLORS.paperWarm;
-    ctx.fillRect(MARGIN_X, y, CONTENT_W, 175);
-    ctx.strokeStyle = COLORS.rule;
-    ctx.strokeRect(MARGIN_X, y, CONTENT_W, 175);
+    if (!publicWebsiteMode) {
+      // 4 Fixed Cycle Slabs Card
+      ctx.fillStyle = COLORS.paperWarm;
+      ctx.fillRect(MARGIN_X, y, CONTENT_W, 175);
+      ctx.strokeStyle = COLORS.rule;
+      ctx.strokeRect(MARGIN_X, y, CONTENT_W, 175);
 
-    ctx.fillStyle = COLORS.gold;
-    ctx.font = `700 18px ${FONT_MONO}`;
-    ctx.fillText(
-      isHi ? 'वैश्विक 6-घंटे फिक्स्ड टाइम स्लैब (IST)' : 'SYNCHRONIZED 6-HOUR PAYOUT SLABS (IST)',
-      MARGIN_X + 24,
-      y + 38
-    );
+      ctx.fillStyle = COLORS.gold;
+      ctx.font = `700 18px ${FONT_MONO}`;
+      ctx.fillText(
+        isHi ? 'वैश्विक 6-घंटे फिक्स्ड टाइम स्लैब (IST)' : 'SYNCHRONIZED 6-HOUR PAYOUT SLABS (IST)',
+        MARGIN_X + 24,
+        y + 38
+      );
 
-    const slabs = ['02:00 AM IST', '08:00 AM IST', '02:00 PM IST', '08:00 PM IST'];
-    slabs.forEach((slab, idx) => {
-      const sx = MARGIN_X + 24 + idx * 258;
-      ctx.fillStyle = COLORS.white;
-      ctx.fillRect(sx, y + 60, 236, 56);
-      ctx.strokeStyle = COLORS.ruleStrong;
-      ctx.strokeRect(sx, y + 60, 236, 56);
-      ctx.fillStyle = COLORS.ink;
-      ctx.font = `700 20px ${FONT_MONO}`;
-      ctx.fillText(slab, sx + 44, y + 95);
-    });
+      const slabs = ['02:00 AM IST', '08:00 AM IST', '02:00 PM IST', '08:00 PM IST'];
+      slabs.forEach((slab, idx) => {
+        const sx = MARGIN_X + 24 + idx * 258;
+        ctx.fillStyle = COLORS.white;
+        ctx.fillRect(sx, y + 60, 236, 56);
+        ctx.strokeStyle = COLORS.ruleStrong;
+        ctx.strokeRect(sx, y + 60, 236, 56);
+        ctx.fillStyle = COLORS.ink;
+        ctx.font = `700 20px ${FONT_MONO}`;
+        ctx.fillText(slab, sx + 44, y + 95);
+      });
 
-    ctx.fillStyle = COLORS.inkMuted;
-    ctx.font = `400 18px ${FONT_SANS}`;
-    ctx.fillText(
-      isHi
-        ? '• 641D और 365D योजनाओं में पहले 24 घंटे का सुरक्षा लॉक पूरा होने के बाद हर 6 घंटे के स्लैब पर ऑटोमैटिक कमाई जुड़ती है।'
-        : '• After the initial 24-hour verification lock on 641D/365D plans, ROI settles automatically on every IST time slab.',
-      MARGIN_X + 24,
-      y + 150
-    );
-    y += 206;
+      ctx.fillStyle = COLORS.inkMuted;
+      ctx.font = `400 18px ${FONT_SANS}`;
+      ctx.fillText(
+        isHi
+          ? '• 641D और 365D योजनाओं में पहले 24 घंटे का सुरक्षा लॉक पूरा होने के बाद हर 6 घंटे के स्लैब पर ऑटोमैटिक कमाई जुड़ती है।'
+          : '• After the initial 24-hour verification lock on 641D/365D plans, ROI settles automatically on every IST time slab.',
+        MARGIN_X + 24,
+        y + 150
+      );
+      y += 206;
+    } else {
+      y += 24;
+    }
 
     // Withdrawal Windows & Referral Program
     ctx.fillStyle = COLORS.ink;
@@ -952,16 +980,16 @@ export async function generateGCapEbookPdf({
           ['चरण 01 • पंजीकरण व KYC', 'मोबाइल नंबर, ईमेल, PAN तथा आधार सत्यापन और व्यक्तिगत बैंक खाता विवरण सुरक्षित दर्ज करें।'],
           ['चरण 02 • फंड जमा (Deposit)', 'कंपनी के Axis Bank / UPI पर भुगतान करें और 12-अंकीय UTR जमा कर एडमिन अनुमोदन प्राप्त करें।'],
           ['चरण 03 • GP स्वैप (CP → GP)', `वर्तमान एक्सचेंज दर (1 CP = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP) पर CP को G-Points में बदलें।`],
-          ['चरण 04 • प्लान सक्रियण', '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल दैनिक जमा RD या 1–5 साल FD चुनें।'],
-          ['चरण 05 • लाइव कमाई ट्रैकिंग', '24 घंटे के लॉक के बाद हर 6-घंटे के स्लैब (या RD/FD अनुसूची) पर अर्जित लाभ लाइव देखें।'],
+          ['चरण 04 • प्लान सक्रियण', publicWebsiteMode ? '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल नियमित RD या 1–5 साल FD चुनें।' : '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल दैनिक जमा RD या 1–5 साल FD चुनें।'],
+          ['चरण 05 • लाइव कमाई ट्रैकिंग', publicWebsiteMode ? 'सत्यापित डिजिटल पासबुक में परिपक्वता व मासिक RD/FD अनुसूची लाइव देखें।' : '24 घंटे के लॉक के बाद हर 6-घंटे के स्लैब (या RD/FD अनुसूची) पर अर्जित लाभ लाइव देखें।'],
           ['चरण 06 • प्रमाणपत्र व निकासी', 'निर्धारित निकासी खिड़की में बैंक ट्रांसफर प्राप्त करें और परिपक्वता प्रमाणपत्र डाउनलोड करें।'],
         ]
       : [
           ['Step 01 • Onboarding & KYC', 'Register credentials, verify Phone/PAN/Aadhaar, and bind your primary settlement bank account.'],
           ['Step 02 • Treasury Deposit', 'Transfer funds to GCap Axis Bank / UPI and submit the 12-digit UTR for verification.'],
           ['Step 03 • G-Points Swap', `Convert approved CP balance into G-Points at live exchange rate (1 CP = ${(rules.gpRatePerRupee ?? 0.98).toFixed(2)} GP).`],
-          ['Step 04 • Scheme Activation', 'Activate 641D Short Term, 365D Long Term, 1-Year Daily RD, or 1–5 Year Fixed Deposit.'],
-          ['Step 05 • Automated Settlement', 'Track cycle payouts after the 24h verification lock or monthly/maturity schedule in real time.'],
+          ['Step 04 • Scheme Activation', publicWebsiteMode ? 'Activate 641D Short Term, 365D Long Term, 1-Year Regular RD, or 1–5 Year Fixed Deposit.' : 'Activate 641D Short Term, 365D Long Term, 1-Year Daily RD, or 1–5 Year Fixed Deposit.'],
+          ['Step 05 • Automated Settlement', publicWebsiteMode ? 'Track verified ledger credits, monthly RD, or maturity schedules in real time.' : 'Track cycle payouts after the 24h verification lock or monthly/maturity schedule in real time.'],
           ['Step 06 • Voucher & Maturity', 'Download itemized payment vouchers, signed Maturity Certificates, and withdraw to your bank.'],
         ];
 

@@ -335,7 +335,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [usersList, setUsersList] = useState<UserProfile[]>(getAllUsers);
   const [walletsMap, setWalletsMap] = useState<Record<string, Wallet>>({});
   const [isSyncingUsers, setIsSyncingUsers] = useState(false);
-  const [usersStatusFilter, setUsersStatusFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE' | 'USER' | 'ADMIN'>('ALL');
+  const isSuperAdmin = adminUser?.role === 'ADMIN' || adminUser?.role === 'SUPER_ADMIN' || adminUser?.loginId === 'admin';
+  const [usersStatusFilter, setUsersStatusFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE' | 'USER' | 'ADMIN' | 'SUSPENDED' | 'PENDING_APPROVAL'>('ALL');
 
   const updateUsersSafely = (incoming: UserProfile[]) => {
     if (!Array.isArray(incoming)) return;
@@ -516,7 +517,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     email: string;
     password?: string;
     role: UserRole;
-    status: 'ACTIVE' | 'BLOCKED';
+    status: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'PENDING_APPROVAL';
     joinedDate?: string;
     referralCode?: string;
     referredBy?: string;
@@ -644,7 +645,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setUserModalOpen(true);
   };
 
-  const handleToggleUserStatus = async (userId: string, currentStatus: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED') => {
+  const handleToggleUserStatus = async (userId: string, currentStatus: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'PENDING_APPROVAL') => {
     setIsSyncingUsers(true);
     try {
       const nextStatus = currentStatus === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE';
@@ -1842,6 +1843,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           }}
           onRefresh={refreshUsers}
           isSyncing={isSyncingUsers}
+          isSuperAdmin={isSuperAdmin}
           defaultFilterStatus={usersStatusFilter}
           onOpenUserPanel={onOpenUserPanel}
         />

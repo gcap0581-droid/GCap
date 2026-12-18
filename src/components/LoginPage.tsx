@@ -177,6 +177,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   // Error & Loading states
   const [errorMessage, setErrorMessage] = useState('');
+  const [pendingApprovalMsg, setPendingApprovalMsg] = useState('');
   const [isIdValid, setIsIdValid] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -462,8 +463,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       setIsLoading(false);
 
       if (res.success && res.user) {
-        // Sync with server in background without blocking login
+        // Sync with server in background without blocking
         authStorage.syncUsersWithServer().catch(() => {});
+
+        if (res.pendingApproval || res.user.status === 'PENDING_APPROVAL') {
+          setPendingApprovalMsg(
+            res.message ||
+              (isHi
+                ? 'आपका पंजीकरण सफलतापूर्वक दर्ज हो गया है! आपका खाता अभी Super Admin की अनुमति (Approval) के लिए लंबित है। Super Admin द्वारा सक्रिय किए जाने के बाद ही आप लॉगिन कर पाएंगे।'
+                : 'Registration submitted! Your account is pending Super Admin approval. You can login once Super Admin activates your account.')
+          );
+          setLoginId(res.user.phone || res.user.loginId || '');
+          setPassword('');
+          setRegName('');
+          setRegPhone('');
+          setRegEmail('');
+          setRegPassword('');
+          setAuthMode('LOGIN');
+          return;
+        }
+
         audioAnnouncer.announceRegistration({
           userName: res.user.name,
           language: isHi ? 'hi' : 'en',
@@ -516,7 +535,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-amber-300 font-bold truncate mt-1">
-                {isHi ? 'कॉरपोरेट परिसंपत्ति प्रबंधन एवं 6-घंटे चक्र रिटर्न पोर्टल' : 'Corporate Asset Management & 6-Hour Return Portal'}
+                {isHi ? 'कॉरपोरेट परिसंपत्ति प्रबंधन एवं डिजिटल वेल्थ पोर्टल' : 'Corporate Asset Management & Digital Wealth Portal'}
               </p>
             </div>
           </div>
@@ -559,7 +578,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <div className="lg:col-span-6 space-y-6 hidden lg:block">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold">
               <ShieldCheck className="w-4 h-4" />
-              <span>{isHi ? '256-बिट बैंक-ग्रेड सुरक्षा और एनक्रिप्शन' : '256-bit Bank Grade Security & Payouts'}</span>
+              <span>{isHi ? '256-बिट बैंक-ग्रेड सुरक्षा और एनक्रिप्शन' : '256-bit Bank Grade Security & Encryption'}</span>
             </div>
 
             <div className="space-y-3">
@@ -568,7 +587,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <>
                     अपने पैसों को बढ़ाएं, <br />
                     <span className="bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
-                      GCap दैनिक रिटर्न
+                      GCap कॉरपोरेट वेल्थ
                     </span>{' '}
                     के साथ।
                   </>
@@ -576,35 +595,35 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <>
                     Grow Your Wealth With <br />
                     <span className="bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
-                      GCap Daily Payouts
+                      GCap Corporate Wealth
                     </span>
                   </>
                 )}
               </h1>
               <p className="text-slate-400 text-sm leading-relaxed max-w-md">
                 {isHi
-                  ? 'स्मार्ट दैनिक ब्याज, 100% मूलधन सुरक्षा एवं 24x7 तत्काल UPI निकासी। अपने खाते में सुरक्षित लॉगिन करें।'
-                  : 'Smart daily automated ROI, 100% principal return guarantee, and instant UPI withdrawals. Sign in securely to your account.'}
+                  ? 'भारत सरकार (MCA) पंजीकृत परिसंपत्ति प्रबंधन, 100% मूलधन सुरक्षा एवं सुरक्षित बैंक निकासी। अपने खाते में सुरक्षित लॉगिन करें।'
+                  : 'MCA registered corporate asset management, 100% principal protection, and verified bank withdrawals. Sign in securely to your account.'}
               </p>
             </div>
 
             {/* Platform Highlights */}
             <div className="grid grid-cols-2 gap-3 max-w-md pt-2">
               <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                <span className="text-emerald-400 font-bold text-lg font-mono">1.8% - 3.5%</span>
-                <p className="text-xs text-slate-400 mt-0.5">{isHi ? 'दैनिक रिटर्न प्लान्स' : 'Daily ROI Rates'}</p>
+                <span className="text-emerald-400 font-bold text-lg font-mono">MCA & DPIIT</span>
+                <p className="text-xs text-slate-400 mt-0.5">{isHi ? 'भारत सरकार पंजीकृत' : 'Govt Recognized Entity'}</p>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                <span className="text-emerald-400 font-bold text-lg font-mono">100% Refund</span>
-                <p className="text-xs text-slate-400 mt-0.5">{isHi ? 'मूलधन वापसी गारंटी' : 'Capital Guarantee'}</p>
+                <span className="text-emerald-400 font-bold text-lg font-mono">100% Safe</span>
+                <p className="text-xs text-slate-400 mt-0.5">{isHi ? 'मूलधन वापसी सुरक्षा' : 'Capital Protection'}</p>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                <span className="text-purple-300 font-bold text-lg font-mono">Instant UPI</span>
-                <p className="text-xs text-slate-400 mt-0.5">{isHi ? '24x7 त्वरित निकासी' : 'Instant Withdrawals'}</p>
+                <span className="text-purple-300 font-bold text-lg font-mono">Direct Bank</span>
+                <p className="text-xs text-slate-400 mt-0.5">{isHi ? '0% निकासी शुल्क' : 'Zero Fee Withdrawals'}</p>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                <span className="text-amber-400 font-bold text-lg font-mono">5% + 2%</span>
-                <p className="text-xs text-slate-400 mt-0.5">{isHi ? '2-स्तरीय रेफरल बोनस' : '2-Tier Referral'}</p>
+                <span className="text-amber-400 font-bold text-lg font-mono">Admin Verified</span>
+                <p className="text-xs text-slate-400 mt-0.5">{isHi ? 'सुरक्षित खाता सक्रियण' : 'Verified Onboarding'}</p>
               </div>
             </div>
 
@@ -671,6 +690,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   {isHi ? 'नया खाता बनाएं (Sign Up)' : 'Create Account'}
                 </button>
               </div>
+
+              {/* Pending Super Admin Approval Notice */}
+              {pendingApprovalMsg && (
+                <div className="mb-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/50 text-amber-200 text-xs flex items-start gap-2.5 animate-in fade-in shadow-lg">
+                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span className="leading-relaxed font-semibold">{pendingApprovalMsg}</span>
+                </div>
+              )}
 
               {/* Error Box */}
               {errorMessage && (

@@ -51,15 +51,15 @@ const COMMERCIAL_CHAPTERS: CommercialChapter[] = [
   {
     id: 1,
     startSec: 0,
-    durationSec: 34,
+    durationSec: 27,
     timeLabel: '0:00',
     badge: '01 • OFFICIAL CORPORATE PROFILE',
     titleHi: 'भारत सरकार (MCA) पंजीकृत कंपनी परिचय',
     titleEn: 'Govt of India (MCA) Corporate Profile',
     summaryHi:
-      'GCap OPC Private Limited • CIN: U66190BR2026OPC088307 • PAN: AANCG4365Q • TAN: PTNG16977C • DPIIT Startup India: DIPP285976 • निदेशक: Amit Kumar (DIN: 11964641) • ₹55 Crore अधिकृत पूंजी।',
+      'GCap OPC Private Limited • CIN: U66190BR2026OPC088307 • PAN: AANCG4365Q • TAN: PTNG16977C • DPIIT Startup India: DIPP285976 • निदेशक: Amit Kumar (DIN: 11964641) • ROC Patna, Bihar.',
     summaryEn:
-      'GCap OPC Private Limited • CIN: U66190BR2026OPC088307 • PAN: AANCG4365Q • DPIIT: DIPP285976 • Director: Amit Kumar (DIN: 11964641) • ₹55 Crore Authorised Capital.',
+      'GCap OPC Private Limited • CIN: U66190BR2026OPC088307 • PAN: AANCG4365Q • DPIIT: DIPP285976 • Director: Amit Kumar (DIN: 11964641) • ROC Patna, Bihar.',
     voiceText:
       'भारत सरकार के कॉर्पोरेट मामलों के मंत्रालय में पंजीकृत विश्वसनीय संस्था — जीकैप ओपीसी प्राइवेट लिमिटेड! सुरक्षित संपत्ति प्रबंधन, पारदर्शी डिजिटल रिटर्न और Startup India मान्यता प्राप्त मजबूत वित्तीय भविष्य।',
     imageUrl: '/assets/commercial/scene1_director.jpg',
@@ -67,43 +67,43 @@ const COMMERCIAL_CHAPTERS: CommercialChapter[] = [
   },
   {
     id: 2,
-    startSec: 34.4,
-    durationSec: 34,
-    timeLabel: '0:34',
+    startSec: 27.1,
+    durationSec: 19,
+    timeLabel: '0:27',
     badge: '02 • 641-DAY GOLD PLAN',
-    titleHi: '641-दिन शॉर्ट टर्म गोल्ड प्लान (0.164%/दिन)',
-    titleEn: '641-Day Short Term Gold Plan (0.164%/Day)',
+    titleHi: '641-दिन शॉर्ट टर्म गोल्ड प्लान (पूंजी सुरक्षा योजना)',
+    titleEn: '641-Day Short Term Gold Plan (Capital Protection)',
     summaryHi:
-      'न्यूनतम ₹1,00,000 से असीमित • पहले 24 घंटे लॉक • प्रति 6 घंटे 0.041% GP (₹160/दिन प्रति ₹1 लाख) • परिपक्वता वापसी ₹2,05,124* • 100% मूलधन सुरक्षा।',
+      'न्यूनतम ₹1,00,000 से असीमित • 641 दिन की सुव्यवस्थित कॉरपोरेट अवधि • परिपक्वता पर संपूर्ण मूलधन एवं संचित लाभ • 100% मूलधन सुरक्षा।',
     summaryEn:
-      '₹1,00,000 to Unlimited • First 24h lock • 0.041% GP every 6h (₹160/day per ₹1L) • Total maturity return ₹2,05,124* with 100% principal protection.',
+      '₹1,00,000 to Unlimited • Structured 641-day corporate portfolio term • Full principal protection & verified maturity settlement.',
     voiceText:
-      'हमारा सबसे लोकप्रिय 641-दिन का शॉर्ट टर्म गोल्ड प्लान! 1 लाख के निवेश पर हर 6 घंटे में 0.041% GP यानी रोज़ाना ₹160 का सीधा मुनाफा और 100% सुरक्षित मूलधन।',
+      'हमारा सबसे लोकप्रिय 641-दिन का शॉर्ट टर्म गोल्ड प्लान! सुव्यवस्थित कॉरपोरेट अवधि, पारदर्शी डिजिटल लेजर और परिपक्वता पर 100% सुरक्षित मूलधन के साथ मजबूत वित्तीय वृद्धि।',
     imageUrl: '/assets/commercial/scene2_advisor.jpg',
     audioUrl: '/assets/audio/scene_2.wav',
   },
   {
     id: 3,
-    startSec: 68.5,
-    durationSec: 40,
-    timeLabel: '1:09',
-    badge: '03 • ROYALTY, DAILY DEPOSIT & FD',
-    titleHi: 'लॉन्ग टर्म रॉयल्टी (365D), दैनिक जमा RD (1 साल) व FD (1–5 साल)',
-    titleEn: 'Long Term Royalty (365D), Daily Deposit RD (1-Year) & FD (1–5Y)',
+    startSec: 45.8,
+    durationSec: 26,
+    timeLabel: '0:45',
+    badge: '03 • ROYALTY, RD & FIXED DEPOSIT',
+    titleHi: 'लॉन्ग टर्म रॉयल्टी (365D), नियमित RD (1 साल) व FD (1–5 साल)',
+    titleEn: 'Long Term Royalty (365D), Regular RD (1-Year) & FD (1–5Y)',
     summaryHi:
-      '1) 365D+1461D रॉयल्टी: ₹10,000–₹1,00,000 (0.033%/6h) • 2) दैनिक जमा RD (1 साल / 360 दिन): ₹50–₹1,000/दिन (हर 30 दिन की किस्त + 6.67%/वर्ष RD ब्याज; ₹50/दिन पर ₹18,000 → ~₹18,650) • 3) FD सुरक्षा + फिक्स्ड रिटर्न: 1Y 6.9%, 2Y 7.0%, 3Y 7.1%, 5Y 7.5% वार्षिक।',
+      '1) 365D+1461D रॉयल्टी: ₹10,000–₹1,00,000 • 2) नियमित बचत RD (1 साल / 12 माह): ₹1,500–₹30,000/माह (6.67%/वर्ष RD ब्याज; ₹18,000 → ~₹18,650) • 3) FD सुरक्षा + फिक्स्ड रिटर्न: 1Y 6.9%, 2Y 7.0%, 3Y 7.1%, 5Y 7.5% वार्षिक।',
     summaryEn:
-      '1) 365D+1461D Royalty: ₹10k–₹1L (0.033%/6h) • 2) 1-Year Daily Deposit RD (360d): ₹50–₹1,000/day (30d monthly RD pool + 6.67% p.a. RD interest; ₹50/d -> ₹18,000 to ~₹18,650) • 3) Fixed Deposit (Safety + Fixed Return): 1Y 6.9% | 2Y 7.0% | 3Y 7.1% | 5Y 7.5% p.a.',
+      '1) 365D+1461D Royalty: ₹10k–₹1L • 2) 1-Year Regular RD (12M): ₹1,500–₹30,000/mo @ 6.67% p.a. RD interest (₹18,000 → ~₹18,650) • 3) Fixed Deposit (Safety + Fixed Return): 1Y 6.9% | 2Y 7.0% | 3Y 7.1% | 5Y 7.5% p.a.',
     voiceText:
-      '365-दिन लॉन्ग टर्म और 1461-दिन रॉयल्टी, 1 साल की दैनिक जमा RD योजना (न्यूनतम ₹50 रोज़ = ₹1,500 माह = 1 साल में ₹18,000 से ~₹18,650 वापसी), और फिक्स्ड डिपॉजिट FD में 1 से 5 साल तक 6.9% से 7.5% वार्षिक (बड़े बैंकों से अधिक) गारंटीड रिटर्न।',
+      '365-दिन लॉन्ग टर्म और 1461-दिन रॉयल्टी प्लान, 1 साल की नियमित बचत RD योजना (₹1,500 मासिक किस्त पर 1 साल में ~₹18,650 वापसी), और फिक्स्ड डिपॉजिट FD में 1 से 5 साल तक 6.9% से 7.5% वार्षिक गारंटीड रिटर्न।',
     imageUrl: '/assets/commercial/scene3_investor.jpg',
     audioUrl: '/assets/audio/scene_3.wav',
   },
   {
     id: 4,
-    startSec: 108.1,
-    durationSec: 34,
-    timeLabel: '1:48',
+    startSec: 71.5,
+    durationSec: 23,
+    timeLabel: '1:11',
     badge: '04 • AXIS BANK & GP SWAP',
     titleHi: 'तुरंत UPI / Axis Bank जमा और GP स्वैप (1 CP = 0.98 GP)',
     titleEn: 'Instant UPI / Axis Bank Deposit & GP Swap',
@@ -118,43 +118,43 @@ const COMMERCIAL_CHAPTERS: CommercialChapter[] = [
   },
   {
     id: 5,
-    startSec: 142.5,
-    durationSec: 31,
-    timeLabel: '2:23',
-    badge: '05 • 24×7 AUTO PAYOUT ENGINE',
-    titleHi: 'हर 6 घंटे में 4× ऑटो-क्रेडिट और लाइव पोर्टल लेजर',
-    titleEn: '4× Daily Automated Return Cycles & Live Ledger',
+    startSec: 94.2,
+    durationSec: 16,
+    timeLabel: '1:34',
+    badge: '05 • DIGITAL LEDGER & TRANSPARENCY',
+    titleHi: 'सुरक्षित डिजिटल पासबुक व लाइव पोर्टल लेजर',
+    titleEn: 'Secure Digital Passbook & Live Ledger',
     summaryHi:
-      'सुबह 06:00 AM • दोपहर 12:00 PM • शाम 06:00 PM • रात 12:00 AM — बिना किसी मानवीय देरी के सीधे आपके वॉलेट व पासबुक में रीयल-टाइम क्रेडिट।',
+      'Super Admin सत्यापन के बाद सुरक्षित पोर्टल एक्सेस, रीयल-टाइम डिजिटल पासबुक, पेमेंट वाउचर व परिपक्वता प्रमाणपत्र की पूरी ट्रैकिंग।',
     summaryEn:
-      '06:00 AM • 12:00 PM • 06:00 PM • 12:00 AM automated wallet credit every 6 hours with full live passbook tracking.',
+      'Super Admin verified account activation with full live digital passbook, payment vouchers, and maturity certificates.',
     voiceText:
-      'सुबह 6, दोपहर 12, शाम 6 और रात 12 बजे — दिन में 4 बार बिना किसी देरी के आपके वॉलेट में स्वचालित क्रेडिट और लाइव डिजिटल पासबुक ट्रैकिंग।',
+      'Super Admin द्वारा सत्यापित सुरक्षित खाता सक्रियण और आपके पोर्टल वॉलेट व डिजिटल पासबुक में हर लेन-देन की लाइव पारदर्शी ट्रैकिंग।',
     imageUrl: '/assets/commercial/scene3_investor.jpg',
     audioUrl: '/assets/audio/scene_5.wav',
   },
   {
     id: 6,
-    startSec: 173.1,
-    durationSec: 30,
-    timeLabel: '2:53',
+    startSec: 110.2,
+    durationSec: 20,
+    timeLabel: '1:50',
     badge: '06 • ZERO-FEE BANK WITHDRAWAL',
     titleHi: '0% शुल्क सीधी बैंक व UPI निकासी नियम',
     titleEn: '0% Fee Direct Bank & UPI Withdrawal',
     summaryHi:
-      'हर माह 1–5 तारीख (अर्निंग निकासी) • 6–10 तारीख (रॉयल्टी निकासी) • FD व Daily Deposit में परिपक्वता के बाद बिना तिथि पाबंदी कभी भी सीधी बैंक निकासी।',
+      'हर माह 1–5 तारीख (अर्निंग निकासी) • 6–10 तारीख (रॉयल्टी निकासी) • FD व RD में परिपक्वता के बाद बिना तिथि पाबंदी कभी भी सीधी बैंक निकासी।',
     summaryEn:
-      '1st–5th monthly (Earnings) • 6th–10th (Royalty) • Zero withdrawal fee & anytime post-maturity withdrawal on FD and Daily Deposit.',
+      '1st–5th monthly (Earnings) • 6th–10th (Royalty) • Zero withdrawal fee & anytime post-maturity withdrawal on FD and RD.',
     voiceText:
-      '0% एक्स्ट्रा चार्ज के साथ सीधे आपके बैंक खाते या UPI में भुगतान! 1 से 5 तारीख अर्निंग, 6 से 10 तारीख रॉयल्टी और FD/Daily में परिपक्वता पर कभी भी निकासी।',
+      '0% एक्स्ट्रा चार्ज के साथ सीधे आपके बैंक खाते या UPI में भुगतान! 1 से 5 तारीख अर्निंग, 6 से 10 तारीख रॉयल्टी और FD/RD में परिपक्वता पर कभी भी निकासी।',
     imageUrl: '/assets/commercial/scene5_family.jpg',
     audioUrl: '/assets/audio/scene_6.wav',
   },
   {
     id: 7,
-    startSec: 203.5,
-    durationSec: 28,
-    timeLabel: '3:24',
+    startSec: 130.4,
+    durationSec: 20,
+    timeLabel: '2:10',
     badge: '07 • SASARAM BIHAR HQ & SUPPORT',
     titleHi: 'सासाराम हेड ऑफिस व 24×7 सपोर्ट — आज ही जुड़ें!',
     titleEn: 'Sasaram Bihar HQ & 24×7 Support — Join Today!',
@@ -286,7 +286,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
 
   const handleCopyShareText = () => {
     const shareText = isHi
-      ? `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) - आधिकारिक Full HD (1080p) कंपनी वीडियो देखें:\n• 641-Day Short Term (0.164%/day)\n• 365-Day Royalty + 1461D\n• 1-Year Daily Deposit RD (₹50–₹1,000/दिन • 6.67%/वर्ष RD ब्याज)\n• Fixed Deposit (1–5Y • 6.9%–7.5% p.a.)\nWebsite: ${prof.websiteUrl || 'https://www.gcapopc.com'}\nVideo: ${window.location.origin}/api/download-promo-mp4`
+      ? `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) - आधिकारिक Full HD कंपनी वीडियो देखें:\n• 641-Day Short Term Gold Plan\n• 365-Day Royalty + 1461D\n• 1-Year Regular RD (6.67%/वर्ष RD ब्याज)\n• Fixed Deposit (1–5Y • 6.9%–7.5% p.a.)\nWebsite: ${prof.websiteUrl || 'https://www.gcapopc.com'}\nVideo: ${window.location.origin}/api/download-promo-mp4`
       : `${prof.companyName || 'GCap OPC Private Limited'} (CIN: ${prof.cin || 'U66190BR2026OPC088307'}) Full HD Official Film:\n${window.location.origin}/api/download-promo-mp4`;
     navigator.clipboard?.writeText(shareText);
     setCopiedLink(true);
@@ -399,7 +399,9 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
 
                   <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-slate-800 bg-black shadow-lg">
                     <video
-                      src="/assets/video/GCap_Official_Promo_HD.mp4?v=3.0"
+                      ref={videoRef}
+                      onTimeUpdate={handleVideoTimeUpdate}
+                      src="/assets/video/GCap_Official_Promo_HD.mp4?v=4.0"
                       poster="/assets/commercial/scene1_director.jpg"
                       controls
                       playsInline
@@ -408,7 +410,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                     />
                   </div>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
-                    {isHi ? 'मधुर महिला (Ladies) आवाज़ में CIN, PAN, ₹55Cr अधिकृत पूंजी और सभी 4 योजनाओं का 3:52 वीडियो।' : 'Captivating Ladies voiceover covering all schemes & credentials (3:52).'}
+                    {isHi ? 'मधुर महिला (Ladies) आवाज़ में CIN, PAN, DPIIT और सभी निवेश योजनाओं का 2:30 मिनट का आधिकारिक वीडियो।' : 'Captivating Ladies voiceover covering all schemes & credentials (2:30).'}
                   </p>
                 </div>
 
@@ -438,7 +440,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
 
                   <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-slate-800 bg-black shadow-lg">
                     <video
-                      src="/assets/video/GCap_Real_TV_Commercial_HD.mp4?v=7.0"
+                      src="/assets/video/GCap_Real_TV_Commercial_HD.mp4?v=8.0"
                       poster="/assets/commercial/scene3_investor.jpg"
                       controls
                       playsInline
@@ -447,7 +449,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                     />
                   </div>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
-                    {isHi ? 'असली नेचुरल पुरुष (Gents) आवाज़, 16 डाइनैमिक मोशन शॉट्स और लाइव टीवी टिकर के साथ 2:00 का ब्रॉडकास्ट विज्ञापन।' : 'Genuine natural Gents voiceover, 16 dynamic camera shots & live TV ticker (2:00).'}
+                    {isHi ? 'असली नेचुरल पुरुष (Gents) आवाज़, डाइनैमिक मोशन शॉट्स और लाइव टीवी टिकर के साथ 1:33 का अपडेटेड विज्ञापन।' : 'Genuine natural Gents voiceover, dynamic camera shots & live TV ticker (1:33).'}
                   </p>
                 </div>
 
@@ -462,7 +464,7 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                           {activeChapter.badge}
                         </span>
                         <span className="text-[11px] font-mono text-slate-400">
-                          {activeChapter.timeLabel} • 3:52 Full HD
+                          {activeChapter.timeLabel} • 2:30 Full HD
                         </span>
                       </div>
                       <h3 className="text-sm sm:text-base font-extrabold text-white">
@@ -670,8 +672,8 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                           <span className="font-mono font-bold text-white">Amit Kumar (DIN: 11964641)</span>
                         </li>
                         <li className="flex justify-between gap-2 border-b border-slate-900 pb-1">
-                          <span className="text-slate-400">Authorised Capital:</span>
-                          <span className="font-mono font-bold text-amber-400">₹55 Crore</span>
+                          <span className="text-slate-400">ROC Jurisdiction:</span>
+                          <span className="font-mono font-bold text-amber-400">ROC Patna, Bihar</span>
                         </li>
                         <li className="flex justify-between gap-2">
                           <span className="text-slate-400">Axis Bank UPI / A/C:</span>
@@ -753,9 +755,9 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                         <span>{isHi ? 'योजनाएं जो वीडियो में बताई गई हैं:' : 'Schemes Featured in This Commercial:'}</span>
                       </div>
                       <ul className="space-y-1.5 text-[11px] text-slate-400">
-                        <li>• Short Term (641-Day): 0.164%/day (₹164 / ₹1L), Maturity ₹2,05,124*</li>
-                        <li>• Long Term & Royalty (365D + 1461D): 0.033% / 6h + Royalty</li>
-                        <li>• Daily Deposit (1-Year RD): ₹50–₹1,000/day, 30-day monthly RD pooling, 6.67% p.a. RD interest (₹50/day → ₹18,000 to ~₹18,650)</li>
+                        <li>• Short Term Gold Plan (641-Day): 100% Principal Protection & Maturity Settlement</li>
+                        <li>• Long Term & Royalty (365D + 1461D): Long-Term Capital + Royalty Benefit</li>
+                        <li>• Regular RD Plan (1-Year RD): Monthly RD Pooling @ 6.67% p.a. RD Interest (₹18,000 → ~₹18,650)</li>
                         <li>• Fixed Deposit (1–5 Years): ₹5,000+, 1Y 6.9% • 2Y 7.0% • 3Y 7.1% • 5Y 7.5% p.a.</li>
                         <li>• 0% Withdrawal Fee • 1st–5th Earnings, 6th–10th Royalty</li>
                       </ul>

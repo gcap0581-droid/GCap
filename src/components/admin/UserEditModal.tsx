@@ -38,7 +38,7 @@ export interface UserEditModalProps {
     email: string;
     password?: string;
     role: UserRole;
-    status: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED';
+    status: 'ACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'PENDING_APPROVAL';
     joinedDate?: string;
     dateOfBirth?: string;
     referralCode?: string;
@@ -84,7 +84,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [isPasswordDirty, setIsPasswordDirty] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<UserRole>('USER');
-  const [status, setStatus] = useState<'ACTIVE' | 'BLOCKED' | 'SUSPENDED'>('ACTIVE');
+  const [status, setStatus] = useState<'ACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'PENDING_APPROVAL'>('ACTIVE');
   const [joinedDate, setJoinedDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [referralCode, setReferralCode] = useState('');
@@ -803,11 +803,13 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   <select
                     value={status}
                     disabled={isEditing && loginId === 'admin'}
-                    onChange={(e) => setStatus(e.target.value as 'ACTIVE' | 'BLOCKED')}
+                    onChange={(e) => setStatus(e.target.value as 'ACTIVE' | 'BLOCKED' | 'SUSPENDED' | 'PENDING_APPROVAL')}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white disabled:opacity-60 focus:border-cyan-400 focus:outline-none"
                   >
                     <option value="ACTIVE">ACTIVE (सक्रिय - सभी सेवाएं चालू)</option>
-                    <option value="BLOCKED">BLOCKED (निलंबित - लॉगिन वर्जित)</option>
+                    <option value="PENDING_APPROVAL">PENDING APPROVAL (अनुमोदन लंबित - Super Admin अनुमति आवश्यक)</option>
+                    <option value="SUSPENDED">SUSPENDED (अस्थायी निलंबित)</option>
+                    <option value="BLOCKED">BLOCKED (ब्लॉक - लॉगिन वर्जित)</option>
                   </select>
                 </div>
 

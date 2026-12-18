@@ -45,6 +45,7 @@ interface GCapEbookReaderProps {
   variant?: 'panel' | 'modal';
   isOpen?: boolean;
   onClose?: () => void;
+  publicWebsiteMode?: boolean;
 }
 
 function fmtInr(val: number | undefined | null): string {
@@ -78,6 +79,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
   variant = 'panel',
   isOpen = true,
   onClose,
+  publicWebsiteMode = false,
 }) => {
   const [bookLang, setBookLang] = useState<Language>(language);
   const [paperMode, setPaperMode] = useState<'paper' | 'night'>('paper');
@@ -202,6 +204,7 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
         liveConfig,
         treasury,
         language: bookLang,
+        publicWebsiteMode,
         onProgress: (percent, label) => setDownloadProgress({ percent, label }),
       });
       setDownloadSuccess(true);
@@ -545,7 +548,9 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                 { k: 'GSTIN', v: liveProfile.gstin || (isHi ? 'पंजीकृत FinTech / लागू नियमानुसार' : 'Registered FinTech / Exempt Category'), mono: true },
                 { k: isHi ? 'स्थापना दिनांक' : 'Incorporation Date', v: liveProfile.incorporationDate || '2026-09-23', mono: true },
                 { k: isHi ? 'ROC क्षेत्राधिकार' : 'ROC Jurisdiction', v: liveProfile.rocJurisdiction || 'ROC Patna, Bihar' },
-                { k: isHi ? 'अधिकृत पूंजी (Authorized Capital)' : 'Authorized Capital', v: liveProfile.authorizedCapital || '₹55,00,00,000', mono: true },
+                ...(publicWebsiteMode
+                  ? []
+                  : [{ k: isHi ? 'अधिकृत पूंजी (Authorized Capital)' : 'Authorized Capital', v: liveProfile.authorizedCapital || '₹55,00,00,000', mono: true }]),
                 { k: isHi ? 'प्रदत्त पूंजी (Paid-Up Capital)' : 'Paid-Up Capital', v: liveProfile.paidUpCapital || '₹1,00,00,000', mono: true },
                 { k: isHi ? 'प्रबंध निदेशक' : 'Managing Director', v: `${director} (${liveProfile.signatoryDin || 'DIN: 11964641'})` },
                 { k: isHi ? 'इकाई प्रकार' : 'Entity Classification', v: liveProfile.companyType || 'Private Limited Company (OPC)' },
@@ -658,11 +663,15 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                   plan.maxAmount >= 500000000 ? (isHi ? 'असीमित (Unlimited)' : 'Unlimited') : fmtInr(plan.maxAmount);
                 let liveHeadlineRate = `${plan.dailyRoiPercent}%`;
                 if (plan.id === 'short-term') {
-                  liveHeadlineRate = isHi
+                  liveHeadlineRate = publicWebsiteMode
+                    ? (isHi ? '641-दिन परिपक्वता लाभ' : '641-Day Maturity Yield')
+                    : isHi
                     ? `${shortRate.toFixed(3)}% प्रति 6 घंटे (${(shortRate * 4).toFixed(3)}% दैनिक)`
                     : `${shortRate.toFixed(3)}% per 6h (${(shortRate * 4).toFixed(3)}% daily)`;
                 } else if (plan.id === 'long-term') {
-                  liveHeadlineRate = isHi
+                  liveHeadlineRate = publicWebsiteMode
+                    ? (isHi ? '365D टर्म + रॉयल्टी पाथ' : '365D Term + Royalty')
+                    : isHi
                     ? `${longRate.toFixed(3)}% प्रति 6 घंटे + रॉयल्टी पाथ`
                     : `${longRate.toFixed(3)}% per 6h + Royalty`;
                 } else if (plan.id === 'daily-deposit') {
@@ -797,11 +806,17 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
               {/* Daily Deposit RD Quick Example Box */}
               <div className={`p-4 rounded-xl border ${cardSurface} text-xs sm:text-sm ${mutedText}`}>
                 <strong className={surfaceText}>
-                  {isHi ? 'दैनिक जमा योजना (1-साल RD) उदाहरण:' : 'Daily Deposit (1-Year RD) Illustration:'}
+                  {publicWebsiteMode
+                    ? (isHi ? 'नियमित बचत योजना (1-साल RD) उदाहरण:' : 'Regular Savings (1-Year RD) Illustration:')
+                    : (isHi ? 'दैनिक जमा योजना (1-साल RD) उदाहरण:' : 'Daily Deposit (1-Year RD) Illustration:')}
                 </strong>{' '}
-                {isHi
-                  ? 'यदि आप प्रतिदिन ₹50 जमा करते हैं, तो हर 30 दिन जुड़कर ₹1,500 की मासिक RD किस्त बनती है। 1 साल (360 दिन) में कुल जमा ₹18,000 होता है और 6.67% वार्षिक RD ब्याज के साथ परिपक्वता पर लगभग ₹18,650 (लगभग ₹650 शुद्ध लाभ) प्राप्त होता है।'
-                  : 'Depositing ₹50 daily pools every 30 days into a ₹1,500 monthly RD installment. Over 1 year (360 days), total deposited principal reaches ₹18,000, maturing at approximately ₹18,650 (~₹650 net profit at 6.67% p.a. RD rate).'}
+                {publicWebsiteMode
+                  ? (isHi
+                      ? 'हर 30 दिन ₹1,500 की मासिक RD किस्त जमा करने पर 1 साल (12 माह) में कुल जमा ₹18,000 होता है और 6.67% वार्षिक RD ब्याज के साथ परिपक्वता पर लगभग ₹18,650 (लगभग ₹650 शुद्ध लाभ) प्राप्त होता है।'
+                      : 'Saving ₹1,500 per month into your RD installment over 1 year (12 months) reaches ₹18,000 principal, maturing at approximately ₹18,650 (~₹650 net profit at 6.67% p.a. RD rate).')
+                  : (isHi
+                      ? 'यदि आप प्रतिदिन ₹50 जमा करते हैं, तो हर 30 दिन जुड़कर ₹1,500 की मासिक RD किस्त बनती है। 1 साल (360 दिन) में कुल जमा ₹18,000 होता है और 6.67% वार्षिक RD ब्याज के साथ परिपक्वता पर लगभग ₹18,650 (लगभग ₹650 शुद्ध लाभ) प्राप्त होता है।'
+                      : 'Depositing ₹50 daily pools every 30 days into a ₹1,500 monthly RD installment. Over 1 year (360 days), total deposited principal reaches ₹18,000, maturing at approximately ₹18,650 (~₹650 net profit at 6.67% p.a. RD rate).')}
               </div>
             </div>
           </section>
@@ -842,8 +857,10 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                   mono: true,
                 },
                 {
-                  k: isHi ? 'दैनिक निकासी सीमा' : 'Withdrawal Limits',
-                  v: `${fmtInr(liveRules.minWithdrawal || 500)} – ${fmtInr(liveRules.maxWithdrawalPerDay || 5000000)} / day`,
+                  k: publicWebsiteMode ? (isHi ? 'निकासी सीमा' : 'Withdrawal Limits') : (isHi ? 'दैनिक निकासी सीमा' : 'Withdrawal Limits'),
+                  v: publicWebsiteMode
+                    ? `${fmtInr(liveRules.minWithdrawal || 500)} – ${fmtInr(liveRules.maxWithdrawalPerDay || 5000000)}`
+                    : `${fmtInr(liveRules.minWithdrawal || 500)} – ${fmtInr(liveRules.maxWithdrawalPerDay || 5000000)} / day`,
                   mono: true,
                 },
                 {
@@ -874,19 +891,21 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
 
             {/* 4 Global IST Slabs + Monthly Withdrawal Windows */}
             <div className={`p-5 rounded-xl border ${cardSurface} space-y-4`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h3 className={`font-editorial text-lg font-bold ${surfaceText}`}>
-                  {isHi ? 'दैनिक 6-घंटे फिक्स्ड टाइम स्लैब (IST)' : 'Synchronized 6-Hour Payout Slabs (IST)'}
-                </h3>
-                <div className="flex flex-wrap gap-2 font-mono text-xs font-bold tabular-nums">
-                  {['02:00 AM', '08:00 AM', '02:00 PM', '08:00 PM'].map((s) => (
-                    <span key={s} className={`px-2.5 py-1 rounded border ${hairline} ${surfaceText}`}>
-                      {s}
-                    </span>
-                  ))}
+              {!publicWebsiteMode && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h3 className={`font-editorial text-lg font-bold ${surfaceText}`}>
+                    {isHi ? 'दैनिक 6-घंटे फिक्स्ड टाइम स्लैब (IST)' : 'Synchronized 6-Hour Payout Slabs (IST)'}
+                  </h3>
+                  <div className="flex flex-wrap gap-2 font-mono text-xs font-bold tabular-nums">
+                    {['02:00 AM', '08:00 AM', '02:00 PM', '08:00 PM'].map((s) => (
+                      <span key={s} className={`px-2.5 py-1 rounded border ${hairline} ${surfaceText}`}>
+                        {s}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
-              <div className={`pt-3 border-t ${hairline} grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm ${mutedText}`}>
+              )}
+              <div className={`${!publicWebsiteMode ? `pt-3 border-t ${hairline}` : ''} grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm ${mutedText}`}>
                 <div>
                   <strong className={surfaceText}>{isHi ? 'कमाई निकासी खिड़की:' : 'Earnings Window:'}</strong>{' '}
                   {isHi ? liveRules.withdrawalTimingHi : liveRules.withdrawalTiming}
@@ -925,16 +944,16 @@ export const GCapEbookReader: React.FC<GCapEbookReaderProps> = ({
                     ['01 • खाता व KYC', 'पंजीकरण के बाद मोबाइल, PAN व आधार KYC तथा बैंक खाता विवरण सत्यापित करें।'],
                     ['02 • बैंक जमा व UTR', 'Axis Bank / UPI पर भुगतान कर 12-अंकीय UTR दर्ज करें और एडमिन स्वीकृति पाएं।'],
                     ['03 • GP स्वैप', `स्वीकृत कैश को लाइव दर (1 CP = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP) पर G-Points में बदलें।`],
-                    ['04 • योजना चयन', '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल दैनिक RD या 1–5 साल FD प्रारंभ करें।'],
-                    ['05 • लाइव कमाई ट्रैकिंग', '24 घंटे के सुरक्षा लॉक के बाद हर स्लैब व मासिक अनुसूची पर लाभ स्वतः जुड़ता है।'],
+                    ['04 • योजना चयन', publicWebsiteMode ? '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल नियमित RD या 1–5 साल FD प्रारंभ करें।' : '641D शॉर्ट टर्म, 365D लॉन्ग टर्म, 1-साल दैनिक RD या 1–5 साल FD प्रारंभ करें।'],
+                    ['05 • लाइव कमाई ट्रैकिंग', publicWebsiteMode ? 'पोर्टल में अपनी योजना की परिपक्वता व मासिक अनुसूची पर लाभ लाइव देखें।' : '24 घंटे के सुरक्षा लॉक के बाद हर स्लैब व मासिक अनुसूची पर लाभ स्वतः जुड़ता है।'],
                     ['06 • वाउचर व सर्टिफिकेट', 'प्रत्येक निकासी पर पेमेंट वाउचर और अवधि पूर्ण होने पर हस्ताक्षरित प्रमाणपत्र प्राप्त करें।'],
                   ]
                 : [
                     ['01 • Account & KYC', 'Complete registration, Phone/PAN/Aadhaar KYC, and primary bank binding.'],
                     ['02 • Deposit & UTR', 'Transfer via Axis Bank / UPI and submit the 12-digit UTR for verification.'],
                     ['03 • G-Points Swap', `Convert approved cash at live rate (1 CP = ${(liveRules.gpRatePerRupee ?? 0.98).toFixed(2)} GP).`],
-                    ['04 • Plan Activation', 'Activate 641D Short Term, 365D Long Term, 1Y Daily RD, or 1–5Y Fixed Deposit.'],
-                    ['05 • Cycle Settlement', 'Monitor automated 6-hour IST cycle credits or monthly/maturity yields live.'],
+                    ['04 • Plan Activation', publicWebsiteMode ? 'Activate 641D Short Term, 365D Long Term, 1Y Regular RD, or 1–5Y Fixed Deposit.' : 'Activate 641D Short Term, 365D Long Term, 1Y Daily RD, or 1–5Y Fixed Deposit.'],
+                    ['05 • Cycle Settlement', publicWebsiteMode ? 'Monitor verified ledger credits, monthly RD, and maturity yields live.' : 'Monitor automated 6-hour IST cycle credits or monthly/maturity yields live.'],
                     ['06 • Voucher & Seal', 'Download itemized payment vouchers and signed Maturity Certificates on completion.'],
                   ]
               ).map(([title, desc], idx) => (

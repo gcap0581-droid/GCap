@@ -299,6 +299,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     }
   }, [initialUser]);
 
+  useEffect(() => {
+    if (currentUser && !impersonatedByAdmin && currentUser.status === 'PENDING_APPROVAL') {
+      if (onSessionExpired) onSessionExpired();
+      else onLoggedOut();
+    }
+  }, [currentUser?.status, impersonatedByAdmin, onSessionExpired, onLoggedOut]);
+
   // Active User Live Presence Heartbeat & Responsive Presence Loop:
   // Instantly marks online when user is viewing or touching the app, with robust multi-layer pings
   useEffect(() => {

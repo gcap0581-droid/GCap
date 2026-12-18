@@ -254,7 +254,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
   const tabsConfig: { id: WebTabId; labelHi: string; labelEn: string; icon: any; descHi?: string; descEn?: string }[] = [
     { id: 'home', labelHi: '🏠 होम', labelEn: '🏠 Home', icon: Home, descHi: 'मुख्य होम पेज', descEn: 'Main Homepage' },
     { id: 'about', labelHi: '🏛️ कंपनी परिचय', labelEn: '🏛️ About Us', icon: Building2, descHi: 'निदेशक व Axis बैंक', descEn: 'Governance & Bank' },
-    { id: 'plans', labelHi: '📈 निवेश योजनाएं', labelEn: '📈 Investment Schemes', icon: TrendingUp, descHi: '641D व 365D स्कीम्स', descEn: '641D & 365D ROI' },
+    { id: 'plans', labelHi: '📈 निवेश योजनाएं', labelEn: '📈 Investment Schemes', icon: TrendingUp, descHi: '641D व 365D अवधि', descEn: '641D & 365D Plans' },
     { id: 'calculator', labelHi: '🧮 रिटर्न कैलकुलेटर', labelEn: '🧮 Yield Calculator', icon: Calculator, descHi: 'लाइव लाभ की गणना', descEn: 'Calculate Returns' },
     { id: 'legal', labelHi: '📜 वैधानिक वॉल्ट (MCA)', labelEn: '📜 Legal & MCA', icon: ShieldCheck, descHi: 'MCA व DPIIT सर्टिफिकेट', descEn: 'Govt Certificates' },
     { id: 'ebook', labelHi: '📘 कॉरपोरेट ई-बुक (PDF)', labelEn: '📘 Corporate E-Book', icon: BookOpen, descHi: 'आधिकारिक प्रोस्पेक्टस', descEn: 'Live Prospectus' },
@@ -543,20 +543,20 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight max-w-3xl">
                 {isHi ? (
                   <>
-                    जीकैप (OPC) प्राइवेट लिमिटेड: <span className="text-amber-400">सुरक्षित परिसंपत्ति प्रबंधन</span> एवं 6-घंटे चक्र रिटर्न
+                    जीकैप (OPC) प्राइवेट लिमिटेड: <span className="text-amber-400">सुरक्षित कॉरपोरेट परिसंपत्ति प्रबंधन</span>
                   </>
                 ) : (
                   <>
-                    GCAP (OPC) PRIVATE LIMITED: <span className="text-amber-400">Institutional Asset Engine</span> & 6-Hour Cycles
+                    GCAP (OPC) PRIVATE LIMITED: <span className="text-amber-400">Corporate Asset Management</span>
                   </>
                 )}
               </h1>
 
               <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
                 {isHi ? (
-                  'हम भारत सरकार के कॉर्पोरेट मामलों के मंत्रालय (MCA) के अधीन पंजीकृत हैं। हमारे अत्याधुनिक सॉफ्टवेयर एल्गोरिदम द्वारा प्रत्येक 24 घंटे में 4 निश्चित चक्रों में बिना किसी मानवीय हस्तक्षेप के स्वचालित रिटर्न प्रदान किया जाता है।'
+                  'हम भारत सरकार के कॉर्पोरेट मामलों के मंत्रालय (MCA) के अधीन पंजीकृत हैं। पूर्ण वैधानिक पारदर्शिता, डिजिटल लेजर और सुरक्षित पोर्टल प्रणाली के साथ कॉरपोरेट परिसंपत्ति प्रबंधन सेवाएं।'
                 ) : (
-                  'Compliant with the Ministry of Corporate Affairs (MCA), Govt of India. Delivering automated 4-times-daily cycle payouts with full statutory transparency.'
+                  'Registered under the Ministry of Corporate Affairs (MCA), Govt of India. Delivering structured corporate asset management and digital portfolio services with full statutory transparency.'
                 )}
               </p>
             </div>
@@ -564,9 +564,11 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
             {/* 4 Performance Tiles */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5">
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
-                <span className="text-[11px] text-slate-400">{isHi ? 'अधिकृत पूंजी (Authorised)' : 'Authorised Capital'}</span>
-                <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-400">₹55,00,00,000</div>
-                <span className="text-[10px] text-slate-500">{isHi ? '₹55 करोड़ MCA अनुमोदित' : '₹55 Cr MCA Approved'}</span>
+                <span className="text-[11px] text-slate-400">{isHi ? 'MCA निगमन (CIN)' : 'MCA Registration (CIN)'}</span>
+                <div className="text-sm sm:text-base font-extrabold font-mono text-emerald-400 truncate">
+                  {activeProfile.cin || 'U66190BR2026OPC088307'}
+                </div>
+                <span className="text-[10px] text-slate-500">{isHi ? 'भारत सरकार द्वारा पंजीकृत' : 'Govt of India Registered'}</span>
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
                 <span className="text-[11px] text-slate-400">{isHi ? 'सक्रिय प्रबंधित पूंजी' : 'Active Assets Managed'}</span>
@@ -574,9 +576,11 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 <span className="text-[10px] text-slate-500">{isHi ? '14,850+ निवेशकों द्वारा' : '14,850+ Investors'}</span>
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
-                <span className="text-[11px] text-slate-400">{isHi ? 'दैनिक चक्र पेआउट्स' : 'Daily Payout Cycles'}</span>
-                <div className="text-lg sm:text-xl font-extrabold font-mono text-sky-400">4x Every 24h</div>
-                <span className="text-[10px] text-slate-500">{isHi ? 'हर 6 घंटे में 0.041% GP' : '0.041% every 6 hours'}</span>
+                <span className="text-[11px] text-slate-400">{isHi ? 'स्टार्टअप इंडिया (DPIIT)' : 'Startup India (DPIIT)'}</span>
+                <div className="text-lg sm:text-xl font-extrabold font-mono text-sky-400">
+                  {activeProfile.dippNumber || 'DIPP285976'}
+                </div>
+                <span className="text-[10px] text-slate-500">{isHi ? 'भारत सरकार मान्यता प्राप्त' : 'Govt Recognized Entity'}</span>
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
                 <span className="text-[11px] text-slate-400">{isHi ? 'GP विनिमय दर (Peg)' : 'GP Value Ratio'}</span>
@@ -622,7 +626,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
                 <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-amber-500/30 bg-black shadow-xl">
                   <video
-                    src="/assets/video/GCap_Official_Promo_HD.mp4?v=3.0"
+                    src="/assets/video/GCap_Official_Promo_HD.mp4?v=4.0"
                     poster="/assets/commercial/scene1_director.jpg"
                     controls
                     playsInline
@@ -632,7 +636,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 </div>
 
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  {isHi ? 'मधुर और आकर्षक महिला (Ladies) आवाज़ में MCA CIN, Startup India, ₹55 Crore पूंजी और सभी 4 निवेश योजनाओं का 3:52 मिनट का वीडियो।' : 'Captivating Ladies studio voiceover covering CIN, DPIIT Startup India, and all 4 investment schemes (3:52).'}
+                  {isHi ? 'मधुर और आकर्षक महिला (Ladies) आवाज़ में MCA CIN, Startup India और कॉरपोरेट प्रोफ़ाइल का 2:30 मिनट का परिचय वीडियो।' : 'Captivating Ladies studio voiceover covering CIN, DPIIT Startup India, and corporate profile (2:30).'}
                 </p>
               </div>
 
@@ -670,7 +674,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
                 <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-red-500/30 bg-black shadow-xl">
                   <video
-                    src="/assets/video/GCap_Real_TV_Commercial_HD.mp4?v=7.0"
+                    src="/assets/video/GCap_Real_TV_Commercial_HD.mp4?v=8.0"
                     poster="/assets/commercial/scene3_investor.jpg"
                     controls
                     playsInline
@@ -680,7 +684,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 </div>
 
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  {isHi ? 'असली नेचुरल पुरुष (Gents) आवाज़, 16 डाइनैमिक कैमरा शॉट्स, लाइव टीवी टिकर और सभी योजनाओं के अलग संवादों के साथ 2:00 का टीवी विज्ञापन।' : 'Genuine natural Gents voiceover, 16 dynamic camera shots, distinct TV script & live broadcast ticker (2:00).'}
+                  {isHi ? 'असली नेचुरल पुरुष (Gents) आवाज़, डाइनैमिक कैमरा शॉट्स, लाइव टीवी टिकर और सभी योजनाओं के अलग संवादों के साथ 1:33 का टीवी विज्ञापन।' : 'Genuine natural Gents voiceover, dynamic camera shots, distinct TV script & live broadcast ticker (1:33).'}
                 </p>
               </div>
 
@@ -697,7 +701,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 {[
                   { tab: 'about', titleHi: '🏛️ कंपनी परिचय व प्रबंधन', titleEn: 'About Us & Governance', descHi: 'डायरेक्टर अमित कुमार, DIN 11964641, विज़न एवं Axis Bank खाता विवरण।' },
                   { tab: 'plans', titleHi: '📈 641-दिन व 365-दिन स्कीम्स', titleEn: 'Investment Schemes', descHi: 'शॉर्ट-टर्म व लॉन्ग-टर्म रिटर्न, लॉक अवधि और निकासी नियमों की तालिका।' },
-                  { tab: 'calculator', titleHi: '🧮 लाइव रिटर्न कैलकुलेटर', titleEn: 'Yield Calculator', descHi: 'अपनी राशि डालकर प्रति चक्र, दैनिक व मासिक लाभ का सीधा हिसाब देखें।' },
+                  { tab: 'calculator', titleHi: '🧮 लाइव रिटर्न कैलकुलेटर', titleEn: 'Yield Calculator', descHi: 'अपनी राशि डालकर योजना के संभावित रिटर्न और अवधि का सीधा हिसाब देखें।' },
                   { tab: 'legal', titleHi: '📜 वैधानिक वॉल्ट व प्रमाण पत्र', titleEn: 'Legal & MCA Vault', descHi: 'MCA निगमन, DPIIT स्टार्टअप इंडिया 10-वर्षीय सर्टिफिकेट, पैन व टैन।' },
                   { tab: 'ebook', titleHi: '📘 GCap कॉरपोरेट ई-बुक (PDF)', titleEn: 'Corporate E-Book & PDF', descHi: 'कंपनी का संपूर्ण डिजिटल प्रोस्पेक्टस, 1-क्लिक PDF डाउनलोड व लाइव सिंक।' },
                   { tab: 'contact', titleHi: '📞 संपर्क व सहायता केंद्र', titleEn: 'Contact & Support', descHi: 'सासाराम ऑफिस का पता, कस्टमर केयर, व्हाट्सएप व ऑनलाइन इन्क्वायरी।' },
@@ -790,9 +794,9 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 <h3 className="text-sm font-bold text-white">{isHi ? 'हमारा विज़न (Our Vision)' : 'Our Vision'}</h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {isHi ? (
-                    'तकनीक और नियमों के समन्वय से भारत में परिसंपत्ति प्रबंधन को पारदर्शी बनाना, जिससे हर निवेशक को समय पर निश्चित चक्र लाभ प्राप्त हो सके।'
+                    'तकनीक और नियमों के समन्वय से भारत में परिसंपत्ति प्रबंधन को पारदर्शी बनाना, जिससे हर सदस्य को समयबद्ध डिजिटल सेवा प्राप्त हो सके।'
                   ) : (
-                    'To democratize institutional wealth accumulation across India via transparent, automated fixed-cycle distribution.'
+                    'To democratize institutional wealth management across India via transparent, structured digital administration.'
                   )}
                 </p>
               </div>
@@ -800,9 +804,9 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 <h3 className="text-sm font-bold text-white">{isHi ? 'हमारा मिशन (Our Mission)' : 'Our Mission'}</h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {isHi ? (
-                    'कंपनी अधिनियम और आयकर नियमों (TDS) के 100% अनुपालन के साथ बिना किसी मानवीय त्रुटि के सर्वर-आधारित पेआउट्स सुनिश्चित करना।'
+                    'कंपनी अधिनियम और आयकर नियमों (TDS) के 100% अनुपालन के साथ बिना किसी मानवीय त्रुटि के पारदर्शी डिजिटल खाता प्रबंधन सुनिश्चित करना।'
                   ) : (
-                    'Ensuring 100% regulatory compliance, verified tax reconciliation, and zero manual latency in investor disbursements.'
+                    'Ensuring 100% regulatory compliance, verified tax reconciliation, and zero manual latency in portfolio administration.'
                   )}
                 </p>
               </div>
@@ -824,9 +828,9 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                 {isHi ? (
-                  'सभी प्लान्स में 24 घंटे में 4 निश्चित चक्रों (00:00, 06:00, 12:00, 18:00) में लाभ वॉलेट में क्रेडिट होता है।'
+                  'सभी कॉरपोरेट प्लान्स में पारदर्शी डिजिटल लेजर प्रबंधन, निर्धारित अवधि लाभ और मासिक निकासी विंडो (1 से 5 तारीख) की सुविधा उपलब्ध है।'
                 ) : (
-                  'All schemes feature 4 automated daily cycles with guaranteed server-side distribution and monthly bank redemption.'
+                  'All corporate schemes feature transparent digital ledger management, structured tenure benefits, and monthly bank redemption windows.'
                 )}
               </p>
             </div>
@@ -835,6 +839,118 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {plans.map((p, idx) => {
                 const isPopular = idx === 0 || p.id === 'short-term';
+                const publicPlanCopy = (() => {
+                  if (p.id === 'short-term') {
+                    return {
+                      descHi: '641 दिनों की कॉरपोरेट परिसंपत्ति प्रबंधन योजना — पारदर्शी डिजिटल लेजर व मासिक निकासी सुविधा के साथ।',
+                      descEn: '641-day corporate asset management scheme with transparent digital ledger and monthly bank withdrawal access.',
+                      headlineVal: `${p.durationDays}`,
+                      headlineUnit: isHi ? 'दिन (परिपक्वता अवधि)' : 'Days Maturity Term',
+                      subLine: isHi
+                        ? 'कुल 5% कॉरपोरेट परिपक्वता संरचना • 1 से 5 तारीख निकासी विंडो'
+                        : 'Structured 641-day tenure • Monthly withdrawal (1st–5th)',
+                      featuresHi: [
+                        '641 दिन की निश्चित कॉरपोरेट अवधि',
+                        '100% पारदर्शी डिजिटल लेजर व TDS अनुपालन',
+                        'हर महीने की 1 से 5 तारीख तक बैंक निकासी विंडो',
+                        'MCA पंजीकृत संस्था द्वारा सुरक्षित संचालन',
+                      ],
+                      featuresEn: [
+                        '641-day structured corporate tenure',
+                        '100% transparent digital ledger & TDS compliance',
+                        'Monthly bank withdrawal window (1st to 5th)',
+                        'Operated under MCA-registered governance',
+                      ],
+                    };
+                  }
+                  if (p.id === 'long-term') {
+                    return {
+                      descHi: '365 दिनों की लॉन्ग-टर्म योजना — स्थिर अवधि लाभ एवं प्रीमियम कॉरपोरेट रॉयल्टी लाभ के साथ।',
+                      descEn: '365-day long-term wealth scheme with structured term benefits and corporate royalty eligibility.',
+                      headlineVal: `${p.durationDays}`,
+                      headlineUnit: isHi ? 'दिन + रॉयल्टी' : 'Days + Royalty',
+                      subLine: isHi
+                        ? '365 दिन अवधि + कॉरपोरेट रॉयल्टी लाभ (12% + 2%)'
+                        : '365-day tenure + corporate royalty benefit (12% + 2%)',
+                      featuresHi: [
+                        '365 दिन की स्थिर कॉरपोरेट अवधि',
+                        'परिपक्वता व रॉयल्टी स्तर की पारदर्शी गणना',
+                        'हर महीने की 1 से 5 तारीख तक निकासी विंडो',
+                        'नॉमिनी व सुरक्षित डिजिटल रिकॉर्ड सुविधा',
+                      ],
+                      featuresEn: [
+                        '365-day structured corporate tenure',
+                        'Transparent term & royalty calculation',
+                        'Monthly withdrawal window (1st to 5th)',
+                        'Nominee protection & verified digital records',
+                      ],
+                    };
+                  }
+                  if (p.id === 'daily-deposit') {
+                    return {
+                      descHi: 'मासिक किस्त आधारित आवर्ती जमा (RD) — 12 माह / 360 दिनों की व्यवस्थित बचत योजना।',
+                      descEn: 'Structured 12-month (360-day) Recurring Deposit (RD) wealth accumulation scheme.',
+                      headlineVal: '360',
+                      headlineUnit: isHi ? 'दिन (12 माह RD)' : 'Days (12M RD)',
+                      subLine: isHi
+                        ? 'मासिक RD किस्त प्रबंधन • 1 साल पूर्ण होने पर मूलधन + लाभ'
+                        : 'Structured 12-month RD ledger • Principal + Benefit at 1Y',
+                      featuresHi: [
+                        'न्यूनतम ₹1,000 से प्रारंभिक आवर्ती बचत',
+                        '12 माह (360 दिन) की पारदर्शी RD संरचना',
+                        'परिपक्वता पर जमा मूलधन व लाभ एकसाथ प्राप्त करें',
+                        'सुरक्षित डिजिटल पासबुक व निकासी सहायता',
+                      ],
+                      featuresEn: [
+                        'Accessible recurring savings starting ₹1,000',
+                        'Transparent 12-month (360-day) RD structure',
+                        'Combined principal + benefit at 1-year maturity',
+                        'Verified digital passbook & payout support',
+                      ],
+                    };
+                  }
+                  if (p.id === 'fixed-deposit') {
+                    return {
+                      descHi: '1 से 5 वर्ष तक सुरक्षित फिक्स्ड डिपॉजिट (FD) संरचना — 6.9% से 7.5% वार्षिक परिपक्वता दर।',
+                      descEn: '1 to 5-Year Fixed Deposit (FD) corporate scheme offering 6.9%–7.5% p.a. maturity rates.',
+                      headlineVal: '6.9%–7.5%',
+                      headlineUnit: isHi ? '/ वार्षिक (FD)' : '/ p.a. (FD)',
+                      subLine: isHi
+                        ? '1Y: 6.9% • 2Y: 7.0% • 3Y: 7.1% • 5Y: 7.5% वार्षिक'
+                        : '1Y: 6.9% • 2Y: 7.0% • 3Y: 7.1% • 5Y: 7.5% p.a.',
+                      featuresHi: [
+                        '1, 2, 3 और 5 वर्ष के लचीले फिक्स्ड डिपॉजिट विकल्प',
+                        '6.9% से 7.5% वार्षिक परिपक्वता संरचना',
+                        'परिपक्वता पर मूलधन व ब्याज का सीधा बैंक भुगतान',
+                        '100% कॉरपोरेट अनुबंध व पारदर्शी लेजर',
+                      ],
+                      featuresEn: [
+                        'Flexible 1, 2, 3, and 5-year Fixed Deposit terms',
+                        '6.9% to 7.5% p.a. structured maturity returns',
+                        'Direct bank settlement of principal + interest at maturity',
+                        '100% corporate agreement & digital ledger',
+                      ],
+                    };
+                  }
+                  return {
+                    descHi: 'कॉरपोरेट परिसंपत्ति प्रबंधन योजना — पारदर्शी डिजिटल लेजर व मासिक निकासी सुविधा।',
+                    descEn: 'Structured corporate asset management scheme with verified digital ledger.',
+                    headlineVal: `${p.durationDays}`,
+                    headlineUnit: isHi ? 'दिन अवधि' : 'Days Term',
+                    subLine: isHi ? '100% पारदर्शी डिजिटल लेजर' : '100% transparent digital ledger',
+                    featuresHi: [
+                      `${p.durationDays} दिन की निर्धारित अवधि`,
+                      'पारदर्शी डिजिटल खाता प्रबंधन',
+                      'निकासी विंडो के तहत बैंक भुगतान',
+                    ],
+                    featuresEn: [
+                      `${p.durationDays}-day structured term`,
+                      'Transparent digital ledger',
+                      'Bank settlement under withdrawal window',
+                    ],
+                  };
+                })();
+
                 return (
                   <div
                     key={p.id}
@@ -851,27 +967,19 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                         </span>
                       )}
                       <h3 className="text-base font-bold text-white">{isHi ? p.nameHi || p.name : p.name}</h3>
-                      <p className="text-[11px] text-slate-400 leading-normal">{isHi ? p.descriptionHi || p.description : p.description}</p>
+                      <p className="text-[11px] text-slate-400 leading-normal">{isHi ? publicPlanCopy.descHi : publicPlanCopy.descEn}</p>
 
                       <div className="py-2.5 border-y border-slate-800 space-y-0.5">
-                        <div className="flex items-baseline gap-1">
+                        <div className="flex items-baseline gap-1.5">
                           <span className="text-2xl font-extrabold font-mono text-emerald-400">
-                            {p.id === 'fixed-deposit' ? '6.9%–7.5%' : `${p.dailyRoiPercent}%`}
+                            {publicPlanCopy.headlineVal}
                           </span>
                           <span className="text-xs text-slate-400">
-                            {p.id === 'fixed-deposit'
-                              ? (isHi ? '/ वार्षिक (FD)' : '/ p.a. (FD)')
-                              : (p.payoutFrequency === 'Monthly' || p.id === 'daily-deposit')
-                              ? `/ ${isHi ? 'वार्षिक (RD)' : 'p.a. (RD)'}`
-                              : `/ ${isHi ? 'दिन' : 'day'}`}
+                            {publicPlanCopy.headlineUnit}
                           </span>
                         </div>
                         <span className="text-xs text-amber-400 font-mono block">
-                          {(p.payoutFrequency === 'Monthly' || p.id === 'daily-deposit')
-                            ? (isHi ? p.payoutFrequencyHi || 'रोज़ जमा → 30 दिन की मासिक RD किस्त (₹50/दिन पर 1 साल बाद ~₹18,650)' : 'Daily → 30d Monthly RD (₹50/day → ~₹18,650 in 1Y)')
-                            : p.id === 'fixed-deposit'
-                            ? (isHi ? '1Y: 6.9% • 2Y: 7.0% • 3Y: 7.1% • 5Y: 7.5% (बैंकों से ज़्यादा)' : '1Y: 6.9% • 2Y: 7.0% • 3Y: 7.1% • 5Y: 7.5% p.a.')
-                            : (isHi ? p.payoutFrequencyHi || 'हर 6 घंटे में 0.041% GP' : `${(p.dailyRoiPercent / 4).toFixed(3)}% every 6 hours`)}
+                          {publicPlanCopy.subLine}
                         </span>
                       </div>
 
@@ -895,7 +1003,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                               ? (isHi ? '360 दिन (1 साल / 12 माह RD)' : '360 Days (1-Year RD)')
                               : p.id === 'fixed-deposit'
                               ? (isHi ? '1 / 2 / 3 / 5 साल फिक्स्ड लॉक' : '1 / 2 / 3 / 5Y Fixed Lock')
-                              : (isHi ? 'पहले 24 घंटे' : 'First 24 Hours')}
+                              : (isHi ? '24 घंटे कूलिंग अवधि' : '24-Hour Cooling Period')}
                           </span>
                         </div>
                         <div className="flex justify-between">
@@ -913,7 +1021,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                       <div className="pt-1">
                         <span className="text-[10px] font-semibold uppercase text-slate-400 block mb-1">{isHi ? 'प्रमुख विशेषताएं:' : 'Key Terms:'}</span>
                         <ul className="space-y-1 text-xs text-slate-300">
-                          {(p.featuresHi || p.features || []).map((feat, fidx) => (
+                          {(isHi ? publicPlanCopy.featuresHi : publicPlanCopy.featuresEn).map((feat, fidx) => (
                             <li key={fidx} className="flex items-start gap-1.5">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                               <span className="text-[11px]">{feat}</span>
@@ -967,14 +1075,14 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                       <td className="py-2.5 px-3 text-white font-bold">₹10,000</td>
                     </tr>
                     <tr>
-                      <td className="py-2.5 px-3 font-sans text-slate-400">{isHi ? 'प्रति 6-घंटे चक्र लाभ' : 'Per 6h Cycle'}</td>
-                      <td className="py-2.5 px-3 text-amber-400 font-bold">0.041% GP</td>
-                      <td className="py-2.5 px-3 text-amber-400 font-bold">0.033% GP</td>
+                      <td className="py-2.5 px-3 font-sans text-slate-400">{isHi ? 'अवधि (Tenure)' : 'Plan Tenure'}</td>
+                      <td className="py-2.5 px-3 text-amber-400 font-bold">{isHi ? '641 दिन' : '641 Days'}</td>
+                      <td className="py-2.5 px-3 text-amber-400 font-bold">{isHi ? '365 दिन + रॉयल्टी' : '365 Days + Royalty'}</td>
                     </tr>
                     <tr>
-                      <td className="py-2.5 px-3 font-sans text-slate-400">{isHi ? 'दैनिक रिटर्न (24h)' : 'Daily ROI'}</td>
-                      <td className="py-2.5 px-3 text-emerald-400 font-bold">0.164% / day</td>
-                      <td className="py-2.5 px-3 text-emerald-400 font-bold">0.132% / day</td>
+                      <td className="py-2.5 px-3 font-sans text-slate-400">{isHi ? 'मूलधन सुरक्षा' : 'Principal Structure'}</td>
+                      <td className="py-2.5 px-3 text-emerald-400 font-bold">{isHi ? 'डिजिटल लेजर द्वारा सुरक्षित' : 'Digital Ledger Verified'}</td>
+                      <td className="py-2.5 px-3 text-emerald-400 font-bold">{isHi ? 'डिजिटल लेजर द्वारा सुरक्षित' : 'Digital Ledger Verified'}</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-sans text-slate-400">{isHi ? 'निकासी विंडो' : 'Withdrawal Window'}</td>
@@ -1002,9 +1110,9 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                 {isHi ? (
-                  'अपनी निवेश राशि और योजना चुनें। सिस्टम आपको 6-घंटे के चक्र, दैनिक और परिपक्वता का सटीक लाभ दिखाएगा।'
+                  'अपनी निवेश राशि और योजना चुनें। सिस्टम आपको अवधि और कुल परिपक्वता लाभ का सटीक विवरण दिखाएगा।'
                 ) : (
-                  'Select your investment amount and scheme to see exact 6-hour cycle returns and total maturity payouts.'
+                  'Select your investment amount and scheme to see exact tenure details and total maturity payouts.'
                 )}
               </p>
             </div>
@@ -1014,6 +1122,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               plans={plans}
               initialPlanId={selectedPlanId}
               ctaMode="LOGIN"
+              publicWebsiteMode={true}
               onSelectPlanAndAmount={() => onOpenLogin()}
             />
           </div>
@@ -1088,8 +1197,8 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                       <span className="text-slate-200 text-xs mt-0.5 block">{companyProfile.incorporationDate || '2026-09-23'}</span>
                     </div>
                     <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
-                      <span className="text-slate-400 font-sans block text-[11px]">Authorised Capital:</span>
-                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">{companyProfile.authorizedCapital || '₹55,00,00,000'}</span>
+                      <span className="text-slate-400 font-sans block text-[11px]">ROC Jurisdiction:</span>
+                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">{companyProfile.rocJurisdiction || 'ROC Patna, Bihar'}</span>
                     </div>
                     <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
                       <span className="text-slate-400 font-sans block text-[11px]">Corporate PAN:</span>
@@ -1375,10 +1484,10 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                     aEn: 'Yes. Incorporate under MCA, Govt of India (CIN: U66190BR2026OPC088307) and recognized by DPIIT Startup India (DIPP285976).',
                   },
                   {
-                    qHi: '6-घंटे का चक्र (Cycle) कैसे काम करता है?',
-                    qEn: 'How does the 6-hour cycle work?',
-                    aHi: 'प्रतिदिन 4 चक्र होते हैं: 00:00, 06:00, 12:00, और 18:00। प्रत्येक चक्र में 0.041% GP आपके वॉलेट में स्वतः क्रेडिट होता है।',
-                    aEn: 'There are four daily cycles: 00:00, 06:00, 12:00, and 18:00, with automated GP credits.',
+                    qHi: 'निकासी (Withdrawal) कब और कैसे होती है?',
+                    qEn: 'When and how are withdrawals processed?',
+                    aHi: 'प्रत्येक माह की 1 से 5 तारीख के बीच सक्रिय पोर्टल से बैंक खाते में निकासी अनुरोध दर्ज किया जा सकता है। सभी लेनदेन डिजिटल लेजर व वैधानिक कर नियमों के अनुसार संसाधित होते हैं।',
+                    aEn: 'Withdrawal requests to your linked bank account can be submitted via the member portal between the 1st and 5th of every month, processed under full statutory compliance.',
                   },
                   {
                     qHi: '1 GP का मूल्य कितना है?',
@@ -1437,6 +1546,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               companyProfile={activeProfile}
               plans={plans}
               rules={activeRules}
+              publicWebsiteMode={true}
             />
           </div>
         )}

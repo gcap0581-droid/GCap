@@ -60,7 +60,7 @@ interface StoredAccount {
   id: string;
   loginId: string;
   name: string;
-  role: "ADMIN" | "STAFF" | "USER";
+  role: "ADMIN" | "SUPER_ADMIN" | "BRANCH_ADMIN" | "STAFF" | "USER";
   phone: string;
   email?: string;
   address?: string;
@@ -69,7 +69,7 @@ interface StoredAccount {
   referralCode?: string;
   referredBy?: string;
   joinedDate?: string;
-  status: "ACTIVE" | "BLOCKED" | "SUSPENDED";
+  status: "ACTIVE" | "BLOCKED" | "SUSPENDED" | "PENDING_APPROVAL";
   suspendedReason?: string;
   suspendedReasonHi?: string;
   suspendedAt?: string;
@@ -7012,6 +7012,14 @@ async function startServer() {
       });
     }
 
+    if (account.status === "PENDING_APPROVAL" && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        code: "PENDING_APPROVAL",
+        error: "आपका नया खाता अभी Super Admin की अनुमति (Approval) के लिए लंबित है। Super Admin द्वारा सक्रिय (Approve) किए जाने के बाद ही आप लॉगिन कर पाएंगे।",
+      });
+    }
+
     // Ensure wallet exists
     let createdWallet = false;
     if (!db.wallets[account.id]) {
@@ -7293,7 +7301,7 @@ async function startServer() {
       referralCode: `GCAP-${cleanPhone.slice(-6).toUpperCase()}`,
       referredBy: referralCode ? String(referralCode).trim().toUpperCase() : "GCAP-DIRECT",
       joinedDate: new Date().toISOString().split("T")[0],
-      status: "ACTIVE",
+      status: "PENDING_APPROVAL",
       passwordHash: cleanPassword,
       isPhoneVerified: Boolean(req.body.isPhoneVerified),
       phoneVerifiedAt: req.body.isPhoneVerified ? new Date().toISOString() : undefined,
@@ -7323,7 +7331,7 @@ async function startServer() {
     db.wallets[newAccount.id] = { ...DEFAULT_WALLET };
     saveDb(db, true);
 
-    console.log(`[GCap DB] New user registered: ${cleanName} (${cleanPhone})`);
+    console.log(`[GCap DB] New user registered (PENDING_APPROVAL): ${cleanName} (${cleanPhone})`);
 
     const profile = {
       ...newAccount,
@@ -7332,11 +7340,12 @@ async function startServer() {
     };
 
     // Broadcast instant user registration to all connected admin panels worldwide
-    console.log(`[SSE Broadcast] Broadcasting user_registered for: ${cleanName}`);
+    console.log(`[SSE Broadcast] Broadcasting user_registered (pending approval) for: ${cleanName}`);
     broadcastRealtimeEvent("user_registered", {
       user: profile,
+      pendingApproval: true,
       timestamp: Date.now(),
-      message: `नया यूज़र रजिस्टर हुआ: ${cleanName} (${cleanPhone})`,
+      message: `नया पंजीकरण (Super Admin अनुमति लंबित): ${cleanName} (${cleanPhone})`,
     });
     console.log(`[SSE Broadcast] Broadcasted successfully.`);
     broadcastRealtimeEvent("wallet_updated", {
@@ -7348,7 +7357,13 @@ async function startServer() {
 
     processAutoCelebrationMessages(db).catch(() => {});
 
-    res.json({ success: true, user: profile, account: newAccount });
+    res.json({
+      success: true,
+      pendingApproval: true,
+      message: "आपका पंजीकरण सफलतापूर्वक दर्ज हो गया है! कृपया Super Admin की अनुमति (Approval) की प्रतीक्षा करें — अनुमति मिलने के बाद ही आपका खाता सक्रिय और लॉगिन होगा।",
+      user: profile,
+      account: newAccount,
+    });
   });
 
   // POST: PAN Card Verification
@@ -7550,7 +7565,14 @@ async function startServer() {
           referralCode: rawAcc.referralCode ? String(rawAcc.referralCode).trim() : undefined,
           referredBy: rawAcc.referredBy ? String(rawAcc.referredBy).trim() : undefined,
           joinedDate: String(rawAcc.joinedDate || new Date().toISOString().split("T")[0]).trim(),
-          status: rawAcc.status === "BLOCKED" ? "BLOCKED" : "ACTIVE",
+          status:
+            rawAcc.status === "BLOCKED"
+              ? "BLOCKED"
+              : rawAcc.status === "SUSPENDED"
+              ? "SUSPENDED"
+              : rawAcc.status === "PENDING_APPROVAL"
+              ? "PENDING_APPROVAL"
+              : "ACTIVE",
           passwordHash: String(rawAcc.passwordHash || (rawAcc.role === "ADMIN" ? "ad123" : "demo123")).trim(),
         };
 
@@ -7578,7 +7600,8 @@ async function startServer() {
           }
           changed = true;
         } else {
-          if (clientAcc.status && existing.status !== clientAcc.status) {
+          // Never allow client batch sync to auto-activate a PENDING_APPROVAL user
+          if (clientAcc.status && existing.status !== clientAcc.status && existing.status !== "PENDING_APPROVAL") {
             existing.status = clientAcc.status;
             changed = true;
           }
@@ -7727,9 +7750,9 @@ async function startServer() {
 
   // POST: Admin / User Update Profile & Password
   app.post("/api/users/update", (req, res) => {
-    const { userId, updates } = req.body || {};
-    if (!userId) {
-      return res.status(400).json({ success: false, error: "User ID is required" });
+    const { userId, updates, actorUserId } = req.body || {};
+    if (!userId || !updates || typeof updates !== "object") {
+      return res.status(400).json({ success: false, error: "User ID and updates object are required" });
     }
 
     const db = ensureDb();
@@ -7746,6 +7769,42 @@ async function startServer() {
     }
 
     const current = db.users[targetIdx];
+
+    // Security check: Activating/approving a PENDING_APPROVAL account or changing status requires Super Admin
+    const requestedStatus = updates?.status;
+    if (
+      requestedStatus !== undefined &&
+      requestedStatus !== current.status &&
+      (current.status === "PENDING_APPROVAL" || requestedStatus === "PENDING_APPROVAL")
+    ) {
+      const rawActor = String(req.headers?.["x-user-id"] || actorUserId || "").trim().toLowerCase();
+      const actorDigits = rawActor.replace(/[^0-9]/g, "");
+      const actorPhone10 = actorDigits.length >= 10 ? actorDigits.slice(-10) : "";
+      const actorAccount = db.users.find((u) => {
+        const uDigits = u.phone ? u.phone.replace(/[^0-9]/g, "") : "";
+        const uPhone10 = uDigits.length >= 10 ? uDigits.slice(-10) : "";
+        return (
+          u.id.toLowerCase() === rawActor ||
+          (u.loginId && u.loginId.toLowerCase() === rawActor) ||
+          (actorPhone10 && uPhone10 && uPhone10 === actorPhone10)
+        );
+      });
+      const isSuperAdminActor = Boolean(
+        actorAccount &&
+          actorAccount.status === "ACTIVE" &&
+          (actorAccount.role === "ADMIN" ||
+            actorAccount.role === "SUPER_ADMIN" ||
+            (actorAccount.loginId || "").toLowerCase() === "admin" ||
+            actorAccount.id === "usr-admin-01")
+      );
+      if (!isSuperAdminActor) {
+        return res.status(403).json({
+          success: false,
+          error: "केवल Super Admin ही नए पंजीकृत खाते को अनुमति (Approve / Activate) दे सकते हैं।",
+        });
+      }
+    }
+
     if (updates.name !== undefined) current.name = updates.name.trim();
     if (updates.loginId !== undefined && updates.loginId.trim()) current.loginId = updates.loginId.trim();
     if (updates.phone !== undefined) current.phone = updates.phone.trim();
