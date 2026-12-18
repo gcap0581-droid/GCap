@@ -332,7 +332,7 @@ export interface CompanyProfile {
   rocJurisdiction?: string; // e.g. "ROC Patna, Bihar"
   companyType?: string; // e.g. "Private Limited Company (Non-Govt Company)"
   authorizedCapital?: string; // e.g. "₹10,00,000"
-  paidUpCapital?: string; // e.g. "₹1,00,00,000"
+  paidUpCapital?: string; // e.g. "₹1,00,000"
   registeredAddress?: string; // e.g. "Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113"
   corporateAddress?: string; // e.g. "Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113"
   city?: string; // e.g. "Sasaram"
@@ -357,7 +357,8 @@ export interface CompanyProfile {
   companyBankAccountHolder?: string; // e.g. "GCap OPC Private Limited"
   tagline?: string; // e.g. "ASSETS & WEALTH MANAGEMENT SYSTEM"
   taglineHi?: string; // e.g. "संपत्ति और धन प्रबंधन प्रणाली"
-  // DPIIT Startup India Recognition (Govt of India)
+  // MSME / Udyam Registration
+  msmeRegistrationNumber?: string; // e.g. "UDYAM-BR-00-0000000"
   dippNumber?: string; // e.g. "DIPP285976"
   startupIndiaCertNumber?: string; // e.g. "DIPP285976"
   startupIndiaCertIssueDate?: string; // e.g. "30-09-2026"

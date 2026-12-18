@@ -10,12 +10,12 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   cin: 'U66190BR2026OPC088307',
   pan: 'AANCG4365Q',
   tan: 'PTNG16977C',
-  gstin: '',
+  gstin: '10AANCG4365Q1Z5',
   incorporationDate: '2026-09-23',
   rocJurisdiction: 'ROC Patna, Bihar',
   companyType: 'Private Limited Company (Non-Govt)',
   authorizedCapital: '₹10,00,000',
-  paidUpCapital: '₹1,00,00,000',
+  paidUpCapital: '₹1,00,000',
   registeredAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
   corporateAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
   city: 'Sasaram',
@@ -40,6 +40,8 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   companyBankAccountHolder: 'GCap OPC Private Limited',
   tagline: 'ASSETS & WEALTH MANAGEMENT SYSTEM',
   taglineHi: 'संपत्ति और धन प्रबंधन प्रणाली',
+  // MSME / Udyam Registration (Govt of India)
+  msmeRegistrationNumber: 'UDYAM-BR-00-0883070',
   // DPIIT Startup India Recognition (Govt of India)
   dippNumber: 'DIPP285976',
   startupIndiaCertNumber: 'DIPP285976',

@@ -320,6 +320,14 @@ interface CompanyProfile {
   companyBankAccountHolder?: string;
   tagline?: string;
   taglineHi?: string;
+  msmeRegistrationNumber?: string;
+  dippNumber?: string;
+  startupIndiaCertNumber?: string;
+  startupIndiaCertIssueDate?: string;
+  startupIndiaCertValidUpto?: string;
+  industry?: string;
+  sector?: string;
+  dpiitMinistry?: string;
   youtubeUrl?: string;
   telegramUrl?: string;
   whatsappGroupUrl?: string;
@@ -644,12 +652,12 @@ const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   cin: 'U66190BR2026OPC088307',
   pan: 'AANCG4365Q',
   tan: 'PTNG16977C',
-  gstin: '',
+  gstin: '10AANCG4365Q1Z5',
   incorporationDate: '2026-09-05',
   rocJurisdiction: 'ROC Patna, Bihar',
   companyType: 'Private Limited Company (Non-Govt)',
   authorizedCapital: '₹10,00,000',
-  paidUpCapital: '₹1,00,00,000',
+  paidUpCapital: '₹1,00,000',
   registeredAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
   corporateAddress: 'Khari, Babhangawa, Shree Nagur, Near RRP School of Nursing Sasaram, Bihar - 821113',
   city: 'Sasaram',
@@ -672,6 +680,14 @@ const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   companyUpiId: '8603504808@axisbank',
   tagline: 'ASSETS & WEALTH MANAGEMENT SYSTEM',
   taglineHi: 'संपत्ति और धन प्रबंधन प्रणाली',
+  msmeRegistrationNumber: 'UDYAM-BR-00-0883070',
+  dippNumber: 'DIPP285976',
+  startupIndiaCertNumber: 'DIPP285976',
+  startupIndiaCertIssueDate: '30-09-2026',
+  startupIndiaCertValidUpto: '22-09-2036',
+  industry: 'Finance Technology',
+  sector: 'Business Finance',
+  dpiitMinistry: 'Ministry of Commerce & Industry, DPIIT, Government of India',
   youtubeUrl: 'https://www.youtube.com/@GCapOfficial',
   telegramUrl: 'https://t.me/gcapofficial',
   whatsappGroupUrl: 'https://chat.whatsapp.com/GCapOfficialCommunity',
@@ -2899,6 +2915,33 @@ function ensureDb(): ServerDB {
         parsed.companyProfile.authorizedCapital = nextCap;
         needsSave = true;
       }
+    }
+
+    // Dynamic Paid-up Capital & Authorized Capital Auto-Scaling Engine
+    // Paid-up capital increases automatically with total investments in the platform (starting at ₹1,00,000).
+    // If Paid-up Capital is within ₹1,00,000 of Authorized Capital, Authorized Capital automatically increases by ₹10,00,000 steps.
+    const totalPlatformInvestments = (parsed.investments || []).reduce((sum: number, i: any) => sum + Number(i?.investedAmount || 0), 0);
+    const calculatedPaidUp = 100000 + totalPlatformInvestments;
+    const formattedPaidUp = `₹${calculatedPaidUp.toLocaleString('en-IN')}`;
+    
+    // Parse current authorized capital number
+    const authCapStr = String(parsed.companyProfile?.authorizedCapital || '₹10,00,000').replace(/[^0-9]/g, '');
+    let currentAuthVal = Number(authCapStr) || 1000000;
+    if (currentAuthVal < 1000000) currentAuthVal = 1000000;
+
+    // Check if paid-up capital is within 1 Lakh of authorized capital
+    while (calculatedPaidUp >= currentAuthVal - 100000) {
+      currentAuthVal += 1000000;
+    }
+    const formattedAuthCap = `₹${currentAuthVal.toLocaleString('en-IN')}`;
+
+    if (parsed.companyProfile.paidUpCapital !== formattedPaidUp) {
+      parsed.companyProfile.paidUpCapital = formattedPaidUp;
+      needsSave = true;
+    }
+    if (parsed.companyProfile.authorizedCapital !== formattedAuthCap) {
+      parsed.companyProfile.authorizedCapital = formattedAuthCap;
+      needsSave = true;
     }
 
     // Ensure Admin account exists and has the requested password & official phone

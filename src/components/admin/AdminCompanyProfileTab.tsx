@@ -428,6 +428,52 @@ export const AdminCompanyProfileTab: React.FC<AdminCompanyProfileTabProps> = ({
                 </div>
               </div>
 
+              {/* MSME Udyam Registration Card */}
+              <div className="mt-4 p-4 rounded-xl bg-gradient-to-r from-emerald-950/30 via-slate-950 to-teal-950/30 border border-emerald-500/40 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-emerald-500/25 flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    <div>
+                      <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <span>{isHi ? 'भारत सरकार सूक्ष्म, लघु एवं मध्यम उद्यम (MSME) उद्योग आधार' : 'Govt of India MSME Udyam Registration'}</span>
+                        <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.2 rounded border border-emerald-500/40">
+                          {formData.msmeRegistrationNumber || 'UDYAM-BR-00-0883070'}
+                        </span>
+                      </h4>
+                      <p className="text-[10px] text-slate-400">
+                        {isHi ? 'सूक्ष्म उद्यम श्रेणी के अंतर्गत भारत सरकार द्वारा विधिवत पंजीकृत' : 'Registered under Micro Enterprise category with Ministry of MSME, Govt of India'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      {isHi ? 'MSME / Udyam रजिस्ट्रेशन नंबर:' : 'MSME Udyam Registration No:'}
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.msmeRegistrationNumber || 'UDYAM-BR-00-0883070'}
+                      onChange={(e) => handleChange('msmeRegistrationNumber', e.target.value)}
+                      placeholder="UDYAM-BR-00-0000000"
+                      className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-emerald-300 font-mono font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500 uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      {isHi ? 'उद्यम का वर्गीकरण (Enterprise Type):' : 'Enterprise Classification:'}
+                    </label>
+                    <input
+                      type="text"
+                      value={isHi ? 'सूक्ष्म उद्यम (Micro Enterprise - FinTech)' : 'Micro Enterprise (FinTech)'}
+                      disabled
+                      className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-slate-300 font-mono text-xs cursor-not-allowed"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
                 <div>
                   <label className="block text-slate-300 font-bold mb-1">

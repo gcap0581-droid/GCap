@@ -668,6 +668,14 @@ export const YouTubePromoStudioModal: React.FC<YouTubePromoStudioModalProps> = (
                           <span className="font-mono font-bold text-emerald-400">DIPP285976</span>
                         </li>
                         <li className="flex justify-between gap-2 border-b border-slate-900 pb-1">
+                          <span className="text-slate-400">MSME Udyam Reg:</span>
+                          <span className="font-mono font-bold text-sky-400">UDYAM-BR-00-0883070</span>
+                        </li>
+                        <li className="flex justify-between gap-2 border-b border-slate-900 pb-1">
+                          <span className="text-slate-400">GSTIN:</span>
+                          <span className="font-mono font-bold text-emerald-300">10AANCG4365Q1Z5</span>
+                        </li>
+                        <li className="flex justify-between gap-2 border-b border-slate-900 pb-1">
                           <span className="text-slate-400">Director:</span>
                           <span className="font-mono font-bold text-white">Amit Kumar (DIN: 11964641)</span>
                         </li>

@@ -210,7 +210,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
   // Calculator & Page Sub-State
   const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id || 'short-term');
   const [faqOpenIndex, setFaqOpenIndex] = useState<number | null>(0);
-  const [activeLegalSubTab, setActiveLegalSubTab] = useState<'MCA' | 'STARTUP' | 'SEAL'>('MCA');
+  const [activeLegalSubTab, setActiveLegalSubTab] = useState<'MCA' | 'STARTUP' | 'MSME' | 'GST' | 'SEAL'>('MCA');
 
   // Contact Form State
   const [contactName, setContactName] = useState('');
@@ -537,7 +537,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-emerald-950/80 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                <span>{isHi ? 'भारत सरकार (MCA) पंजीकृत कॉरपोरेट वेल्थ संस्था' : 'Govt of India MCA Registered Corporate Entity'}</span>
+                <span>{isHi ? 'भारत सरकार (MCA, Startup India, MSME & GST) पंजीकृत कॉरपोरेट संस्था' : 'Govt of India MCA, Startup India, MSME & GST Registered Corporate Entity'}</span>
               </div>
 
               <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight max-w-3xl">
@@ -554,38 +554,56 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
               <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
                 {isHi ? (
-                  'हम भारत सरकार के कॉर्पोरेट मामलों के मंत्रालय (MCA) के अधीन पंजीकृत हैं। पूर्ण वैधानिक पारदर्शिता, डिजिटल लेजर और सुरक्षित पोर्टल प्रणाली के साथ कॉरपोरेट परिसंपत्ति प्रबंधन सेवाएं।'
+                  'हम भारत सरकार के कॉर्पोरेट मामलों के मंत्रालय (MCA), स्टार्टअप इंडिया (DPIIT), सूक्ष्म, लघु व मध्यम उद्यम मंत्रालय (MSME Udyam) एवं वस्तु व सेवा कर (GST) के अधीन विधिवत पंजीकृत संस्था हैं। पूर्ण वैधानिक पारदर्शिता और सुरक्षित डिजिटल लेजर के साथ कॉरपोरेट सेवाएं।'
                 ) : (
-                  'Registered under the Ministry of Corporate Affairs (MCA), Govt of India. Delivering structured corporate asset management and digital portfolio services with full statutory transparency.'
+                  'Registered under the Ministry of Corporate Affairs (MCA), Startup India (DPIIT), Ministry of MSME (Udyam), and GST, Govt of India. Delivering corporate portfolio administration with full statutory transparency.'
                 )}
               </p>
             </div>
 
-            {/* 4 Performance Tiles */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5">
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
-                <span className="text-[11px] text-slate-400">{isHi ? 'MCA निगमन (CIN)' : 'MCA Registration (CIN)'}</span>
-                <div className="text-sm sm:text-base font-extrabold font-mono text-emerald-400 truncate">
+            {/* 6 Official Company Registration Tiles (MCA, Startup India, MSME, GST, PAN, TAN) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-1">
+                <span className="text-[11px] text-slate-400">{isHi ? 'MCA निगमन (CIN)' : 'MCA Reg (CIN)'}</span>
+                <div className="text-xs sm:text-sm font-extrabold font-mono text-emerald-400 truncate" title={activeProfile.cin || 'U66190BR2026OPC088307'}>
                   {activeProfile.cin || 'U66190BR2026OPC088307'}
                 </div>
-                <span className="text-[10px] text-slate-500">{isHi ? 'भारत सरकार द्वारा पंजीकृत' : 'Govt of India Registered'}</span>
+                <span className="text-[10px] text-slate-500 block truncate">{isHi ? 'भारत सरकार द्वारा पंजीकृत' : 'Govt of India Reg'}</span>
               </div>
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
-                <span className="text-[11px] text-slate-400">{isHi ? 'सक्रिय प्रबंधित पूंजी' : 'Active Assets Managed'}</span>
-                <div className="text-lg sm:text-xl font-extrabold font-mono text-amber-400">₹24.8 Cr+</div>
-                <span className="text-[10px] text-slate-500">{isHi ? '14,850+ निवेशकों द्वारा' : '14,850+ Investors'}</span>
-              </div>
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
-                <span className="text-[11px] text-slate-400">{isHi ? 'स्टार्टअप इंडिया (DPIIT)' : 'Startup India (DPIIT)'}</span>
-                <div className="text-lg sm:text-xl font-extrabold font-mono text-sky-400">
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-1">
+                <span className="text-[11px] text-slate-400">{isHi ? 'स्टार्टअप इंडिया (DPIIT)' : 'Startup India'}</span>
+                <div className="text-xs sm:text-sm font-extrabold font-mono text-amber-400 truncate" title={activeProfile.dippNumber || 'DIPP285976'}>
                   {activeProfile.dippNumber || 'DIPP285976'}
                 </div>
-                <span className="text-[10px] text-slate-500">{isHi ? 'भारत सरकार मान्यता प्राप्त' : 'Govt Recognized Entity'}</span>
+                <span className="text-[10px] text-slate-500 block truncate">{isHi ? 'मान्यता प्राप्त स्टार्टअप' : 'DPIIT Recognized'}</span>
               </div>
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1">
-                <span className="text-[11px] text-slate-400">{isHi ? 'GP विनिमय दर (Peg)' : 'GP Value Ratio'}</span>
-                <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-400">1 CP = {activeRules.gpRatePerRupee ?? 0.98} GP</div>
-                <span className="text-[10px] text-emerald-400">{isHi ? '100% भारतीय रुपये में निकासी' : '100% INR Direct Bank'}</span>
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-1">
+                <span className="text-[11px] text-slate-400">{isHi ? 'MSME उद्योग आधार' : 'MSME Udyam'}</span>
+                <div className="text-xs sm:text-sm font-extrabold font-mono text-sky-400 truncate" title={activeProfile.msmeRegistrationNumber || 'UDYAM-BR-00-0883070'}>
+                  {activeProfile.msmeRegistrationNumber || 'UDYAM-BR-00-0883070'}
+                </div>
+                <span className="text-[10px] text-slate-500 block truncate">{isHi ? 'सूक्ष्म उद्यम (Ministry MSME)' : 'Micro Enterprise'}</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-1">
+                <span className="text-[11px] text-slate-400">{isHi ? 'जीएसटी नंबर (GSTIN)' : 'GSTIN'}</span>
+                <div className="text-xs sm:text-sm font-extrabold font-mono text-emerald-300 truncate" title={activeProfile.gstin || '10AANCG4365Q1Z5'}>
+                  {activeProfile.gstin || '10AANCG4365Q1Z5'}
+                </div>
+                <span className="text-[10px] text-slate-500 block truncate">{isHi ? 'सक्रिय करदाता (Active)' : 'Active Taxpayer (10)'}</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-1">
+                <span className="text-[11px] text-slate-400">{isHi ? 'कंपनी PAN' : 'Corporate PAN'}</span>
+                <div className="text-xs sm:text-sm font-extrabold font-mono text-amber-400 truncate" title={activeProfile.pan || 'AANCG4365Q'}>
+                  {activeProfile.pan || 'AANCG4365Q'}
+                </div>
+                <span className="text-[10px] text-slate-500 block truncate">{isHi ? 'आयकर विभाग' : 'Income Tax Dept'}</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-1">
+                <span className="text-[11px] text-slate-400">{isHi ? 'कंपनी TAN' : 'Tax TAN'}</span>
+                <div className="text-xs sm:text-sm font-extrabold font-mono text-purple-400 truncate" title={activeProfile.tan || 'PTNG16977C'}>
+                  {activeProfile.tan || 'PTNG16977C'}
+                </div>
+                <span className="text-[10px] text-slate-500 block truncate">{isHi ? 'TDS कटौती खाता' : 'Tax Deduction TAN'}</span>
               </div>
             </div>
 
@@ -1169,6 +1187,22 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                   {isHi ? 'स्टार्टअप इंडिया मान्यता (DPIIT)' : 'Startup India (DPIIT)'}
                 </button>
                 <button
+                  onClick={() => setActiveLegalSubTab('MSME')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    activeLegalSubTab === 'MSME' ? 'bg-amber-400 text-slate-950' : 'bg-slate-950 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {isHi ? 'एमएसएमई पंजीकरण (MSME Udyam)' : 'MSME Udyam Registration'}
+                </button>
+                <button
+                  onClick={() => setActiveLegalSubTab('GST')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    activeLegalSubTab === 'GST' ? 'bg-amber-400 text-slate-950' : 'bg-slate-950 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {isHi ? 'जीएसटी पंजीकरण (GSTIN)' : 'GST Registration (GSTIN)'}
+                </button>
+                <button
                   onClick={() => setActiveLegalSubTab('SEAL')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     activeLegalSubTab === 'SEAL' ? 'bg-amber-400 text-slate-950' : 'bg-slate-950 text-slate-400 hover:text-white'
@@ -1227,12 +1261,78 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
                     <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
-                      <span className="text-slate-400 font-sans block text-[11px]">Certificate No:</span>
-                      <span className="text-amber-400 font-bold text-xs mt-0.5 block">{companyProfile.dippNumber || 'DIPP285976'}</span>
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'स्टार्टअप इंडिया प्रमाण पत्र संख्या:' : 'Startup India Certificate No:'}</span>
+                      <span className="text-amber-400 font-bold text-xs mt-0.5 block">{activeProfile.dippNumber || 'DIPP285976'}</span>
                     </div>
                     <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
-                      <span className="text-slate-400 font-sans block text-[11px]">Validity:</span>
-                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">{companyProfile.startupIndiaCertValidUpto || '22-09-2036'} (10-Year Certificate)</span>
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'मान्यता वैधता अवधि:' : 'Recognition Validity:'}</span>
+                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">
+                        {activeProfile.startupIndiaCertIssueDate || '30-09-2026'} {isHi ? 'से' : 'to'} {activeProfile.startupIndiaCertValidUpto || '22-09-2036'} ({isHi ? '10 वर्ष का राष्ट्रीय मान्यता प्रमाण पत्र' : '10-Year National Recognition Certificate'})
+                      </span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'संबद्ध मंत्रालय एवं विभाग:' : 'Ministry & Department:'}</span>
+                      <span className="text-white font-bold text-xs mt-0.5 block">{activeProfile.dpiitMinistry || 'Department for Promotion of Industry and Internal Trade (DPIIT), Govt of India'}</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'उद्योग एवं क्षेत्र:' : 'Industry & Sector:'}</span>
+                      <span className="text-sky-400 font-bold text-xs mt-0.5 block">{activeProfile.industry || 'Finance Technology'} • {activeProfile.sector || 'Business Finance'}</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800 md:col-span-2">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'वैधानिक स्थिति एवं मान्यता:' : 'Statutory Status & Recognition:'}</span>
+                      <span className="text-emerald-300 font-bold text-xs mt-0.5 block">
+                        ✓ {isHi ? 'भारत सरकार स्टार्टअप इंडिया पहल के अंतर्गत विधिवत प्रमाणित एवं मान्यता प्राप्त संस्था (DPIIT Recognized Startup)' : 'DPIIT Recognized and Certified entity under Startup India Initiative, Government of India'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeLegalSubTab === 'MSME' && (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-3 font-mono text-xs">
+                  <div className="text-emerald-400 font-bold border-b border-slate-800 pb-2 text-xs font-sans">
+                    MINISTRY OF MICRO, SMALL AND MEDIUM ENTERPRISES (MSME) · GOVERNMENT OF INDIA
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">Udyam Registration Number:</span>
+                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">{activeProfile.msmeRegistrationNumber || 'UDYAM-BR-00-0883070'}</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">Enterprise Type:</span>
+                      <span className="text-white font-bold text-xs mt-0.5 block">Micro Enterprise (FinTech & Financial Services)</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeLegalSubTab === 'GST' && (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-3 font-mono text-xs">
+                  <div className="text-emerald-400 font-bold border-b border-slate-800 pb-2 text-xs font-sans">
+                    GOODS AND SERVICES TAX (GST) · CENTRAL BOARD OF INDIRECT TAXES AND CUSTOMS · GOVT OF INDIA
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'जीएसटी पहचान संख्या (GSTIN):' : 'GST Identification Number (GSTIN):'}</span>
+                      <span className="text-emerald-400 font-bold text-xs mt-0.5 block">{activeProfile.gstin || '10AANCG4365Q1Z5'}</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'करदाता स्थिति एवं प्रकार:' : 'Taxpayer Status & Type:'}</span>
+                      <span className="text-white font-bold text-xs mt-0.5 block">Regular Taxpayer · {isHi ? 'सक्रिय (Active)' : 'Active'}</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'राज्य एवं राज्य कोड:' : 'State & State Code:'}</span>
+                      <span className="text-amber-400 font-bold text-xs mt-0.5 block">Bihar (State Code: 10)</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'सर्किल / क्षेत्राधिकार:' : 'Jurisdiction / Circle:'}</span>
+                      <span className="text-sky-400 font-bold text-xs mt-0.5 block">Sasaram Circle, Bihar State Tax Jurisdiction</span>
+                    </div>
+                    <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800 md:col-span-2">
+                      <span className="text-slate-400 font-sans block text-[11px]">{isHi ? 'वैधानिक अनुपालन:' : 'Statutory Compliance:'}</span>
+                      <span className="text-emerald-300 font-bold text-xs mt-0.5 block">
+                        ✓ {isHi ? 'वस्तु एवं सेवा कर (GST) पोर्टल पर सक्रिय करदाता, 100% कर कटौती (TDS) एवं रिटर्न फाइलिंग अनुपालन' : 'Active Taxpayer on GST Portal with 100% TDS & GST Return Filing Compliance'}
+                      </span>
                     </div>
                   </div>
                 </div>
