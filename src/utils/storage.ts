@@ -165,6 +165,8 @@ export function reconcileUserWallet(
       pendingWithdrawals: typeof existing.pendingWithdrawals === 'number' ? existing.pendingWithdrawals : 0,
       pendingDeposits: typeof existing.pendingDeposits === 'number' ? existing.pendingDeposits : 0,
       totalWithdrawn: 0,
+      ...(typeof existing.updatedAt === 'number' && existing.updatedAt > 0 ? { updatedAt: existing.updatedAt } : {}),
+      ...(typeof existing.cpUpdatedAt === 'number' && existing.cpUpdatedAt > 0 ? { cpUpdatedAt: existing.cpUpdatedAt } : {}),
     };
   }
 

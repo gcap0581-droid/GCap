@@ -82,7 +82,13 @@ export function isWriteQuotaExhausted(): boolean {
 
 function checkAndMarkQuotaError(err: unknown): boolean {
   const msg = String((err as any)?.message || err || '').toLowerCase();
-  if (msg.includes('resource-exhausted') || msg.includes('resource_exhausted') || msg.includes('quota')) {
+  if (
+    msg.includes('resource-exhausted') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('quota exceeded') ||
+    msg.includes('free daily write units') ||
+    (msg.includes('429') && msg.includes('quota'))
+  ) {
     markWriteQuotaExhausted(true);
     return true;
   }
@@ -569,8 +575,20 @@ function cleanDatabaseState(state: FirestoreDatabaseState): FirestoreDatabaseSta
  */
 function parseSnapshotDocs(docs: any[]): FirestoreDatabaseState {
   const map: Record<string, any> = {};
+  let metaLastUpdated: string | null = null;
   docs.forEach((d) => {
-    map[d.id] = d.data()?.data;
+    const raw = d.data();
+    if (d.id === 'metadata') {
+      metaLastUpdated = raw?.lastUpdated || raw?.data?.lastUpdated || null;
+      map[d.id] = raw?.data || (raw?.lastUpdated ? { lastUpdated: raw.lastUpdated } : null);
+    } else {
+      map[d.id] = raw?.data;
+      if (d.id !== 'presence' && raw?.data !== undefined) {
+        try {
+          lastClientDocHashes.set(d.id, JSON.stringify(cleanForFirestore(raw.data)));
+        } catch {}
+      }
+    }
   });
 
   // Extract presence map correctly from both data map and flat/data.* fields
@@ -610,7 +628,7 @@ function parseSnapshotDocs(docs: any[]): FirestoreDatabaseState {
     tallyState: map['tallyState'] || null,
     readNotifications: (typeof map['readNotifications'] === 'object' && map['readNotifications']) ? map['readNotifications'] : {},
     presence: Object.keys(presenceMap).length > 0 ? presenceMap : ((typeof map['presence'] === 'object' && map['presence']) ? map['presence'] : {}),
-    lastUpdated: (map['metadata'] && map['metadata'].lastUpdated) || new Date().toISOString(),
+    lastUpdated: metaLastUpdated || (map['metadata'] && map['metadata'].lastUpdated) || '',
   };
 
   return cleanDatabaseState(state);
@@ -776,47 +794,78 @@ export async function fetchFullFirestoreState(forceRefresh: boolean = false): Pr
         return cachedFirestoreDb || loadOfflineDbFromLocalStorage();
       }
 
+      const CRITICAL_KEYS = new Set(['users', 'wallets', 'investments', 'transactions']);
       const promises = docKeys.map((key) =>
         withTimeout(
-          getDocFromServer(doc(firestore, 'gcap_database', key)).catch(() => getDoc(doc(firestore, 'gcap_database', key))),
-          4000,
-          { exists: () => false, data: () => ({}) } as any
+          getDocFromServer(doc(firestore, 'gcap_database', key))
+            .catch(() => getDoc(doc(firestore, 'gcap_database', key)))
+            .then((snap) => ({ key, snap, ok: Boolean(snap && typeof snap.exists === 'function' && snap.exists()) }))
+            .catch(() => ({ key, snap: null, ok: false })),
+          8000,
+          { key, snap: null, ok: false }
         )
       );
-      const snaps = await Promise.all(promises);
+      const results = await Promise.all(promises);
 
       const docMap: Record<string, any> = {};
-      docKeys.forEach((key, index) => {
-        if (snaps[index] && typeof snaps[index].exists === 'function' && snaps[index].exists()) {
-          docMap[key] = snaps[index].data()?.data;
+      let metaLastUpdated: string | null = null;
+      let criticalMissing = false;
+
+      results.forEach(({ key, snap, ok }) => {
+        if (ok && snap) {
+          const raw = snap.data();
+          if (key === 'metadata') {
+            metaLastUpdated = raw?.lastUpdated || raw?.data?.lastUpdated || null;
+            docMap[key] = raw?.data || (metaLastUpdated ? { lastUpdated: metaLastUpdated } : null);
+          } else {
+            docMap[key] = raw?.data;
+            if (key !== 'presence' && raw?.data !== undefined) {
+              try {
+                lastClientDocHashes.set(key, JSON.stringify(cleanForFirestore(raw.data)));
+              } catch {}
+            }
+          }
+        } else if (CRITICAL_KEYS.has(key)) {
+          criticalMissing = true;
         }
       });
 
+      const prev = cachedFirestoreDb || loadOfflineDbFromLocalStorage();
       const state: FirestoreDatabaseState = {
-        users: Array.isArray(docMap['users']) ? docMap['users'].filter((u: any) => u && u.id) : [],
-        wallets: (typeof docMap['wallets'] === 'object' && docMap['wallets']) ? docMap['wallets'] : {},
-        investments: Array.isArray(docMap['investments']) ? docMap['investments'] : [],
-        transactions: Array.isArray(docMap['transactions']) ? docMap['transactions'] : [],
-        plans: Array.isArray(docMap['plans']) ? docMap['plans'] : [],
-        rules: docMap['rules'] || null,
-        liveConfig: docMap['liveConfig'] || null,
-        bankDetails: (typeof docMap['bankDetails'] === 'object' && docMap['bankDetails']) ? docMap['bankDetails'] : {},
-        treasury: docMap['treasury'] || null,
-        treasuryLogs: Array.isArray(docMap['treasuryLogs']) ? docMap['treasuryLogs'] : [],
-        messages: Array.isArray(docMap['messages']) ? docMap['messages'] : [],
-        smsSettings: docMap['smsSettings'] || null,
-        deletedUserIds: Array.isArray(docMap['deletedUserIds']) ? docMap['deletedUserIds'] : [],
-        companyLedger: Array.isArray(docMap['companyLedger']) ? docMap['companyLedger'] : [],
-        companyProfile: docMap['companyProfile'] || null,
-        tallyState: docMap['tallyState'] || null,
-        readNotifications: (typeof docMap['readNotifications'] === 'object' && docMap['readNotifications']) ? docMap['readNotifications'] : {},
-        presence: (typeof docMap['presence'] === 'object' && docMap['presence']) ? docMap['presence'] : {},
-        lastUpdated: (docMap['metadata'] && docMap['metadata'].lastUpdated) || new Date().toISOString(),
+        users: Array.isArray(docMap['users'])
+          ? docMap['users'].filter((u: any) => u && u.id)
+          : (prev?.users || []),
+        wallets: (typeof docMap['wallets'] === 'object' && docMap['wallets'])
+          ? docMap['wallets']
+          : (prev?.wallets || {}),
+        investments: Array.isArray(docMap['investments'])
+          ? docMap['investments']
+          : (prev?.investments || []),
+        transactions: Array.isArray(docMap['transactions'])
+          ? docMap['transactions']
+          : (prev?.transactions || []),
+        plans: Array.isArray(docMap['plans']) ? docMap['plans'] : (prev?.plans || []),
+        rules: docMap['rules'] || prev?.rules || null,
+        liveConfig: docMap['liveConfig'] || prev?.liveConfig || null,
+        bankDetails: (typeof docMap['bankDetails'] === 'object' && docMap['bankDetails']) ? docMap['bankDetails'] : (prev?.bankDetails || {}),
+        treasury: docMap['treasury'] || prev?.treasury || null,
+        treasuryLogs: Array.isArray(docMap['treasuryLogs']) ? docMap['treasuryLogs'] : (prev?.treasuryLogs || []),
+        messages: Array.isArray(docMap['messages']) ? docMap['messages'] : (prev?.messages || []),
+        smsSettings: docMap['smsSettings'] || prev?.smsSettings || null,
+        deletedUserIds: Array.isArray(docMap['deletedUserIds']) ? docMap['deletedUserIds'] : (prev?.deletedUserIds || []),
+        companyLedger: Array.isArray(docMap['companyLedger']) ? docMap['companyLedger'] : (prev?.companyLedger || []),
+        companyProfile: docMap['companyProfile'] || prev?.companyProfile || null,
+        tallyState: docMap['tallyState'] || prev?.tallyState || null,
+        readNotifications: (typeof docMap['readNotifications'] === 'object' && docMap['readNotifications']) ? docMap['readNotifications'] : (prev?.readNotifications || {}),
+        presence: (typeof docMap['presence'] === 'object' && docMap['presence']) ? docMap['presence'] : (prev?.presence || {}),
+        lastUpdated: metaLastUpdated || (docMap['metadata'] && docMap['metadata'].lastUpdated) || prev?.lastUpdated || '',
       };
 
       const cleanedState = cleanDatabaseState(state);
       (cleanedState as any)._cacheTime = Date.now();
-      hasFullFirestoreSnapshot = true;
+      if (!criticalMissing) {
+        hasFullFirestoreSnapshot = true;
+      }
       cachedFirestoreDb = cleanedState;
 
       // Save to offline backup
@@ -1002,9 +1051,9 @@ export async function saveDocToFirestore(docId: string, data: any): Promise<bool
   }
 
   try {
-    if (isWriteQuotaExhausted()) return true;
+    if (isWriteQuotaExhausted()) return false;
     const firestore = getFirestoreDb();
-    if (!firestore) return true;
+    if (!firestore) return false;
 
     const cleanedPayload = cleanForFirestore(data);
     const payloadStr = JSON.stringify(cleanedPayload);
@@ -1014,14 +1063,14 @@ export async function saveDocToFirestore(docId: string, data: any): Promise<bool
     lastClientDocHashes.set(docId, payloadStr);
 
     const ref = doc(firestore, 'gcap_database', docId);
-    await withTimeout(setDoc(ref, { data: cleanedPayload }), 8000);
+    await withTimeout(setDoc(ref, { data: cleanedPayload }), 12000);
 
     // Always stamp metadata on real non-presence mutations so server listeners & other devices sync immediately
     if (docId !== 'presence' && docId !== 'metadata') {
       const metaRef = doc(firestore, 'gcap_database', 'metadata');
       await withTimeout(
         setDoc(metaRef, { lastUpdated: new Date().toISOString() }, { merge: true }),
-        5000
+        8000
       ).catch((e) => {
         checkAndMarkQuotaError(e);
       });
@@ -1031,7 +1080,7 @@ export async function saveDocToFirestore(docId: string, data: any): Promise<bool
   } catch (err) {
     lastClientDocHashes.delete(docId);
     handleFirestoreError(err, OperationType.WRITE, `gcap_database/${docId}`);
-    return true;
+    return false;
   }
 }
 
@@ -1643,11 +1692,11 @@ export async function updatePresenceInFirestore(
     });
   }
 
-  // 2. Persist to Firestore presence document for global real-time propagation (throttled to conserve daily write quota)
+  // 2. Persist to Firestore presence document for global real-time propagation (heavily throttled to conserve daily write quota)
   if (isWriteQuotaExhausted()) return;
   const lastBroadcastKey = `${uId}:${isOnline ? '1' : '0'}`;
   const nowTs = Date.now();
-  if (isOnline && lastPresenceWriteMap.get(lastBroadcastKey) && nowTs - lastPresenceWriteMap.get(lastBroadcastKey)! < 180000) {
+  if (lastPresenceWriteMap.get(lastBroadcastKey) && nowTs - lastPresenceWriteMap.get(lastBroadcastKey)! < 900000) {
     return;
   }
   lastPresenceWriteMap.set(lastBroadcastKey, nowTs);

@@ -14,6 +14,8 @@ export interface Wallet {
   pendingWithdrawals: number;
   pendingDeposits: number; // Deposits waiting for admin approval (Wait for approval)
   totalWithdrawn?: number;
+  updatedAt?: number;
+  cpUpdatedAt?: number;
 }
 
 export type RiskLevel = 'Low' | 'Moderate' | 'High';

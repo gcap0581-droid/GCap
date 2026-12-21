@@ -480,7 +480,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           ...(cleanDigits ? { [cleanDigits]: event.wallet! } : {}),
           ...(clean10 ? { [clean10]: event.wallet! } : {}),
         }));
-      } else if (event.type === 'USER_REGISTERED' || event.type === 'USER_UPDATED' || event.type === 'USER_STATUS_CHANGED' || event.type === 'USER_ADDED' || event.type === 'USER_DELETED') {
+      } else if (
+        event.type === 'USER_REGISTERED' ||
+        event.type === 'USER_UPDATED' ||
+        event.type === 'USER_STATUS_CHANGED' ||
+        event.type === 'USER_ADDED' ||
+        event.type === 'USER_DELETED' ||
+        event.type === 'STATE_CHANGED' ||
+        event.type === 'TRANSACTION_CREATED' ||
+        event.type === 'TRANSACTION_UPDATED' ||
+        event.type === 'INVESTMENT_CREATED' ||
+        event.type === 'INVESTMENT_UPDATED' ||
+        event.type === 'TREASURY_UPDATED' ||
+        event.type === 'PLANS_UPDATED' ||
+        event.type === 'RULES_UPDATED'
+      ) {
         refreshUsers(false);
       }
     });

@@ -326,6 +326,76 @@ export function formatDatabaseToCentralResponse(
 }
 
 /**
+ * Selects the authoritative wallet between API server state and live Firestore state.
+ * Prevents an out-of-sync server (whose background tick bumps global lastUpdated) from
+ * wiping out a CP balance credited on another server / in Firestore.
+ */
+function pickAuthoritativeWallet(
+  userOrId: string | UserProfile,
+  apiWallet: Wallet | null | undefined,
+  fsWallet: Wallet | null | undefined,
+  apiTxns: Transaction[] = [],
+  fsTxns: Transaction[] = [],
+  preferFs: boolean = true
+): Wallet | null {
+  if (!apiWallet && !fsWallet) return null;
+  if (!apiWallet) return fsWallet || null;
+  if (!fsWallet) return apiWallet;
+
+  const apiCp = Number(apiWallet.cpBalance || 0) + Number(apiWallet.cashBalance || 0);
+  const fsCp = Number(fsWallet.cpBalance || 0) + Number(fsWallet.cashBalance || 0);
+  const apiCpTs = Number(apiWallet.cpUpdatedAt || apiWallet.updatedAt || 0);
+  const fsCpTs = Number(fsWallet.cpUpdatedAt || fsWallet.updatedAt || 0);
+
+  // 1. Explicit per-wallet timestamp wins whenever present and distinct
+  if (apiCpTs !== fsCpTs && (apiCpTs > 0 || fsCpTs > 0)) {
+    return fsCpTs > apiCpTs ? fsWallet : apiWallet;
+  }
+
+  // 2. If CP values differ without timestamps (legacy records), compare admin adjustment transactions
+  if (apiCp !== fsCp) {
+    const isAdminCpAdj = (t: Transaction) =>
+      Boolean(
+        t &&
+          String(t.id || '').startsWith('txn-adm-adj-') &&
+          t.status === 'SUCCESS' &&
+          (t.withdrawalSource === 'CASH' || t.type === 'DEPOSIT' || t.type === 'SWAP_GP_TO_CP') &&
+          doesRecordBelongToUser(userOrId, t)
+      );
+
+    const apiAdjs = (apiTxns || []).filter(isAdminCpAdj);
+    const fsAdjs = (fsTxns || []).filter(isAdminCpAdj);
+    const apiAdjIds = new Set(apiAdjs.map((t) => t.id));
+    const fsAdjIds = new Set(fsAdjs.map((t) => t.id));
+
+    const fsOnlyAdj = fsAdjs.filter((t) => !apiAdjIds.has(t.id));
+    const apiOnlyAdj = apiAdjs.filter((t) => !fsAdjIds.has(t.id));
+
+    if (fsOnlyAdj.length > 0 && apiOnlyAdj.length === 0) {
+      return fsWallet;
+    }
+    if (apiOnlyAdj.length > 0 && fsOnlyAdj.length === 0) {
+      return apiWallet;
+    }
+    if (fsOnlyAdj.length > 0 && apiOnlyAdj.length > 0) {
+      const latestFs = Math.max(...fsOnlyAdj.map((t) => Number(t.timestamp || new Date(t.date || 0).getTime())));
+      const latestApi = Math.max(...apiOnlyAdj.map((t) => Number(t.timestamp || new Date(t.date || 0).getTime())));
+      return latestFs >= latestApi ? fsWallet : apiWallet;
+    }
+
+    // If API reports 0 CP while Firestore has positive CP backed by an admin credit txn, trust Firestore
+    if (apiCp === 0 && fsCp > 0 && fsAdjs.some((t) => t.type === 'DEPOSIT' && Number(t.amount || 0) > 0)) {
+      return fsWallet;
+    }
+    if (fsCp === 0 && apiCp > 0 && apiAdjs.some((t) => t.type === 'DEPOSIT' && Number(t.amount || 0) > 0)) {
+      return apiWallet;
+    }
+  }
+
+  return preferFs ? fsWallet : apiWallet;
+}
+
+/**
  * Fetch the latest real-time central database state.
  * If user is ADMIN, receives global platform state (all txns, all investments, all users, treasury).
  * If user is regular USER, receives user's transactions, investments, wallet, bank details, plus active plans & rules.
@@ -355,9 +425,7 @@ export async function fetchCentralState(
   const fsFormatted = fsState ? formatDatabaseToCentralResponse(fsState, userId, role) : null;
 
   if (data) {
-    if ((data as any).firestoreWritePaused === true) {
-      markWriteQuotaExhausted(true);
-    } else if ((data as any).firestoreWritePaused === false) {
+    if ((data as any).firestoreWritePaused === false) {
       markWriteQuotaExhausted(false);
     }
     if (Array.isArray((data as any).deletedUserIds)) {
@@ -487,8 +555,29 @@ export async function fetchCentralState(
       rules: (preferFs && fsFormatted.rules) ? fsFormatted.rules : (data.rules || fsFormatted.rules),
       liveConfig: (preferFs && fsFormatted.liveConfig) ? fsFormatted.liveConfig : (data.liveConfig || fsFormatted.liveConfig),
       companyProfile: (preferFs && fsFormatted.companyProfile) ? fsFormatted.companyProfile : (data.companyProfile || fsFormatted.companyProfile),
-      treasury: (preferFs && fsFormatted.treasury) ? fsFormatted.treasury : (data.treasury || fsFormatted.treasury),
-      treasuryLogs: (preferFs && fsFormatted.treasuryLogs?.length) ? fsFormatted.treasuryLogs : (data.treasuryLogs || fsFormatted.treasuryLogs),
+      treasury: (() => {
+        const apiTr = data.treasury;
+        const fsTr = fsFormatted.treasury;
+        if (apiTr && fsTr) {
+          const apiTrTs = apiTr.lastUpdated ? new Date(apiTr.lastUpdated).getTime() : 0;
+          const fsTrTs = fsTr.lastUpdated ? new Date(fsTr.lastUpdated).getTime() : 0;
+          if (apiTrTs !== fsTrTs && (apiTrTs > 0 || fsTrTs > 0)) {
+            return fsTrTs > apiTrTs ? fsTr : apiTr;
+          }
+          return preferFs ? fsTr : apiTr;
+        }
+        return fsTr || apiTr;
+      })(),
+      treasuryLogs: (() => {
+        const lMap = new Map<string, TreasuryLog>();
+        [...(data.treasuryLogs || []), ...(fsFormatted.treasuryLogs || [])].forEach((l) => {
+          if (l?.id) lMap.set(l.id, l);
+        });
+        const combined = Array.from(lMap.values()).sort(
+          (a: any, b: any) => (b.timestamp || new Date(b.date || 0).getTime()) - (a.timestamp || new Date(a.date || 0).getTime())
+        );
+        return combined.length > 0 ? combined : (preferFs ? (fsFormatted.treasuryLogs || []) : (data.treasuryLogs || []));
+      })(),
       transactions: mergedTxns,
       investments: mergedInvs,
       messages: mergedMsgs,
@@ -508,8 +597,18 @@ export async function fetchCentralState(
       const mergedWallets: Record<string, Wallet> = { ...(data.wallets || {}), ...(preferFs ? fsFormatted.wallets : {}) };
       for (const u of merged.users) {
         if (!u?.id || u.role === 'ADMIN') continue;
-        const reconciled = reconcileUserWallet(u, mergedWallets[u.id] || null, mergedInvs, mergedTxns);
         const { aliases } = findUserAndAllAliases(u.id, merged.users);
+        const apiUserW = aliases.map((k) => data.wallets?.[k]).find(Boolean) || data.wallets?.[u.id] || null;
+        const fsUserW = aliases.map((k) => fsFormatted.wallets?.[k]).find(Boolean) || fsFormatted.wallets?.[u.id] || null;
+        const chosenW = pickAuthoritativeWallet(
+          u,
+          apiUserW,
+          fsUserW,
+          data.transactions || [],
+          fsFormatted.transactions || [],
+          preferFs
+        );
+        const reconciled = reconcileUserWallet(u, chosenW, mergedInvs, mergedTxns);
         aliases.forEach((k) => {
           if (k) mergedWallets[k] = { ...reconciled };
         });
@@ -534,9 +633,18 @@ export async function fetchCentralState(
         { isFullSnapshot: true }
       );
     } else if (userId) {
+      const userObj = (fsState?.users || []).find((u) => u && (u.id === userId || u.loginId === userId)) || userId;
+      const chosenUserWallet = pickAuthoritativeWallet(
+        userObj,
+        data.wallet || null,
+        fsFormatted.wallet || null,
+        data.transactions || [],
+        fsFormatted.transactions || [],
+        preferFs
+      );
       const reconciledUserWallet = reconcileUserWallet(
-        userId,
-        (preferFs ? fsFormatted.wallet : data.wallet) || data.wallet || fsFormatted.wallet || null,
+        userObj,
+        chosenUserWallet,
         mergedInvs,
         mergedTxns
       );
@@ -1186,15 +1294,23 @@ export async function apiAdminAdjustUserWallet(
       const result = await res.json().catch(() => null);
       if (result && result.success) {
         if (result.wallet) {
+          const nowTs = Date.now();
+          const stampedWallet: Wallet = {
+            ...result.wallet,
+            updatedAt: result.wallet.updatedAt || nowTs,
+            cpUpdatedAt: result.wallet.cpUpdatedAt || nowTs,
+          };
+          result.wallet = stampedWallet;
           const cachedFs = getCachedFirestoreState();
           const { aliases } = findUserAndAllAliases(userId, cachedFs?.users || []);
           const aliasWallets: Record<string, Wallet> = {};
           aliases.forEach((a) => {
-            if (a) aliasWallets[a] = result.wallet!;
+            if (a) aliasWallets[a] = stampedWallet;
           });
           updateFirestoreBridgeCache(
             {
               wallets: aliasWallets,
+              ...(result.transaction ? { transactions: [result.transaction, ...(cachedFs?.transactions || []).filter((t: any) => t?.id !== result.transaction.id)] } : {}),
               ...(result.treasury ? { treasury: result.treasury } : {}),
             },
             { isFullSnapshot: false }
@@ -1203,11 +1319,17 @@ export async function apiAdminAdjustUserWallet(
           try {
             const fs = await fetchFullFirestoreState();
             const currentWallets = fs?.wallets || {};
-            const updatedWallets = updateWalletForUserInMap(userId, currentWallets, fs?.users || [], result.wallet);
-            await Promise.allSettled([
-              saveWalletsToFirestore(updatedWallets),
-              ...(result.treasury ? [saveTreasuryToFirestore(result.treasury, result.treasuryLogs)] : []),
-            ]);
+            const updatedWallets = updateWalletForUserInMap(userId, currentWallets, fs?.users || [], stampedWallet);
+            const saveOps: Promise<any>[] = [saveWalletsToFirestore(updatedWallets)];
+            if (result.transaction) {
+              const currentTxns = fs?.transactions || [];
+              const mergedTxns = [result.transaction, ...currentTxns.filter((t: any) => t?.id !== result.transaction.id)];
+              saveOps.push(saveTransactionsToFirestore(mergedTxns));
+            }
+            if (result.treasury) {
+              saveOps.push(saveTreasuryToFirestore(result.treasury, result.treasuryLogs));
+            }
+            await Promise.allSettled(saveOps);
           } catch (fsSyncErr) {
             console.log('[apiAdminAdjustUserWallet] Direct Firestore sync warn:', fsSyncErr);
           }
@@ -1224,11 +1346,13 @@ export async function apiAdminAdjustUserWallet(
     const currentWallets = fs?.wallets || {};
     const existing = getWalletForUser(userId, currentWallets, fs?.users || []);
 
-    const finalWallet: Wallet = { ...existing, ...wallet };
+    const nowTs = Date.now();
+    const finalWallet: Wallet = { ...existing, ...wallet, updatedAt: nowTs, cpUpdatedAt: nowTs };
     let updatedTreasury = fs?.treasury;
     
     // Calculate net transfer to user and update treasury accordingly
     let netTransferToUser = 0;
+    let createdTxn: Transaction | null = null;
     if (adjustment && typeof adjustment.amount === 'number' && adjustment.amount !== 0) {
       const amount = Number(adjustment.amount);
       const adjType = adjustment.type || 'ADD';
@@ -1248,6 +1372,35 @@ export async function apiAdminAdjustUserWallet(
         netTransferToUser = amount - currentVal;
       }
       (finalWallet as any)[targetWallet] = calculatedVal;
+
+      const userObj = (fs?.users || []).find((u: any) => u && (u.id === userId || u.loginId === userId));
+      const reason = adjustment.reason?.trim() || 'Admin manual balance adjustment';
+      const txnType = adjType === 'ADD'
+        ? (targetWallet === 'royaltyCpBalance' ? 'SWAP_GP_TO_CP' : targetWallet === 'totalEarned' ? 'RETURN_PAYOUT' : 'DEPOSIT')
+        : 'WITHDRAWAL';
+      const wSource = (targetWallet === 'royaltyEarned' || targetWallet === 'royaltyCpBalance')
+        ? 'ROYALTY'
+        : targetWallet === 'cpBalance'
+        ? 'CASH'
+        : 'EARNING';
+      createdTxn = {
+        id: `txn-adm-adj-${nowTs}-${Math.floor(1000 + Math.random() * 9000)}`,
+        userId: userObj?.id || userId,
+        userLoginId: userObj?.loginId || userId,
+        userName: userObj?.name || 'User',
+        userPhone: userObj?.phone || '',
+        type: txnType,
+        withdrawalSource: wSource,
+        amount,
+        ...(txnType === 'SWAP_GP_TO_CP' ? { gpEarned: 0, grossAmount: 0 } : {}),
+        ...(txnType === 'WITHDRAWAL' ? { grossAmount: amount } : {}),
+        date: new Date(nowTs).toISOString(),
+        timestamp: nowTs,
+        status: 'SUCCESS',
+        referenceId: 'ADM' + Math.floor(10000000 + Math.random() * 90000000),
+        note: `Admin (${adminName || 'Super Admin'}) ${adjType === 'ADD' ? 'credited' : 'deducted'} ${amount} (${targetWallet}). Reason: ${reason}`,
+        noteHi: `एडमिन द्वारा ${amount} ${adjType === 'ADD' ? 'जोड़ा (Credit)' : 'घटाया (Debit)'} गया। कारण: ${reason}`,
+      };
     } else if (wallet && typeof wallet === 'object') {
       const cpDiff = typeof wallet.cpBalance === 'number' ? (wallet.cpBalance - (existing.cpBalance || 0)) : 0;
       const cashDiff = typeof wallet.cashBalance === 'number' ? (wallet.cashBalance - (existing.cashBalance || 0)) : 0;
@@ -1281,6 +1434,10 @@ export async function apiAdminAdjustUserWallet(
 
     const updatedWallets = updateWalletForUserInMap(userId, currentWallets, fs?.users || [], finalWallet);
     await saveWalletsToFirestore(updatedWallets);
+    if (createdTxn) {
+      const currentTxns = fs?.transactions || [];
+      await saveTransactionsToFirestore([createdTxn, ...currentTxns.filter((t: any) => t?.id !== createdTxn!.id)]);
+    }
 
     return { success: true, wallet: finalWallet, treasury: updatedTreasury };
   } catch (fsErr: any) {
@@ -1296,11 +1453,24 @@ export async function apiUpdateWallet(
   arg2?: string | Wallet
 ): Promise<{ success: boolean; wallet?: Wallet; error?: string }> {
   const userId = typeof arg1 === 'string' ? arg1 : (typeof arg2 === 'string' ? arg2 : '');
-  const wallet = (typeof arg1 === 'object' ? arg1 : (typeof arg2 === 'object' ? arg2 : undefined)) as Wallet | undefined;
+  const rawWallet = (typeof arg1 === 'object' ? arg1 : (typeof arg2 === 'object' ? arg2 : undefined)) as Wallet | undefined;
 
-  if (!userId || !wallet) {
+  if (!userId || !rawWallet) {
     return { success: false, error: 'Invalid wallet or userId' };
   }
+
+  const cachedUsers = getCachedFirestoreState()?.users || [];
+  const cachedWallets = getCachedFirestoreState()?.wallets || {};
+  const prevW = cachedWallets[userId] || (cachedUsers.length > 0 ? getWalletForUser(userId, cachedWallets, cachedUsers) : undefined);
+  const nowTs = Date.now();
+  const prevCp = Number(prevW?.cpBalance || 0) + Number(prevW?.cashBalance || 0);
+  const nextCp = Number(rawWallet.cpBalance || 0) + Number(rawWallet.cashBalance || 0);
+  const cpChanged = Math.abs(nextCp - prevCp) > 0.001;
+  const wallet: Wallet = {
+    ...rawWallet,
+    updatedAt: nowTs,
+    cpUpdatedAt: cpChanged ? nowTs : (rawWallet.cpUpdatedAt || prevW?.cpUpdatedAt || nowTs),
+  };
 
   const [apiSettled, fsSettled] = await Promise.allSettled([
     apiFetch(`${API_BASE}/wallet/update`, {

@@ -2,6 +2,7 @@ import express from "express";
 import compression from "compression";
 import path from "path";
 import fs from "fs";
+import { fileURLToPath } from "url";
 import { execFile } from "child_process";
 import { createServer as createViteServer } from "vite";
 import react from "@vitejs/plugin-react";
@@ -115,6 +116,8 @@ interface Wallet {
   pendingWithdrawals: number;
   pendingDeposits: number;
   totalWithdrawn?: number;
+  updatedAt?: number;
+  cpUpdatedAt?: number;
 }
 
 interface ActiveInvestment {
@@ -767,9 +770,11 @@ let lastSyncedTimestamp: string = "";
 let writeDebounceTimer: NodeJS.Timeout | null = null;
 
 try {
+  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
   const candidateConfigPaths = [
     path.join(process.cwd(), "firebase-applet-config.json"),
-    path.resolve(path.dirname(new URL(import.meta.url).pathname), "firebase-applet-config.json"),
+    path.resolve(scriptDir, "firebase-applet-config.json"),
+    path.resolve(scriptDir, "..", "firebase-applet-config.json"),
   ];
   const configPath = candidateConfigPaths.find((p) => fs.existsSync(p)) || candidateConfigPaths[0];
   if (fs.existsSync(configPath)) {
@@ -806,9 +811,10 @@ try {
             const db = ensureDb();
             let changed = false;
             let financialChanged = false;
+            const changedDocTypes = new Set<string>();
 
             const metaDoc = snapshot.docs?.find((d: any) => d.id === "metadata");
-            const remoteMetaIso = metaDoc?.data()?.lastUpdated;
+            const remoteMetaIso = metaDoc?.data()?.lastUpdated || metaDoc?.data()?.data?.lastUpdated;
             const remoteMetaTs = remoteMetaIso ? new Date(remoteMetaIso).getTime() : 0;
             const localMetaTs = db.lastUpdated ? new Date(db.lastUpdated).getTime() : 0;
             const isRemoteNewer = remoteMetaTs > localMetaTs + 1500;
@@ -905,8 +911,16 @@ try {
                     return true;
                   });
 
-                  if (JSON.stringify(mergedUsers.map(u => u.id)) !== JSON.stringify(db.users.map(u => u.id))) {
+                  const userSig = (u: any) => {
+                    if (!u) return "";
+                    const { isOnline: _o, lastActiveAt: _a, ...rest } = u;
+                    return JSON.stringify(rest);
+                  };
+                  const prevUserSigs = JSON.stringify((db.users || []).map(userSig));
+                  const nextUserSigs = JSON.stringify(mergedUsers.map(userSig));
+                  if (prevUserSigs !== nextUserSigs) {
                     db.users = mergedUsers;
+                    changedDocTypes.add("users");
                     changed = true;
                   }
                 } else if (docId === "presence") {
@@ -1004,6 +1018,7 @@ try {
                   });
                   if (JSON.stringify(nextMsgs) !== JSON.stringify(db.messages || [])) {
                     db.messages = nextMsgs;
+                    changedDocTypes.add("messages");
                     changed = true;
                   }
                 } else if (docId === "investments" && Array.isArray(docData)) {
@@ -1090,13 +1105,16 @@ try {
                       if (prevFinal && fixedT.status === "PENDING") {
                         return;
                       }
-                      const nextT = (incFinal && prevT.status === "PENDING") || isRemoteNewer
+                      const prevTs = Number(prevT.updatedAt || prevT.processedAt || prevT.timestamp || (prevT.date ? new Date(prevT.date).getTime() : 0));
+                      const incTs = Number(fixedT.updatedAt || fixedT.processedAt || fixedT.timestamp || (fixedT.date ? new Date(fixedT.date).getTime() : 0));
+                      const nextT = (incFinal && prevT.status === "PENDING") || isRemoteNewer || incTs >= prevTs
                         ? { ...prevT, ...fixedT }
                         : prevT;
                       if (JSON.stringify(prevT) !== JSON.stringify(nextT)) {
                         txnMap.set(fixedT.id, nextT);
                         financialChanged = true;
                         txnsChanged = true;
+                        changedDocTypes.add("transactions");
                         changed = true;
                       }
                     }
@@ -1106,70 +1124,141 @@ try {
                       (a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0)
                     );
                   }
-                } else if (isRemoteNewer) {
-                  if (docId === "plans" && Array.isArray(docData) && docData.length > 0) {
-                    const normalizedIncomingPlans = docData.map((p: any) =>
-                      p && p.id === "short-term" && (p.dailyRoiPercent === 0.16 || p.dailyRoiPercent === 0.164 || String(p.tagHi || "").includes("0.040%"))
-                        ? { ...DEFAULT_PLANS[0] }
-                        : p
-                    );
-                    if (JSON.stringify(db.plans) !== JSON.stringify(normalizedIncomingPlans)) {
-                      db.plans = normalizedIncomingPlans;
-                      changed = true;
-                    }
-                  } else if (docId === "rules" && docData && typeof docData === "object") {
-                    const incomingRules = { ...docData };
-                    if (incomingRules.shortTerm6hRate === 0.04 || incomingRules.shortTerm6hRate === 0.040 || !incomingRules.shortTerm6hRate) {
-                      incomingRules.shortTerm6hRate = 0.041;
-                    }
-                    if (JSON.stringify(db.rules) !== JSON.stringify({ ...db.rules, ...incomingRules })) {
-                      db.rules = { ...db.rules, ...incomingRules };
-                      changed = true;
-                    }
-                  } else if (docId === "liveConfig" && docData && typeof docData === "object") {
-                    if (JSON.stringify(db.liveConfig) !== JSON.stringify(docData)) {
-                      db.liveConfig = { ...db.liveConfig, ...docData };
-                      changed = true;
-                    }
-                  } else if (docId === "companyProfile" && docData && typeof docData === "object") {
-                    const normalizedDoc = {
-                      ...docData,
-                      authorizedCapital: normalizeAuthorizedCapital(docData.authorizedCapital),
-                    };
-                    if (JSON.stringify(db.companyProfile) !== JSON.stringify(normalizedDoc)) {
-                      db.companyProfile = { ...db.companyProfile, ...normalizedDoc };
-                      db.companyProfile.authorizedCapital = normalizeAuthorizedCapital(db.companyProfile.authorizedCapital);
-                      changed = true;
-                    }
-                  } else if (docId === "treasury" && docData && typeof docData === "object") {
-                    if (JSON.stringify(db.treasury) !== JSON.stringify(docData)) {
-                      db.treasury = { ...db.treasury, ...docData };
-                      changed = true;
-                    }
-                  } else if (docId === "treasuryLogs" && Array.isArray(docData)) {
-                    if (JSON.stringify(db.treasuryLogs) !== JSON.stringify(docData)) {
-                      db.treasuryLogs = docData;
-                      changed = true;
-                    }
-                  } else if (docId === "bankDetails" && docData && typeof docData === "object") {
-                    db.bankDetails = { ...(db.bankDetails || {}), ...docData };
-                    changed = true;
-                  } else if (docId === "companyLedger" && Array.isArray(docData)) {
-                    const lMap = new Map<string, any>();
-                    ((db as any).companyLedger || []).forEach((e: any) => { if (e?.id) lMap.set(e.id, e); });
-                    docData.forEach((e: any) => { if (e?.id) lMap.set(e.id, { ...(lMap.get(e.id) || {}), ...e }); });
-                    (db as any).companyLedger = Array.from(lMap.values());
-                    changed = true;
-                  } else if (docId === "wallets" && docData && typeof docData === "object") {
-                    for (const [wk, wv] of Object.entries(docData)) {
-                      if (wv && typeof wv === "object" && wk !== "917808056040") {
-                        const curW = db.wallets[wk] || {};
-                        db.wallets[wk] = { ...curW, ...(wv as any) };
-                      }
-                    }
-                    financialChanged = true;
+                } else if (docId === "plans" && Array.isArray(docData) && docData.length > 0) {
+                  const normalizedIncomingPlans = docData.map((p: any) =>
+                    p && p.id === "short-term" && (p.dailyRoiPercent === 0.16 || p.dailyRoiPercent === 0.164 || String(p.tagHi || "").includes("0.040%"))
+                      ? { ...DEFAULT_PLANS[0] }
+                      : p
+                  );
+                  if (JSON.stringify(db.plans) !== JSON.stringify(normalizedIncomingPlans)) {
+                    db.plans = normalizedIncomingPlans;
+                    lastFirestoreDocHashes["plans"] = JSON.stringify(cleanForFirestore(docData));
+                    changedDocTypes.add("plans");
                     changed = true;
                   }
+                } else if (docId === "rules" && docData && typeof docData === "object") {
+                  const incomingRules = { ...docData };
+                  if (incomingRules.shortTerm6hRate === 0.04 || incomingRules.shortTerm6hRate === 0.040 || !incomingRules.shortTerm6hRate) {
+                    incomingRules.shortTerm6hRate = 0.041;
+                  }
+                  const mergedRules = { ...db.rules, ...incomingRules };
+                  if (JSON.stringify(db.rules) !== JSON.stringify(mergedRules)) {
+                    db.rules = mergedRules;
+                    lastFirestoreDocHashes["rules"] = JSON.stringify(cleanForFirestore(docData));
+                    changedDocTypes.add("rules");
+                    changed = true;
+                  }
+                } else if (docId === "liveConfig" && docData && typeof docData === "object") {
+                  const mergedCfg = { ...db.liveConfig, ...docData };
+                  if (JSON.stringify(db.liveConfig) !== JSON.stringify(mergedCfg)) {
+                    db.liveConfig = mergedCfg;
+                    lastFirestoreDocHashes["liveConfig"] = JSON.stringify(cleanForFirestore(docData));
+                    changedDocTypes.add("liveConfig");
+                    changed = true;
+                  }
+                } else if (docId === "companyProfile" && docData && typeof docData === "object") {
+                  const normalizedDoc = {
+                    ...docData,
+                    authorizedCapital: normalizeAuthorizedCapital(docData.authorizedCapital),
+                  };
+                  const mergedProfile = { ...db.companyProfile, ...normalizedDoc };
+                  mergedProfile.authorizedCapital = normalizeAuthorizedCapital(mergedProfile.authorizedCapital);
+                  if (JSON.stringify(db.companyProfile) !== JSON.stringify(mergedProfile)) {
+                    db.companyProfile = mergedProfile;
+                    lastFirestoreDocHashes["companyProfile"] = JSON.stringify(cleanForFirestore(docData));
+                    changedDocTypes.add("companyProfile");
+                    changed = true;
+                  }
+                } else if (docId === "treasury" && docData && typeof docData === "object") {
+                  const incTTime = docData.lastUpdated ? new Date(docData.lastUpdated).getTime() : 0;
+                  const curTTime = db.treasury?.lastUpdated ? new Date(db.treasury.lastUpdated).getTime() : 0;
+                  if (isRemoteNewer || incTTime >= curTTime || !db.treasury) {
+                    const mergedTreasury = { ...db.treasury, ...docData };
+                    if (JSON.stringify(db.treasury) !== JSON.stringify(mergedTreasury)) {
+                      db.treasury = mergedTreasury;
+                      lastFirestoreDocHashes["treasury"] = JSON.stringify(cleanForFirestore(docData));
+                      changedDocTypes.add("treasury");
+                      changed = true;
+                    }
+                  }
+                } else if (docId === "treasuryLogs" && Array.isArray(docData)) {
+                  const logMap = new Map<string, any>();
+                  (db.treasuryLogs || []).forEach((l: any) => { if (l?.id) logMap.set(l.id, l); });
+                  docData.forEach((l: any) => { if (l?.id) logMap.set(l.id, { ...(logMap.get(l.id) || {}), ...l }); });
+                  const nextLogs = Array.from(logMap.values()).sort(
+                    (a: any, b: any) => (b.timestamp || new Date(b.date || 0).getTime()) - (a.timestamp || new Date(a.date || 0).getTime())
+                  );
+                  if (JSON.stringify(db.treasuryLogs) !== JSON.stringify(nextLogs)) {
+                    db.treasuryLogs = nextLogs;
+                    lastFirestoreDocHashes["treasuryLogs"] = JSON.stringify(cleanForFirestore(docData));
+                    changedDocTypes.add("treasury");
+                    changed = true;
+                  }
+                } else if (docId === "bankDetails" && docData && typeof docData === "object") {
+                  const nextBank = { ...(db.bankDetails || {}), ...docData };
+                  if (JSON.stringify(db.bankDetails || {}) !== JSON.stringify(nextBank)) {
+                    db.bankDetails = nextBank;
+                    lastFirestoreDocHashes["bankDetails"] = JSON.stringify(cleanForFirestore(docData));
+                    changedDocTypes.add("bankDetails");
+                    changed = true;
+                  }
+                } else if (docId === "companyLedger" && Array.isArray(docData)) {
+                  const lMap = new Map<string, any>();
+                  ((db as any).companyLedger || []).forEach((e: any) => { if (e?.id) lMap.set(e.id, e); });
+                  docData.forEach((e: any) => {
+                    if (!e?.id) return;
+                    const existing = lMap.get(e.id);
+                    if (!existing) {
+                      lMap.set(e.id, e);
+                    } else {
+                      const incT = new Date(e.updatedAt || e.createdAt || 0).getTime();
+                      const curT = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
+                      lMap.set(e.id, incT >= curT ? { ...existing, ...e } : { ...e, ...existing });
+                    }
+                  });
+                  const nextLedger = Array.from(lMap.values());
+                  if (JSON.stringify((db as any).companyLedger || []) !== JSON.stringify(nextLedger)) {
+                    (db as any).companyLedger = nextLedger;
+                    lastFirestoreDocHashes["companyLedger"] = JSON.stringify(cleanForFirestore(docData));
+                    changedDocTypes.add("companyLedger");
+                    changed = true;
+                  }
+                }
+                if (docId === "wallets" && docData && typeof docData === "object") {
+                  let walletsUpdated = false;
+                  for (const [wk, wv] of Object.entries(docData)) {
+                    if (wv && typeof wv === "object" && wk !== "917808056040") {
+                      const incW = wv as any;
+                      const curW = (db.wallets[wk] || {}) as any;
+                      const curCp = Number(curW.cpBalance || 0) + Number(curW.cashBalance || 0);
+                      const incCp = Number(incW.cpBalance || 0) + Number(incW.cashBalance || 0);
+                      const curCpTs = Number(curW.cpUpdatedAt || curW.updatedAt || 0);
+                      const incCpTs = Number(incW.cpUpdatedAt || incW.updatedAt || 0);
+                      const shouldTakeInc =
+                        isRemoteNewer ||
+                        incCpTs > curCpTs ||
+                        (incCpTs === curCpTs && curCp === 0 && incCp > 0);
+                      if (shouldTakeInc) {
+                        const nextW = { ...curW, ...incW };
+                        if (JSON.stringify(curW) !== JSON.stringify(nextW)) {
+                          db.wallets[wk] = nextW;
+                          walletsUpdated = true;
+                        }
+                      }
+                    }
+                  }
+                  if (walletsUpdated) {
+                    financialChanged = true;
+                    changedDocTypes.add("wallets");
+                    changed = true;
+                  }
+                }
+                if (docId !== "presence" && docId !== "metadata") {
+                  try {
+                    if (!changedDocTypes.has(docId)) {
+                      lastFirestoreDocHashes[docId] = JSON.stringify(cleanForFirestore(docData));
+                    }
+                  } catch {}
                 }
               }
             });
@@ -1191,20 +1280,46 @@ try {
               writeDebounceTimer = setTimeout(() => {
                 try {
                   cachedServerDb = db;
-                  scheduleDiskPersist(JSON.stringify(db));
+                  const serialized = JSON.stringify(db);
+                  scheduleDiskPersist(serialized);
+                  scheduleMirrorCentralState(serialized);
+                  const nowTs = Date.now();
                   broadcastRealtimeEvent("users_updated", {
                     users: db.users.map(({ passwordHash: _, ...p }: any) => p),
-                    timestamp: Date.now(),
+                    timestamp: nowTs,
                   });
                   if (financialChanged) {
-                    broadcastRealtimeEvent("wallets_updated", { wallets: db.wallets, timestamp: Date.now() });
-                    broadcastRealtimeEvent("investments_updated", { investments: db.investments, timestamp: Date.now() });
-                    broadcastRealtimeEvent("transactions_updated", { transactions: db.transactions, timestamp: Date.now() });
+                    broadcastRealtimeEvent("wallets_updated", { wallets: db.wallets, timestamp: nowTs });
+                    broadcastRealtimeEvent("investments_updated", { investments: db.investments, timestamp: nowTs });
+                    broadcastRealtimeEvent("transactions_updated", { transactions: db.transactions, timestamp: nowTs });
                   }
+                  if (changedDocTypes.has("plans")) {
+                    broadcastRealtimeEvent("plans_updated", { plans: db.plans, timestamp: nowTs });
+                  }
+                  if (changedDocTypes.has("rules")) {
+                    broadcastRealtimeEvent("rules_updated", { rules: db.rules, timestamp: nowTs });
+                  }
+                  if (changedDocTypes.has("liveConfig")) {
+                    broadcastRealtimeEvent("live_config_updated", { liveConfig: db.liveConfig, timestamp: nowTs });
+                  }
+                  if (changedDocTypes.has("treasury")) {
+                    broadcastRealtimeEvent("treasury_updated", { treasury: db.treasury, treasuryLogs: db.treasuryLogs, timestamp: nowTs });
+                  }
+                  if (changedDocTypes.has("bankDetails")) {
+                    broadcastRealtimeEvent("bank_details_updated", { bankDetails: db.bankDetails, timestamp: nowTs });
+                  }
+                  if (changedDocTypes.has("messages")) {
+                    broadcastRealtimeEvent("admin_message", { messages: db.messages, timestamp: nowTs });
+                  }
+                  broadcastRealtimeEvent("state_changed", {
+                    type: "FIRESTORE_SYNC",
+                    changedDocs: Array.from(changedDocTypes),
+                    timestamp: nowTs,
+                  });
                 } catch (wErr) {
                   console.log("[Firebase Listener Sync Warning]:", wErr);
                 }
-              }, 800);
+              }, 400);
             }
           }
         }, (snapshotErr: any) => {
@@ -1263,10 +1378,10 @@ let quotaExhaustedTime = 0;
 let isSavingToFirestore = false;
 let queuedFirestoreSaveDb: ServerDB | null = null;
 
-function withFirestoreWriteTimeout<T>(promise: Promise<T>, ms: number = 8000): Promise<T> {
+function withFirestoreWriteTimeout<T>(promise: Promise<T>, ms: number = 15000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error("RESOURCE_EXHAUSTED: Firestore write timed out (quota backoff)"));
+      reject(new Error(`TIMEOUT: Firestore operation timed out after ${ms}ms`));
     }, ms);
     promise
       .then((val) => {
@@ -1372,7 +1487,8 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
 
     for (const d of docs) {
       if (d.data === null) continue;
-      if (d.id === "presence" && !forceAll && (nowMs - lastFirestorePresenceSyncTs < 180000)) {
+      // Skip automatic presence doc writes to preserve Firestore daily write quota (presence stays live via SSE)
+      if (d.id === "presence" && !forceAll) {
         continue;
       }
       const cleaned = cleanForFirestore(d.data);
@@ -1396,7 +1512,7 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
       batch.set(metaRef, { lastUpdated: db.lastUpdated || new Date().toISOString() });
     }
 
-    await withFirestoreWriteTimeout(batch.commit(), 8000);
+    await withFirestoreWriteTimeout(batch.commit(), 15000);
     pendingHashes.forEach(({ id, hash }) => {
       lastFirestoreDocHashes[id] = hash;
       if (id === "presence") lastFirestorePresenceSyncTs = nowMs;
@@ -1408,7 +1524,13 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
   } catch (err) {
     const errMsg = String(err && (err as any).message || err || "").toLowerCase();
     hasPendingFirestoreSync = true;
-    if (errMsg.includes("resource_exhausted") || errMsg.includes("quota")) {
+    if (
+      errMsg.includes("resource_exhausted") ||
+      errMsg.includes("resource-exhausted") ||
+      errMsg.includes("quota exceeded") ||
+      errMsg.includes("free daily write units") ||
+      (errMsg.includes("429") && errMsg.includes("quota"))
+    ) {
       isFirestoreQuotaExhausted = true;
       quotaExhaustedTime = Date.now();
       console.log("[Firebase Warning] Firestore daily write quota limit reached. Pending changes queued for auto-sync when quota resets.");
@@ -1438,11 +1560,19 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
     
     const snaps = await withFirestoreWriteTimeout(
       Promise.all(docs.map(docId => getClientDoc(clientDoc(firestore, "gcap_database", docId)))),
-      6500
+      12000
     );
     const snapMap: Record<string, any> = {};
     docs.forEach((docId, index) => {
       snapMap[docId] = snaps[index];
+      if (docId !== "metadata" && snaps[index]?.exists?.()) {
+        try {
+          const rawVal = snaps[index].data()?.data;
+          if (rawVal !== undefined) {
+            lastFirestoreDocHashes[docId] = JSON.stringify(cleanForFirestore(rawVal));
+          }
+        } catch {}
+      }
     });
 
     if (!snapMap["users"].exists()) {
@@ -1859,6 +1989,12 @@ function reconcileUserWalletOnServer(
     pendingDeposits: typeof primaryCandidate?.pendingDeposits === "number" ? round2Server(primaryCandidate.pendingDeposits) : 0,
     pendingWithdrawals: typeof primaryCandidate?.pendingWithdrawals === "number" ? round2Server(primaryCandidate.pendingWithdrawals) : 0,
     totalWithdrawn: typeof primaryCandidate?.totalWithdrawn === "number" ? round2Server(primaryCandidate.totalWithdrawn) : 0,
+    ...(typeof primaryCandidate?.updatedAt === "number" && primaryCandidate.updatedAt > 0
+      ? { updatedAt: primaryCandidate.updatedAt }
+      : {}),
+    ...(typeof primaryCandidate?.cpUpdatedAt === "number" && primaryCandidate.cpUpdatedAt > 0
+      ? { cpUpdatedAt: primaryCandidate.cpUpdatedAt }
+      : {}),
   };
 
   if (isAdminUser) {
@@ -2024,6 +2160,9 @@ function reconcileUserWalletOnServer(
     }
   }
 
+  const preservedUpdatedAt = typeof baseWallet.updatedAt === "number" && baseWallet.updatedAt > 0 ? baseWallet.updatedAt : undefined;
+  const preservedCpUpdatedAt = typeof baseWallet.cpUpdatedAt === "number" && baseWallet.cpUpdatedAt > 0 ? baseWallet.cpUpdatedAt : undefined;
+
   const reconciled: Wallet = {
     cashBalance: 0,
     gpBalance: baseWallet.gpBalance,
@@ -2036,6 +2175,8 @@ function reconcileUserWalletOnServer(
     pendingDeposits: Math.max(pendingDeposits, baseWallet.pendingDeposits),
     pendingWithdrawals: pendingWithdrawals,
     totalWithdrawn,
+    ...(preservedUpdatedAt ? { updatedAt: preservedUpdatedAt } : {}),
+    ...(preservedCpUpdatedAt ? { cpUpdatedAt: preservedCpUpdatedAt } : {}),
   };
 
   keys.forEach((k) => {
@@ -3583,7 +3724,9 @@ function scheduleMirrorCentralState(serialized: string): void {
 
 function saveDb(db: ServerDB, immediate: boolean = false, skipFirestore: boolean = false): void {
   try {
-    db.lastUpdated = new Date().toISOString();
+    if (!skipFirestore || !db.lastUpdated) {
+      db.lastUpdated = new Date().toISOString();
+    }
 
     if (Array.isArray((db as any).companyLedger)) {
       (db as any).companyLedger = (db as any).companyLedger.map((e: any) => {
@@ -4223,7 +4366,9 @@ async function startServer() {
           hasPendingFirestoreSync,
           message: ok
             ? "Firebase Firestore live sync completed successfully!"
-            : "Firestore daily write quota is currently full; local live DB is active and queued to auto-sync on quota reset.",
+            : isFirestoreQuotaExhausted
+              ? "Firestore daily write quota is currently full; local live DB is active and queued to auto-sync on quota reset."
+              : "Firestore write timed out or is temporarily unavailable; local live DB is active and will retry automatically.",
           lastSyncedTimestamp: currentDb.lastUpdated,
           usersCount: currentDb.users.length,
           transactionsCount: currentDb.transactions.length,
@@ -4413,7 +4558,19 @@ async function startServer() {
             const wRemote = (remoteDb.wallets || {})[k];
             const wLocal = (localWallets || {})[k];
             if (wRemote && wLocal) {
-              mergedWallets[k] = preferRemote ? { ...wLocal, ...wRemote } : { ...wRemote, ...wLocal };
+              const rTs = Number(wRemote.cpUpdatedAt || wRemote.updatedAt || 0);
+              const lTs = Number(wLocal.cpUpdatedAt || wLocal.updatedAt || 0);
+              const rCp = Number(wRemote.cpBalance || 0) + Number(wRemote.cashBalance || 0);
+              const lCp = Number(wLocal.cpBalance || 0) + Number(wLocal.cashBalance || 0);
+              if (rTs !== lTs && (rTs > 0 || lTs > 0)) {
+                mergedWallets[k] = rTs > lTs ? { ...wLocal, ...wRemote } : { ...wRemote, ...wLocal };
+              } else if (rCp > 0 && lCp === 0) {
+                mergedWallets[k] = { ...wLocal, ...wRemote };
+              } else if (lCp > 0 && rCp === 0) {
+                mergedWallets[k] = { ...wRemote, ...wLocal };
+              } else {
+                mergedWallets[k] = preferRemote ? { ...wLocal, ...wRemote } : { ...wRemote, ...wLocal };
+              }
             } else {
               mergedWallets[k] = wRemote ? { ...wRemote } : { ...wLocal };
             }
@@ -4462,7 +4619,8 @@ async function startServer() {
           cachedServerDb = null;
           const cleanedDb = ensureDb();
           lastSyncedTimestamp = cleanedDb.lastUpdated || new Date().toISOString();
-          saveDb(cleanedDb, true);
+          // Skip redundant full Firestore rewrite on startup when remote was already authoritative
+          saveDb(cleanedDb, true, !(!preferRemote && localLastUpdatedTs > remoteLastUpdatedTs + 2000));
           cachedServerDb = cleanedDb;
           console.log(`[Firebase] Initial sync and clean complete. Synced database state updated to timestamp: ${lastSyncedTimestamp}`);
         }
@@ -4783,7 +4941,7 @@ async function startServer() {
       } catch (err) {
         const msg = String((err as any)?.message || err || "").toLowerCase();
         hasPendingFirestoreSync = true;
-        if (msg.includes("resource_exhausted") || msg.includes("quota")) {
+        if (msg.includes("resource_exhausted") || msg.includes("resource-exhausted") || msg.includes("quota exceeded")) {
           isFirestoreQuotaExhausted = true;
           quotaExhaustedTime = Date.now();
         }
@@ -6079,6 +6237,8 @@ async function startServer() {
     }
 
     // Apply specific adjustment if provided
+    let createdAdjTxn: Transaction | null = null;
+    const adjustNowTs = Date.now();
     if (adjustment && typeof adjustment.amount === 'number' && adjustment.amount !== 0) {
       const amount = Number(adjustment.amount);
       const adjType = adjustment.type || 'ADD'; // 'ADD' | 'DEDUCT' | 'SET'
@@ -6147,7 +6307,7 @@ async function startServer() {
         : undefined;
 
       const newTxn: Transaction = {
-        id: `txn-adm-adj-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        id: `txn-adm-adj-${adjustNowTs}-${Math.floor(1000 + Math.random() * 9000)}`,
         userId: effectiveUserId,
         userLoginId: user?.loginId || effectiveUserId,
         userName: user?.name || 'User',
@@ -6157,16 +6317,17 @@ async function startServer() {
         amount: amount,
         ...(txnType === 'SWAP_GP_TO_CP' ? { gpEarned: 0, grossAmount: 0 } : {}),
         ...(txnType === 'WITHDRAWAL' ? { grossAmount: amount } : {}),
-        date: new Date().toISOString(),
-        timestamp: Date.now(),
+        date: new Date(adjustNowTs).toISOString(),
+        timestamp: adjustNowTs,
         status: 'SUCCESS',
         referenceId: 'ADM' + Math.floor(10000000 + Math.random() * 90000000),
         note: `Admin (${adminName || 'Super Admin'}) ${adjType === 'ADD' ? 'credited' : 'deducted'} ${amount} ${adjType === 'ADD' ? 'to' : 'from'} ${targetLabelEn}. Reason: ${reason}`,
         noteHi: `एडमिन द्वारा ${amount} ${targetLabelHi} में ${adjType === 'ADD' ? 'जोड़ा (Credit)' : 'घटाया (Debit)'} गया। कारण: ${reason}`,
       };
 
+      createdAdjTxn = newTxn;
       db.transactions.unshift(newTxn);
-      broadcastRealtimeEvent("transaction_created", { transaction: newTxn, userId: effectiveUserId, timestamp: Date.now() });
+      broadcastRealtimeEvent("transaction_created", { transaction: newTxn, userId: effectiveUserId, timestamp: adjustNowTs });
     }
 
     // Calculate net funds transferred to/reclaimed from user for Company Treasury Balance Synchronization
@@ -6265,6 +6426,10 @@ async function startServer() {
       broadcastRealtimeEvent("treasury_updated", { treasury: db.treasury, logs: db.treasuryLogs, timestamp: Date.now() });
     }
 
+    // Stamp explicit per-wallet timestamps so multi-server sync always picks the latest adjustment
+    updatedWallet.updatedAt = adjustNowTs;
+    updatedWallet.cpUpdatedAt = adjustNowTs;
+
     // Synchronize and persist updated wallet under ALL alias keys for this user
     const keysToSave = getAllUserWalletKeys(db, cleanId, user);
 
@@ -6278,13 +6443,19 @@ async function startServer() {
     // Broadcast wallet_updated for ALL keys so connected clients update immediately
     keysToSave.forEach((k) => {
       if (k) {
-        broadcastRealtimeEvent("wallet_updated", { userId: k, wallet: updatedWallet, timestamp: Date.now() });
+        broadcastRealtimeEvent("wallet_updated", { userId: k, wallet: updatedWallet, timestamp: adjustNowTs });
       }
     });
-    broadcastRealtimeEvent("state_changed", { type: "ADMIN_WALLET_ADJUST", userId: effectiveUserId, timestamp: Date.now() });
+    broadcastRealtimeEvent("state_changed", { type: "ADMIN_WALLET_ADJUST", userId: effectiveUserId, timestamp: adjustNowTs });
 
     console.log(`[GCap Admin] Wallet adjusted for user ${user?.name || effectiveUserId}:`, updatedWallet);
-    res.json({ success: true, wallet: updatedWallet, treasury: db.treasury, treasuryLogs: db.treasuryLogs });
+    res.json({
+      success: true,
+      wallet: updatedWallet,
+      ...(createdAdjTxn ? { transaction: createdAdjTxn } : {}),
+      treasury: db.treasury,
+      treasuryLogs: db.treasuryLogs,
+    });
   });
 
   // POST: Update Wallet directly
@@ -6296,7 +6467,19 @@ async function startServer() {
     const cleanId = String(userId).trim();
     const user = findUserInDb(db, cleanId);
 
-    const updated = { ...DEFAULT_WALLET, ...wallet };
+    const prevWallet = getBestUserWallet(db, cleanId, user);
+    const nowTs = Date.now();
+    const prevCp = Number(prevWallet?.cpBalance || 0) + Number(prevWallet?.cashBalance || 0);
+    const nextCp = Number(wallet.cpBalance ?? prevWallet?.cpBalance ?? 0) + Number(wallet.cashBalance ?? prevWallet?.cashBalance ?? 0);
+    const cpChanged = Math.abs(nextCp - prevCp) > 0.001;
+    const updated: Wallet = {
+      ...DEFAULT_WALLET,
+      ...wallet,
+      updatedAt: typeof wallet.updatedAt === "number" && wallet.updatedAt > 0 ? wallet.updatedAt : nowTs,
+      cpUpdatedAt: cpChanged
+        ? (typeof wallet.cpUpdatedAt === "number" && wallet.cpUpdatedAt > 0 ? wallet.cpUpdatedAt : nowTs)
+        : (typeof wallet.cpUpdatedAt === "number" && wallet.cpUpdatedAt > 0 ? wallet.cpUpdatedAt : (prevWallet?.cpUpdatedAt || nowTs)),
+    };
     const keysToSave = getAllUserWalletKeys(db, cleanId, user);
 
     keysToSave.forEach((k) => {
@@ -6708,7 +6891,7 @@ async function startServer() {
         } catch (err) {
           const msgStr = String((err as any)?.message || err || "").toLowerCase();
           hasPendingFirestoreSync = true;
-          if (msgStr.includes("resource_exhausted") || msgStr.includes("quota")) {
+          if (msgStr.includes("resource_exhausted") || msgStr.includes("resource-exhausted") || msgStr.includes("quota exceeded")) {
             isFirestoreQuotaExhausted = true;
             quotaExhaustedTime = Date.now();
           }
@@ -6776,7 +6959,7 @@ async function startServer() {
         } catch (err) {
           const msgStr = String((err as any)?.message || err || "").toLowerCase();
           hasPendingFirestoreSync = true;
-          if (msgStr.includes("resource_exhausted") || msgStr.includes("quota")) {
+          if (msgStr.includes("resource_exhausted") || msgStr.includes("resource-exhausted") || msgStr.includes("quota exceeded")) {
             isFirestoreQuotaExhausted = true;
             quotaExhaustedTime = Date.now();
           }
@@ -6871,7 +7054,7 @@ async function startServer() {
       } catch (err) {
         const msgStr = String((err as any)?.message || err || "").toLowerCase();
         hasPendingFirestoreSync = true;
-        if (msgStr.includes("resource_exhausted") || msgStr.includes("quota")) {
+        if (msgStr.includes("resource_exhausted") || msgStr.includes("resource-exhausted") || msgStr.includes("quota exceeded")) {
           isFirestoreQuotaExhausted = true;
           quotaExhaustedTime = Date.now();
         }

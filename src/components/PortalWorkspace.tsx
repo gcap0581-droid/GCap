@@ -1235,8 +1235,25 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           )
         );
         if (isMatch) {
-          setWallet(event.wallet);
-          setStoredWallet(event.wallet, currentUser.id);
+          setWallet((prev) => {
+            const nextW = event.wallet as Wallet;
+            if (!prev) {
+              setStoredWallet(nextW, currentUser.id);
+              return nextW;
+            }
+            const prevTs = Number(prev.cpUpdatedAt || prev.updatedAt || 0);
+            const nextTs = Number(nextW.cpUpdatedAt || nextW.updatedAt || 0);
+            if (prevTs > 0 && nextTs < prevTs) {
+              return prev;
+            }
+            const prevCp = Number(prev.cpBalance || 0) + Number(prev.cashBalance || 0);
+            const nextCp = Number(nextW.cpBalance || 0) + Number(nextW.cashBalance || 0);
+            if (nextCp === 0 && prevCp > 0 && nextTs === 0) {
+              return prev;
+            }
+            setStoredWallet(nextW, currentUser.id);
+            return nextW;
+          });
         }
       }
       debouncedSync();
