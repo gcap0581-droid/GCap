@@ -767,11 +767,17 @@ let lastFirestorePresenceSyncTs = 0;
 // Firebase Firestore Integration Setup
 let firestore: any = null;
 let loadedFirebaseConfig: any = null;
+let firestoreMode: "sdk" | "rest" | "none" = "none";
 let firestoreConfigSource: string = "none";
 let firestoreInitError: string | null = null;
 let lastFirestoreWriteRetryAt = 0;
 let lastSyncedTimestamp: string = "";
+let lastRemoteMetaSeen: string = "";
 let writeDebounceTimer: NodeJS.Timeout | null = null;
+
+function isFirestoreAvailable(): boolean {
+  return Boolean(firestore || (firestoreMode === "rest" && loadedFirebaseConfig?.projectId && loadedFirebaseConfig?.apiKey));
+}
 
 // Public Firebase Web SDK configuration fallback (scoped browser config, identical to frontend bundle)
 const FALLBACK_PUBLIC_FIREBASE_CONFIG = {
@@ -833,6 +839,7 @@ try {
     } catch {
       firestore = clientGetFirestore(clientApp, targetDbId);
     }
+    firestoreMode = "sdk";
     console.log(`[Firebase] Successfully initialized Firestore Client (${firestoreConfigSource}) with database ID: ${targetDbId}`);
 
       // Server-side real-time Firestore listener to sync live updates from other devices/instances instantly
@@ -1377,7 +1384,13 @@ try {
   }
 } catch (err: any) {
   firestoreInitError = err?.message || String(err);
-  console.log("[Firebase] Error initializing Firestore Client:", err);
+  firestore = null;
+  if (loadedFirebaseConfig?.projectId && loadedFirebaseConfig?.apiKey) {
+    firestoreMode = "rest";
+    console.log(`[Firebase] SDK unavailable (${firestoreInitError}). Switched seamlessly to Firestore REST API mode for DB: ${loadedFirebaseConfig.firestoreDatabaseId || "ai-studio-gcap-978eb8da-bbb3-4e61-9f93-28b174b28c91"}`);
+  } else {
+    console.log("[Firebase] Error initializing Firestore Client:", err);
+  }
 }
 
 // Helper to remove any undefined properties and flatten nested arrays before writing to Firestore
@@ -1471,9 +1484,137 @@ async function checkFirestoreWriteQuotaViaRest(): Promise<boolean> {
   }
 }
 
+function getFirestoreRestConfig() {
+  const projectId = loadedFirebaseConfig?.projectId || FALLBACK_PUBLIC_FIREBASE_CONFIG.projectId;
+  const apiKey = loadedFirebaseConfig?.apiKey || FALLBACK_PUBLIC_FIREBASE_CONFIG.apiKey;
+  const databaseId =
+    loadedFirebaseConfig?.firestoreDatabaseId || FALLBACK_PUBLIC_FIREBASE_CONFIG.firestoreDatabaseId;
+  const dbPath = `projects/${projectId}/databases/${databaseId}/documents`;
+  return {
+    projectId,
+    apiKey,
+    databaseId,
+    dbPath,
+    docsBaseUrl: `https://firestore.googleapis.com/v1/${dbPath}`,
+  };
+}
+
+function toFirestoreRestValue(val: any): any {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === "boolean") return { booleanValue: val };
+  if (typeof val === "number") {
+    if (!Number.isFinite(val)) return { nullValue: null };
+    if (Number.isInteger(val) && Math.abs(val) <= 9007199254740991) {
+      return { integerValue: String(val) };
+    }
+    return { doubleValue: val };
+  }
+  if (typeof val === "string") return { stringValue: val };
+  if (Array.isArray(val)) {
+    return {
+      arrayValue: {
+        values: val.map((item) => toFirestoreRestValue(item)),
+      },
+    };
+  }
+  if (typeof val === "object") {
+    const fields: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined) {
+        fields[k] = toFirestoreRestValue(v);
+      }
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val) };
+}
+
+function fromFirestoreRestValue(v: any): any {
+  if (!v || typeof v !== "object") return null;
+  if ("nullValue" in v) return null;
+  if ("booleanValue" in v) return Boolean(v.booleanValue);
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("stringValue" in v) return String(v.stringValue);
+  if ("timestampValue" in v) return String(v.timestampValue);
+  if ("arrayValue" in v) {
+    const arr = v.arrayValue?.values;
+    return Array.isArray(arr) ? arr.map((item: any) => fromFirestoreRestValue(item)) : [];
+  }
+  if ("mapValue" in v) {
+    const out: Record<string, any> = {};
+    const fields = v.mapValue?.fields || {};
+    for (const [k, val] of Object.entries(fields)) {
+      out[k] = fromFirestoreRestValue(val);
+    }
+    return out;
+  }
+  return null;
+}
+
+async function firestoreRestGetDoc(docId: string): Promise<{ exists: () => boolean; data: () => any }> {
+  const { docsBaseUrl, apiKey } = getFirestoreRestConfig();
+  const url = `${docsBaseUrl}/gcap_database/${encodeURIComponent(docId)}?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: { "Cache-Control": "no-cache" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (res.status === 404) {
+    return { exists: () => false, data: () => undefined };
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`REST_GET_${res.status}: ${body.slice(0, 200)}`);
+  }
+  const json: any = await res.json();
+  const fields = json?.fields || {};
+  const decoded: Record<string, any> = {};
+  for (const [k, val] of Object.entries(fields)) {
+    decoded[k] = fromFirestoreRestValue(val);
+  }
+  return {
+    exists: () => true,
+    data: () => decoded,
+  };
+}
+
+async function firestoreRestCommitDocs(writes: Array<{ id: string; fields: Record<string, any> }>): Promise<void> {
+  if (!writes.length) return;
+  const { docsBaseUrl, dbPath, apiKey } = getFirestoreRestConfig();
+  const url = `${docsBaseUrl}:commit?key=${encodeURIComponent(apiKey)}`;
+  const payload = {
+    writes: writes.map((w) => {
+      const restFields: Record<string, any> = {};
+      for (const [k, v] of Object.entries(w.fields)) {
+        restFields[k] = toFirestoreRestValue(v);
+      }
+      return {
+        update: {
+          name: `${dbPath}/gcap_database/${w.id}`,
+          fields: restFields,
+        },
+      };
+    }),
+  };
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    if (res.status === 429 || body.toLowerCase().includes("resource_exhausted")) {
+      throw new Error(`RESOURCE_EXHAUSTED: ${body.slice(0, 200)}`);
+    }
+    throw new Error(`REST_COMMIT_${res.status}: ${body.slice(0, 200)}`);
+  }
+}
+
 // Function to save ONLY changed documents to Firestore (diff-based to preserve daily quota)
 async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise<boolean> {
-  if (!firestore) return false;
+  if (!isFirestoreAvailable()) return false;
   if (!forceAll && lastFirestoreWriteRetryAt > Date.now()) {
     hasPendingFirestoreSync = true;
     return false;
@@ -1494,8 +1635,6 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
   }
   isSavingToFirestore = true;
   try {
-    const batch = clientWriteBatch(firestore);
-    
     const presenceMap: Record<string, any> = {};
     for (const u of (db.users || [])) {
       if (u && u.id) {
@@ -1562,8 +1701,11 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
     ];
 
     const pendingHashes: Array<{ id: string; hash: string }> = [];
+    const restWrites: Array<{ id: string; fields: Record<string, any> }> = [];
     let nonPresenceWrites = 0;
     const nowMs = Date.now();
+    const useSdk = Boolean(firestore);
+    const batch = useSdk ? clientWriteBatch(firestore) : null;
 
     for (const d of docs) {
       if (d.data === null) continue;
@@ -1576,8 +1718,12 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
       if (!forceAll && lastFirestoreDocHashes[d.id] === hash) {
         continue;
       }
-      const ref = clientDoc(firestore, "gcap_database", d.id);
-      batch.set(ref, { data: cleaned });
+      if (useSdk && batch) {
+        const ref = clientDoc(firestore, "gcap_database", d.id);
+        batch.set(ref, { data: cleaned });
+      } else {
+        restWrites.push({ id: d.id, fields: { data: cleaned } });
+      }
       pendingHashes.push({ id: d.id, hash });
       if (d.id !== "presence") nonPresenceWrites++;
     }
@@ -1587,20 +1733,32 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
       return true;
     }
 
+    const metaIso = db.lastUpdated || new Date().toISOString();
     if (nonPresenceWrites > 0 || forceAll) {
-      const metaRef = clientDoc(firestore, "gcap_database", "metadata");
-      batch.set(metaRef, { lastUpdated: db.lastUpdated || new Date().toISOString() });
+      if (useSdk && batch) {
+        const metaRef = clientDoc(firestore, "gcap_database", "metadata");
+        batch.set(metaRef, { lastUpdated: metaIso });
+      } else {
+        restWrites.push({ id: "metadata", fields: { lastUpdated: metaIso } });
+      }
     }
 
-    await withFirestoreWriteTimeout(batch.commit(), 15000);
+    if (useSdk && batch) {
+      await withFirestoreWriteTimeout(batch.commit(), 15000);
+    } else {
+      await firestoreRestCommitDocs(restWrites);
+    }
     pendingHashes.forEach(({ id, hash }) => {
       lastFirestoreDocHashes[id] = hash;
       if (id === "presence") lastFirestorePresenceSyncTs = nowMs;
     });
+    if (nonPresenceWrites > 0 || forceAll) {
+      lastRemoteMetaSeen = metaIso;
+    }
     hasPendingFirestoreSync = false;
     isFirestoreQuotaExhausted = false;
     lastFirestoreWriteRetryAt = 0;
-    console.log(`[Firebase] Synced ${pendingHashes.length} changed doc(s) to Firestore cleanly.`);
+    console.log(`[Firebase] Synced ${pendingHashes.length} changed doc(s) to Firestore (${useSdk ? "sdk" : "rest"}) cleanly.`);
     return true;
   } catch (err) {
     const errMsg = String((err && (err as any).message) || err || "").toLowerCase();
@@ -1641,7 +1799,7 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
 
 // Function to load the DB from Firestore
 async function loadFromFirestore(): Promise<ServerDB | null> {
-  if (!firestore) return null;
+  if (!isFirestoreAvailable()) return null;
   try {
     const docs = [
       "users", "wallets", "investments", "transactions", "plans", "rules", 
@@ -1650,8 +1808,14 @@ async function loadFromFirestore(): Promise<ServerDB | null> {
     ];
     
     const snaps = await withFirestoreWriteTimeout(
-      Promise.all(docs.map(docId => getClientDoc(clientDoc(firestore, "gcap_database", docId)))),
-      12000
+      Promise.all(
+        docs.map((docId) =>
+          firestore
+            ? getClientDoc(clientDoc(firestore, "gcap_database", docId))
+            : firestoreRestGetDoc(docId)
+        )
+      ),
+      15000
     );
     const snapMap: Record<string, any> = {};
     docs.forEach((docId, index) => {
@@ -3846,7 +4010,7 @@ function saveDb(db: ServerDB, immediate: boolean = false, skipFirestore: boolean
     lastSyncedTimestamp = db.lastUpdated;
     
     // Write changed docs to Firebase Firestore for instant multi-device & install app sync
-    if (firestore && !skipFirestore) {
+    if (isFirestoreAvailable() && !skipFirestore) {
       if (isFirestoreQuotaExhausted) {
         hasPendingFirestoreSync = true;
       } else {
@@ -4436,7 +4600,8 @@ async function startServer() {
       app: "GCap Main Real-Time Database Server",
       timestamp: new Date().toISOString(),
       uptimeSec: Math.round(process.uptime()),
-      firestoreConnected: !!firestore,
+      firestoreConnected: isFirestoreAvailable(),
+      firestoreMode,
       firestoreConfigSource,
       ...(firestoreInitError ? { firestoreInitError } : {}),
       firestoreWritePaused: isFirestoreQuotaExhausted,
@@ -4449,7 +4614,7 @@ async function startServer() {
     try {
       const currentDb = ensureDb();
       const force = req.query?.force === "1" || (req.body && req.body.force === true);
-      if (firestore) {
+      if (isFirestoreAvailable()) {
         if (force) {
           isFirestoreQuotaExhausted = false;
           lastFirestoreWriteRetryAt = 0;
@@ -4458,10 +4623,11 @@ async function startServer() {
         return res.json({
           success: ok,
           firestoreConnected: true,
+          firestoreMode,
           firestoreWritePaused: isFirestoreQuotaExhausted,
           hasPendingFirestoreSync,
           message: ok
-            ? "Firebase Firestore live sync completed successfully!"
+            ? `Firebase Firestore live sync completed successfully (${firestoreMode})!`
             : isFirestoreQuotaExhausted
               ? "Firestore daily write quota is currently full; local live DB is active and queued to auto-sync on quota reset."
               : "Firestore write timed out or is temporarily unavailable; local live DB is active and will retry automatically.",
@@ -4473,6 +4639,7 @@ async function startServer() {
         return res.json({
           success: true,
           firestoreConnected: false,
+          firestoreMode,
           message: "Database active locally (Firestore offline/not initialized)",
           lastSyncedTimestamp: currentDb.lastUpdated,
         });
@@ -4486,13 +4653,20 @@ async function startServer() {
   // (sseClients and broadcastRealtimeEvent are defined at module scope)
 
   // Perform initial database synchronization from Firestore asynchronously (non-blocking)
-  if (firestore) {
-    (async () => {
-      try {
-        console.log("[Firebase] Performing initial startup database synchronization...");
-        const remoteDb = await loadFromFirestore();
-        if (remoteDb) {
-          // Merge any users and investments in local DB_FILE with remote Firestore data
+  let isFirestorePullRunning = false;
+  async function syncFromFirestoreNow(triggerReason: string = "startup") {
+    if (!isFirestoreAvailable() || isFirestorePullRunning) return;
+    isFirestorePullRunning = true;
+    try {
+      if (triggerReason === "startup") {
+        console.log(`[Firebase] Performing initial startup database synchronization (${firestoreMode})...`);
+      }
+      const remoteDb = await loadFromFirestore();
+      if (remoteDb) {
+        if (remoteDb.lastUpdated) {
+          lastRemoteMetaSeen = remoteDb.lastUpdated;
+        }
+        // Merge any users and investments in local DB_FILE with remote Firestore data
           let localUsers: StoredAccount[] = [];
           let localWallets: Record<string, any> = {};
           let localInvestments: any[] = [];
@@ -4718,12 +4892,37 @@ async function startServer() {
           // Skip redundant full Firestore rewrite on startup when remote was already authoritative
           saveDb(cleanedDb, true, !(!preferRemote && localLastUpdatedTs > remoteLastUpdatedTs + 2000));
           cachedServerDb = cleanedDb;
-          console.log(`[Firebase] Initial sync and clean complete. Synced database state updated to timestamp: ${lastSyncedTimestamp}`);
+          broadcastRealtimeEvent("state_changed", {
+            type: "FIRESTORE_SYNC",
+            timestamp: lastSyncedTimestamp,
+          });
+          console.log(`[Firebase] Sync (${triggerReason}/${firestoreMode}) complete. Timestamp: ${lastSyncedTimestamp}`);
         }
-      } catch (err) {
-        console.log("[Firebase] Startup sync error:", err);
-      }
-    })();
+    } catch (err) {
+      console.log(`[Firebase] Sync (${triggerReason}) error:`, err);
+    } finally {
+      isFirestorePullRunning = false;
+    }
+  }
+
+  if (isFirestoreAvailable()) {
+    syncFromFirestoreNow("startup").catch(() => {});
+
+    // When SDK onSnapshot is unavailable (e.g. REST fallback on production bundles), poll only the tiny metadata doc every 20s
+    if (firestoreMode === "rest") {
+      setInterval(async () => {
+        if (isSavingToFirestore || isFirestorePullRunning) return;
+        try {
+          const metaSnap = await firestoreRestGetDoc("metadata");
+          if (!metaSnap.exists()) return;
+          const remoteMeta = metaSnap.data()?.lastUpdated;
+          if (!remoteMeta) return;
+          if (remoteMeta !== lastRemoteMetaSeen && remoteMeta !== lastSyncedTimestamp) {
+            await syncFromFirestoreNow("rest_poll");
+          }
+        } catch {}
+      }, 20000);
+    }
   }
 
   // Cross-Cluster Peer-to-Peer Synchronization (keeps dev and preview/shared URLs aligned cleanly)
