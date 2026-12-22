@@ -766,6 +766,8 @@ let lastFirestorePresenceSyncTs = 0;
 
 // Firebase Firestore Integration Setup
 let firestore: any = null;
+let loadedFirebaseConfig: any = null;
+let lastFirestoreWriteRetryAt = 0;
 let lastSyncedTimestamp: string = "";
 let writeDebounceTimer: NodeJS.Timeout | null = null;
 
@@ -779,6 +781,7 @@ try {
   const configPath = candidateConfigPaths.find((p) => fs.existsSync(p)) || candidateConfigPaths[0];
   if (fs.existsSync(configPath)) {
     const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+    loadedFirebaseConfig = config;
     if (config.projectId) {
       let clientApp;
       if (getClientApps().length === 0) {
@@ -1395,12 +1398,48 @@ function withFirestoreWriteTimeout<T>(promise: Promise<T>, ms: number = 15000): 
   });
 }
 
+async function checkFirestoreWriteQuotaViaRest(): Promise<boolean> {
+  if (!loadedFirebaseConfig?.projectId || !loadedFirebaseConfig?.apiKey) return false;
+  try {
+    const targetDbId =
+      loadedFirebaseConfig.firestoreDatabaseId || "ai-studio-gcap-978eb8da-bbb3-4e61-9f93-28b174b28c91";
+    const url =
+      `https://firestore.googleapis.com/v1/projects/${loadedFirebaseConfig.projectId}` +
+      `/databases/${targetDbId}/documents/gcap_database/metadata` +
+      `?updateMask.fieldPaths=lastUpdated&key=${loadedFirebaseConfig.apiKey}`;
+    const res = await fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fields: { lastUpdated: { stringValue: new Date().toISOString() } },
+      }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.status === 429) return true;
+    if (!res.ok) {
+      const body = (await res.text().catch(() => "")).toLowerCase();
+      return (
+        body.includes("resource_exhausted") ||
+        body.includes("free daily write units") ||
+        body.includes("quota limit exceeded")
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 // Function to save ONLY changed documents to Firestore (diff-based to preserve daily quota)
 async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise<boolean> {
   if (!firestore) return false;
+  if (!forceAll && lastFirestoreWriteRetryAt > Date.now()) {
+    hasPendingFirestoreSync = true;
+    return false;
+  }
   if (isFirestoreQuotaExhausted && !forceAll) {
-    // Retry every 15 minutes (900000 ms) so pending changes flush quickly when daily quota resets
-    if (Date.now() - quotaExhaustedTime > 900000) {
+    // Retry every 30 minutes (1800000 ms) so pending changes flush cleanly when daily quota resets
+    if (Date.now() - quotaExhaustedTime > 1800000) {
       isFirestoreQuotaExhausted = false;
       console.log("[Firebase] Quota cooling period over. Retrying Firestore connection...");
     } else {
@@ -1519,31 +1558,42 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
     });
     hasPendingFirestoreSync = false;
     isFirestoreQuotaExhausted = false;
+    lastFirestoreWriteRetryAt = 0;
     console.log(`[Firebase] Synced ${pendingHashes.length} changed doc(s) to Firestore cleanly.`);
     return true;
   } catch (err) {
-    const errMsg = String(err && (err as any).message || err || "").toLowerCase();
+    const errMsg = String((err && (err as any).message) || err || "").toLowerCase();
     hasPendingFirestoreSync = true;
-    if (
+    let isQuotaError =
       errMsg.includes("resource_exhausted") ||
       errMsg.includes("resource-exhausted") ||
       errMsg.includes("quota exceeded") ||
       errMsg.includes("free daily write units") ||
-      (errMsg.includes("429") && errMsg.includes("quota"))
-    ) {
+      (errMsg.includes("429") && errMsg.includes("quota"));
+
+    if (!isQuotaError && errMsg.includes("timeout")) {
+      // Firebase SDK retries HTTP 429 silently until timeout; confirm via fast REST probe
+      isQuotaError = await checkFirestoreWriteQuotaViaRest();
+    }
+
+    if (isQuotaError) {
       isFirestoreQuotaExhausted = true;
       quotaExhaustedTime = Date.now();
-      console.log("[Firebase Warning] Firestore daily write quota limit reached. Pending changes queued for auto-sync when quota resets.");
+      lastFirestoreWriteRetryAt = Date.now() + 1800000;
+      console.log("[Firebase] Daily free-tier write quota reached. Pending changes queued for auto-sync when quota resets.");
     } else {
-      console.log("[Firebase] Error saving to Firestore:", err);
+      lastFirestoreWriteRetryAt = Date.now() + 120000;
+      console.log("[Firebase] Write delayed; pending changes queued for automatic background retry.");
     }
     return false;
   } finally {
     isSavingToFirestore = false;
-    if (queuedFirestoreSaveDb) {
+    if (queuedFirestoreSaveDb && !isFirestoreQuotaExhausted && lastFirestoreWriteRetryAt <= Date.now()) {
       const nextDb = queuedFirestoreSaveDb;
       queuedFirestoreSaveDb = null;
       setTimeout(() => { saveToFirestore(nextDb).catch(() => {}); }, 150);
+    } else {
+      queuedFirestoreSaveDb = null;
     }
   }
 }
@@ -4357,7 +4407,10 @@ async function startServer() {
       const currentDb = ensureDb();
       const force = req.query?.force === "1" || (req.body && req.body.force === true);
       if (firestore) {
-        isFirestoreQuotaExhausted = false;
+        if (force) {
+          isFirestoreQuotaExhausted = false;
+          lastFirestoreWriteRetryAt = 0;
+        }
         const ok = await saveToFirestore(currentDb, Boolean(force));
         return res.json({
           success: ok,
@@ -8865,7 +8918,12 @@ async function startServer() {
 
   // Periodic background flush to Firestore when daily quota resets or pending diff exists
   setInterval(() => {
-    if (firestore && hasPendingFirestoreSync && (!isFirestoreQuotaExhausted || Date.now() - quotaExhaustedTime > 900000)) {
+    if (
+      firestore &&
+      hasPendingFirestoreSync &&
+      lastFirestoreWriteRetryAt <= Date.now() &&
+      (!isFirestoreQuotaExhausted || Date.now() - quotaExhaustedTime > 1800000)
+    ) {
       try {
         const db = ensureDb();
         saveToFirestore(db).catch(() => {});

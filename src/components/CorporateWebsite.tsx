@@ -47,6 +47,7 @@ import {
   Film,
   Tv,
   BookOpen,
+  Handshake,
 } from 'lucide-react';
 import { CompanyProfile, InvestmentPlan, Language, AppRules } from '../types';
 import { DEFAULT_COMPANY_PROFILE } from '../utils/companyStorage';
@@ -58,8 +59,9 @@ import { downloadMp4WithProgress } from '../utils/downloadVideo';
 import { YouTubeNativeActionBar } from './YouTubeNativeActionBar';
 import { RoiCalculator } from './RoiCalculator';
 import { GCapEbookReader } from './GCapEbookReader';
+import { BusinessPartnersPage } from './BusinessPartnersPage';
 
-export type WebTabId = 'home' | 'about' | 'plans' | 'calculator' | 'legal' | 'contact' | 'ebook';
+export type WebTabId = 'home' | 'about' | 'plans' | 'calculator' | 'legal' | 'partners' | 'contact' | 'ebook';
 
 interface CorporateWebsiteProps {
   companyProfile?: CompanyProfile;
@@ -171,7 +173,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab')?.toLowerCase() || params.get('page')?.toLowerCase();
-      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'contact' || tab === 'ebook') {
+      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'partners' || tab === 'contact' || tab === 'ebook') {
         return tab as WebTabId;
       }
     }
@@ -197,7 +199,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     const handlePop = () => {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab')?.toLowerCase() || params.get('page')?.toLowerCase();
-      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'contact' || tab === 'ebook') {
+      if (tab === 'about' || tab === 'plans' || tab === 'calculator' || tab === 'legal' || tab === 'partners' || tab === 'contact' || tab === 'ebook') {
         setActiveTab(tab as WebTabId);
       } else {
         setActiveTab('home');
@@ -257,6 +259,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     { id: 'plans', labelHi: '📈 निवेश योजनाएं', labelEn: '📈 Investment Schemes', icon: TrendingUp, descHi: '641D व 365D अवधि', descEn: '641D & 365D Plans' },
     { id: 'calculator', labelHi: '🧮 रिटर्न कैलकुलेटर', labelEn: '🧮 Yield Calculator', icon: Calculator, descHi: 'लाइव लाभ की गणना', descEn: 'Calculate Returns' },
     { id: 'legal', labelHi: '📜 वैधानिक वॉल्ट (MCA)', labelEn: '📜 Legal & MCA', icon: ShieldCheck, descHi: 'MCA व DPIIT सर्टिफिकेट', descEn: 'Govt Certificates' },
+    { id: 'partners', labelHi: '🤝 बिज़नेस एसोसिएट', labelEn: '🤝 Business Associates', icon: Handshake, descHi: 'AyurveCare व सहयोगी', descEn: 'AyurveCare & Associates' },
     { id: 'ebook', labelHi: '📘 कॉरपोरेट ई-बुक (PDF)', labelEn: '📘 Corporate E-Book', icon: BookOpen, descHi: 'आधिकारिक प्रोस्पेक्टस', descEn: 'Live Prospectus' },
     { id: 'contact', labelHi: '📞 संपर्क व सहायता', labelEn: '📞 Contact Us', icon: Phone, descHi: 'सासाराम ऑफिस व हेल्प', descEn: 'Office & Helpline' },
   ];
@@ -458,7 +461,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {tabsConfig.map((tab) => {
                   const isActive = activeTab === tab.id;
                   const IconComp = tab.icon;
@@ -1658,6 +1661,16 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
             />
           </div>
         )}
+        {/* ========================================================================= */}
+        {/* TAB 8: 🤝 Business Associates (AyurveCare) */}
+        {/* ========================================================================= */}
+        {activeTab === 'partners' && (
+          <BusinessPartnersPage
+            language={lang}
+            companyName={activeProfile.companyName || activeProfile.tradeName || 'GCap OPC Private Limited'}
+            onOpenContact={() => handleTabChange('contact')}
+          />
+        )}
       </main>
 
       {/* 5. MULTI-PAGE CORPORATE FOOTER */}
@@ -1703,7 +1716,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 onClick={() => handleTabChange(t.id)}
                 className={`cursor-pointer hover:text-amber-400 transition-colors ${activeTab === t.id ? 'text-amber-400 font-bold' : 'text-slate-400'}`}
               >
-                {isHi ? t.labelHi.split(' ')[1] : t.labelEn.split(' ')[1]}
+                {isHi ? t.labelHi.replace(/^[^\s]+\s*/, '') : t.labelEn.replace(/^[^\s]+\s*/, '')}
               </button>
             ))}
           </div>
