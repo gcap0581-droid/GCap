@@ -773,6 +773,7 @@ let firestoreInitError: string | null = null;
 let lastFirestoreWriteRetryAt = 0;
 let lastSyncedTimestamp: string = "";
 let lastRemoteMetaSeen: string = "";
+let hasCompletedInitialFirestoreSync: boolean = false;
 let writeDebounceTimer: NodeJS.Timeout | null = null;
 
 function isFirestoreAvailable(): boolean {
@@ -1284,10 +1285,11 @@ try {
                       const incCp = Number(incW.cpBalance || 0) + Number(incW.cashBalance || 0);
                       const curCpTs = Number(curW.cpUpdatedAt || curW.updatedAt || 0);
                       const incCpTs = Number(incW.cpUpdatedAt || incW.updatedAt || 0);
+                      const incIsStaleZero = incCp === 0 && curCp > 0 && incCpTs <= curCpTs;
                       const shouldTakeInc =
-                        isRemoteNewer ||
                         incCpTs > curCpTs ||
-                        (incCpTs === curCpTs && curCp === 0 && incCp > 0);
+                        (incCpTs === curCpTs && curCp === 0 && incCp > 0) ||
+                        (isRemoteNewer && !incIsStaleZero && incCpTs === curCpTs);
                       if (shouldTakeInc) {
                         const nextW = { ...curW, ...incW };
                         if (JSON.stringify(curW) !== JSON.stringify(nextW)) {
@@ -1615,6 +1617,10 @@ async function firestoreRestCommitDocs(writes: Array<{ id: string; fields: Recor
 // Function to save ONLY changed documents to Firestore (diff-based to preserve daily quota)
 async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise<boolean> {
   if (!isFirestoreAvailable()) return false;
+  if (!forceAll && !hasCompletedInitialFirestoreSync) {
+    hasPendingFirestoreSync = true;
+    return false;
+  }
   if (!forceAll && lastFirestoreWriteRetryAt > Date.now()) {
     hasPendingFirestoreSync = true;
     return false;
@@ -4889,6 +4895,7 @@ async function startServer() {
           cachedServerDb = null;
           const cleanedDb = ensureDb();
           lastSyncedTimestamp = cleanedDb.lastUpdated || new Date().toISOString();
+          hasCompletedInitialFirestoreSync = true;
           // Skip redundant full Firestore rewrite on startup when remote was already authoritative
           saveDb(cleanedDb, true, !(!preferRemote && localLastUpdatedTs > remoteLastUpdatedTs + 2000));
           cachedServerDb = cleanedDb;
@@ -4897,6 +4904,8 @@ async function startServer() {
             timestamp: lastSyncedTimestamp,
           });
           console.log(`[Firebase] Sync (${triggerReason}/${firestoreMode}) complete. Timestamp: ${lastSyncedTimestamp}`);
+        } else {
+          hasCompletedInitialFirestoreSync = true;
         }
     } catch (err) {
       console.log(`[Firebase] Sync (${triggerReason}) error:`, err);
