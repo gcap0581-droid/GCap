@@ -620,7 +620,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   royaltyEarned: Math.round(((prev.royaltyEarned || 0) + delta.royaltyEarnedDelta) * 100) / 100,
                 };
                 setStoredWallet(updatedWallet, currentUser.id);
-                apiUpdateWallet(currentUser.id, updatedWallet).catch(console.log);
+                // Earnings are persisted via apiUpdateInvestment/apiCreateTransaction; never push full stale wallet from cycle tick
                 return updatedWallet;
               });
             }
@@ -4124,7 +4124,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 royaltyEarned: Math.round(((prev.royaltyEarned || 0) + delta.royaltyEarnedDelta) * 100) / 100,
               };
               setStoredWallet(updatedWallet, currentUser.id);
-              apiUpdateWallet(currentUser.id, updatedWallet).catch(console.log);
+              // Earnings are persisted via apiUpdateInvestment/apiCreateTransaction; never push full stale wallet from cycle tick
               return updatedWallet;
             });
 
@@ -4302,10 +4302,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         royaltyEarned: isRoyaltyInv ? (prev.royaltyEarned || 0) + cyclePayout : (prev.royaltyEarned || 0),
       };
       setStoredWallet(updatedWallet);
-      if (currentUser) {
-        apiUpdateWallet(currentUser.id, updatedWallet).catch(console.log);
-        saveWalletsToFirestore({ [currentUser.id]: updatedWallet }).catch(console.log);
-      }
+      // Earnings are persisted via apiUpdateInvestment/apiCreateTransaction; never push full stale wallet from cycle tick
       return updatedWallet;
     });
 

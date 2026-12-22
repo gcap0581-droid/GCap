@@ -6774,15 +6774,29 @@ async function startServer() {
     const prevWallet = getBestUserWallet(db, cleanId, user);
     const nowTs = Date.now();
     const prevCp = Number(prevWallet?.cpBalance || 0) + Number(prevWallet?.cashBalance || 0);
-    const nextCp = Number(wallet.cpBalance ?? prevWallet?.cpBalance ?? 0) + Number(wallet.cashBalance ?? prevWallet?.cashBalance ?? 0);
+    const rawNextCp = Number(wallet.cpBalance ?? prevWallet?.cpBalance ?? 0) + Number(wallet.cashBalance ?? prevWallet?.cashBalance ?? 0);
+    const prevCpTs = Number(prevWallet?.cpUpdatedAt || 0);
+    const incomingCpTs = Number(wallet.cpUpdatedAt || 0);
+    const staleZeroOverwrite = prevCp > 0 && rawNextCp === 0 && incomingCpTs <= prevCpTs;
+    const safeWallet = staleZeroOverwrite
+      ? {
+          ...wallet,
+          cpBalance: prevWallet.cpBalance,
+          cashBalance: prevWallet.cashBalance,
+          earningCpBalance: prevWallet.earningCpBalance,
+          royaltyCpBalance: prevWallet.royaltyCpBalance,
+          cpUpdatedAt: prevWallet.cpUpdatedAt || prevCpTs,
+        }
+      : wallet;
+    const nextCp = Number(safeWallet.cpBalance ?? prevWallet?.cpBalance ?? 0) + Number(safeWallet.cashBalance ?? prevWallet?.cashBalance ?? 0);
     const cpChanged = Math.abs(nextCp - prevCp) > 0.001;
     const updated: Wallet = {
       ...DEFAULT_WALLET,
-      ...wallet,
-      updatedAt: typeof wallet.updatedAt === "number" && wallet.updatedAt > 0 ? wallet.updatedAt : nowTs,
+      ...safeWallet,
+      updatedAt: typeof safeWallet.updatedAt === "number" && safeWallet.updatedAt > 0 ? safeWallet.updatedAt : nowTs,
       cpUpdatedAt: cpChanged
-        ? (typeof wallet.cpUpdatedAt === "number" && wallet.cpUpdatedAt > 0 ? wallet.cpUpdatedAt : nowTs)
-        : (typeof wallet.cpUpdatedAt === "number" && wallet.cpUpdatedAt > 0 ? wallet.cpUpdatedAt : (prevWallet?.cpUpdatedAt || nowTs)),
+        ? (typeof safeWallet.cpUpdatedAt === "number" && safeWallet.cpUpdatedAt > 0 ? safeWallet.cpUpdatedAt : nowTs)
+        : (typeof safeWallet.cpUpdatedAt === "number" && safeWallet.cpUpdatedAt > 0 ? safeWallet.cpUpdatedAt : (prevWallet?.cpUpdatedAt || nowTs)),
     };
     const keysToSave = getAllUserWalletKeys(db, cleanId, user);
 

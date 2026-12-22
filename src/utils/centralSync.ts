@@ -1347,7 +1347,18 @@ export async function apiAdminAdjustUserWallet(
     const existing = getWalletForUser(userId, currentWallets, fs?.users || []);
 
     const nowTs = Date.now();
-    const finalWallet: Wallet = { ...existing, ...wallet, updatedAt: nowTs, cpUpdatedAt: nowTs };
+    const hasExplicitAdj = Boolean(adjustment && typeof adjustment.amount === 'number' && adjustment.amount !== 0);
+    const hasExplicitCpChange =
+      typeof wallet?.cpBalance === 'number' &&
+      Math.abs(wallet.cpBalance - Number(existing.cpBalance || 0)) > 0.001;
+    const finalWallet: Wallet = {
+      ...existing,
+      ...wallet,
+      updatedAt: nowTs,
+      cpUpdatedAt: (hasExplicitAdj || hasExplicitCpChange)
+        ? nowTs
+        : (wallet?.cpUpdatedAt || existing.cpUpdatedAt || 0),
+    };
     let updatedTreasury = fs?.treasury;
     
     // Calculate net transfer to user and update treasury accordingly
@@ -1465,11 +1476,29 @@ export async function apiUpdateWallet(
   const nowTs = Date.now();
   const prevCp = Number(prevW?.cpBalance || 0) + Number(prevW?.cashBalance || 0);
   const nextCp = Number(rawWallet.cpBalance || 0) + Number(rawWallet.cashBalance || 0);
-  const cpChanged = Math.abs(nextCp - prevCp) > 0.001;
+  const prevCpTs = Number(prevW?.cpUpdatedAt || 0);
+  const rawCpTs = Number(rawWallet.cpUpdatedAt || 0);
+  const looksLikeStaleZeroOverwrite = prevCp > 0 && nextCp === 0 && rawCpTs <= prevCpTs;
+  const safeRawWallet: Wallet = looksLikeStaleZeroOverwrite
+    ? {
+        ...rawWallet,
+        cpBalance: prevW?.cpBalance ?? rawWallet.cpBalance,
+        cashBalance: prevW?.cashBalance ?? rawWallet.cashBalance,
+        earningCpBalance: prevW?.earningCpBalance ?? rawWallet.earningCpBalance,
+        royaltyCpBalance: prevW?.royaltyCpBalance ?? rawWallet.royaltyCpBalance,
+      }
+    : rawWallet;
+  const safeNextCp = Number(safeRawWallet.cpBalance || 0) + Number(safeRawWallet.cashBalance || 0);
+  const cpChanged = Boolean(prevW) && Math.abs(safeNextCp - prevCp) > 0.001;
+  const resolvedCpUpdatedAt = cpChanged
+    ? nowTs
+    : (safeRawWallet.cpUpdatedAt || prevW?.cpUpdatedAt || undefined);
   const wallet: Wallet = {
-    ...rawWallet,
+    ...safeRawWallet,
     updatedAt: nowTs,
-    cpUpdatedAt: cpChanged ? nowTs : (rawWallet.cpUpdatedAt || prevW?.cpUpdatedAt || nowTs),
+    ...(typeof resolvedCpUpdatedAt === 'number' && resolvedCpUpdatedAt > 0
+      ? { cpUpdatedAt: resolvedCpUpdatedAt }
+      : {}),
   };
 
   const [apiSettled, fsSettled] = await Promise.allSettled([
@@ -1480,7 +1509,22 @@ export async function apiUpdateWallet(
     }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
     (async () => {
       const fs = await fetchFullFirestoreState();
-      const updatedWallets = updateWalletForUserInMap(userId, fs?.wallets || {}, fs?.users || [], wallet);
+      const fsWallets = fs?.wallets || {};
+      const fsPrev = getWalletForUser(userId, fsWallets, fs?.users || []);
+      const fsPrevCp = Number(fsPrev?.cpBalance || 0) + Number(fsPrev?.cashBalance || 0);
+      const fsPrevCpTs = Number(fsPrev?.cpUpdatedAt || 0);
+      const wToSave: Wallet =
+        fsPrevCp > 0 && safeNextCp === 0 && rawCpTs <= fsPrevCpTs
+          ? {
+              ...wallet,
+              cpBalance: fsPrev.cpBalance,
+              cashBalance: fsPrev.cashBalance,
+              earningCpBalance: fsPrev.earningCpBalance,
+              royaltyCpBalance: fsPrev.royaltyCpBalance,
+              cpUpdatedAt: fsPrev.cpUpdatedAt || wallet.cpUpdatedAt,
+            }
+          : wallet;
+      const updatedWallets = updateWalletForUserInMap(userId, fsWallets, fs?.users || [], wToSave);
       await saveWalletsToFirestore(updatedWallets);
       return true;
     })(),

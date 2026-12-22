@@ -1184,7 +1184,37 @@ export async function saveWalletsToFirestore(wallets: Record<string, Wallet>): P
       remoteWallets = { ...fetched, ...remoteWallets };
     }
   }
-  const mergedWallets = { ...remoteWallets, ...wallets };
+  const mergedWallets: Record<string, Wallet> = { ...remoteWallets };
+  for (const [k, incRaw] of Object.entries(wallets || {})) {
+    if (!incRaw || typeof incRaw !== 'object') continue;
+    const prevW = remoteWallets[k];
+    if (!prevW) {
+      mergedWallets[k] = incRaw;
+      continue;
+    }
+    const prevCp = Number(prevW.cpBalance || 0) + Number(prevW.cashBalance || 0);
+    const incCp = Number(incRaw.cpBalance || 0) + Number(incRaw.cashBalance || 0);
+    const prevCpTs = Number(prevW.cpUpdatedAt || 0);
+    const incCpTs = Number(incRaw.cpUpdatedAt || 0);
+    if (prevCp > 0 && incCp === 0 && incCpTs <= prevCpTs) {
+      mergedWallets[k] = {
+        ...prevW,
+        ...incRaw,
+        cpBalance: prevW.cpBalance,
+        cashBalance: prevW.cashBalance,
+        earningCpBalance: prevW.earningCpBalance,
+        royaltyCpBalance: prevW.royaltyCpBalance,
+        cpUpdatedAt: prevW.cpUpdatedAt || prevCpTs,
+      };
+    } else if (prevCpTs > 0 && incCpTs > 0 && incCpTs < prevCpTs) {
+      mergedWallets[k] = {
+        ...incRaw,
+        ...prevW,
+      };
+    } else {
+      mergedWallets[k] = { ...prevW, ...incRaw };
+    }
+  }
   return await saveDocToFirestore('wallets', mergedWallets);
 }
 
