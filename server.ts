@@ -10,7 +10,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { GoogleGenAI, LiveServerMessage, Modality, ThinkingLevel } from "@google/genai";
 import { WebSocketServer, WebSocket } from "ws";
 import { initializeApp as initializeClientApp, getApps as getClientApps } from "firebase/app";
-import { initializeFirestore as clientInitializeFirestore, doc as clientDoc, getDoc as getClientDoc, setDoc as setClientDoc, writeBatch as clientWriteBatch, onSnapshot as clientOnSnapshot, setLogLevel, collection as clientCollection } from "firebase/firestore";
+import { initializeFirestore as clientInitializeFirestore, getFirestore as clientGetFirestore, doc as clientDoc, getDoc as getClientDoc, setDoc as setClientDoc, writeBatch as clientWriteBatch, onSnapshot as clientOnSnapshot, setLogLevel, collection as clientCollection } from "firebase/firestore";
 
 // Initialize Gemini globally
 const genAI = new GoogleGenAI({
@@ -767,9 +767,22 @@ let lastFirestorePresenceSyncTs = 0;
 // Firebase Firestore Integration Setup
 let firestore: any = null;
 let loadedFirebaseConfig: any = null;
+let firestoreConfigSource: string = "none";
+let firestoreInitError: string | null = null;
 let lastFirestoreWriteRetryAt = 0;
 let lastSyncedTimestamp: string = "";
 let writeDebounceTimer: NodeJS.Timeout | null = null;
+
+// Public Firebase Web SDK configuration fallback (scoped browser config, identical to frontend bundle)
+const FALLBACK_PUBLIC_FIREBASE_CONFIG = {
+  projectId: "gen-lang-client-0701775599",
+  appId: "1:860344681027:web:0ed1d7850cc0bdf53f4af6",
+  apiKey: "AIzaSyCPC8BiUQGE-rMYSe6icy8F9UBt7mp_uaQ",
+  authDomain: "gen-lang-client-0701775599.firebaseapp.com",
+  firestoreDatabaseId: "ai-studio-gcap-978eb8da-bbb3-4e61-9f93-28b174b28c91",
+  storageBucket: "gen-lang-client-0701775599.firebasestorage.app",
+  messagingSenderId: "860344681027",
+};
 
 try {
   const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -777,23 +790,50 @@ try {
     path.join(process.cwd(), "firebase-applet-config.json"),
     path.resolve(scriptDir, "firebase-applet-config.json"),
     path.resolve(scriptDir, "..", "firebase-applet-config.json"),
+    path.resolve(process.cwd(), "..", "firebase-applet-config.json"),
+    path.join(process.cwd(), "dist", "firebase-applet-config.json"),
   ];
-  const configPath = candidateConfigPaths.find((p) => fs.existsSync(p)) || candidateConfigPaths[0];
-  if (fs.existsSync(configPath)) {
-    const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+  let config: any = null;
+  const configPath = candidateConfigPaths.find((p) => fs.existsSync(p));
+  if (configPath) {
+    config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+    firestoreConfigSource = "file";
+  } else if (process.env.FIREBASE_APPLET_CONFIG) {
+    config = JSON.parse(process.env.FIREBASE_APPLET_CONFIG);
+    firestoreConfigSource = "env_json";
+  } else if (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID) {
+    config = {
+      projectId: process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID,
+      apiKey: process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || FALLBACK_PUBLIC_FIREBASE_CONFIG.apiKey,
+      authDomain: process.env.FIREBASE_AUTH_DOMAIN || process.env.VITE_FIREBASE_AUTH_DOMAIN || FALLBACK_PUBLIC_FIREBASE_CONFIG.authDomain,
+      firestoreDatabaseId: process.env.FIREBASE_DATABASE_ID || process.env.VITE_FIREBASE_DATABASE_ID || FALLBACK_PUBLIC_FIREBASE_CONFIG.firestoreDatabaseId,
+      storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || FALLBACK_PUBLIC_FIREBASE_CONFIG.storageBucket,
+      messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || FALLBACK_PUBLIC_FIREBASE_CONFIG.messagingSenderId,
+      appId: process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID || FALLBACK_PUBLIC_FIREBASE_CONFIG.appId,
+    };
+    firestoreConfigSource = "env_vars";
+  } else {
+    config = FALLBACK_PUBLIC_FIREBASE_CONFIG;
+    firestoreConfigSource = "embedded_public_config";
+  }
+
+  if (config && config.projectId) {
     loadedFirebaseConfig = config;
-    if (config.projectId) {
-      let clientApp;
-      if (getClientApps().length === 0) {
-        clientApp = initializeClientApp(config);
-      } else {
-        clientApp = getClientApps()[0];
-      }
-      const targetDbId = config.firestoreDatabaseId || "ai-studio-gcap-978eb8da-bbb3-4e61-9f93-28b174b28c91";
+    let clientApp;
+    if (getClientApps().length === 0) {
+      clientApp = initializeClientApp(config);
+    } else {
+      clientApp = getClientApps()[0];
+    }
+    const targetDbId = config.firestoreDatabaseId || "ai-studio-gcap-978eb8da-bbb3-4e61-9f93-28b174b28c91";
+    try {
       firestore = clientInitializeFirestore(clientApp, {
         experimentalForceLongPolling: true,
       }, targetDbId);
-      console.log(`[Firebase] Successfully initialized Firestore Client with database ID: ${targetDbId}`);
+    } catch {
+      firestore = clientGetFirestore(clientApp, targetDbId);
+    }
+    console.log(`[Firebase] Successfully initialized Firestore Client (${firestoreConfigSource}) with database ID: ${targetDbId}`);
 
       // Server-side real-time Firestore listener to sync live updates from other devices/instances instantly
       try {
@@ -1331,11 +1371,12 @@ try {
       } catch (listenerErr) {
         console.log("[Firebase Server Listener] Could not attach server snapshot listener:", listenerErr);
       }
-    }
   } else {
-    console.log("[Firebase] No firebase-applet-config.json found.");
+    firestoreInitError = "Missing Firebase projectId";
+    console.log("[Firebase] No valid Firebase configuration found.");
   }
-} catch (err) {
+} catch (err: any) {
+  firestoreInitError = err?.message || String(err);
   console.log("[Firebase] Error initializing Firestore Client:", err);
 }
 
@@ -4396,6 +4437,8 @@ async function startServer() {
       timestamp: new Date().toISOString(),
       uptimeSec: Math.round(process.uptime()),
       firestoreConnected: !!firestore,
+      firestoreConfigSource,
+      ...(firestoreInitError ? { firestoreInitError } : {}),
       firestoreWritePaused: isFirestoreQuotaExhausted,
       hasPendingFirestoreSync,
     });
