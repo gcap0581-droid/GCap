@@ -3128,6 +3128,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       const cpCredited = swapAmount > 0 ? Math.round(swapAmount * 100) / 100 : Math.round(gpAmount * gpToCpRate * 100) / 100;
       finalGpAmount = gpAmount;
 
+      const actionTs = Date.now();
       updatedWallet = {
         ...wallet,
         totalEarned: gpSource === 'EARNING'
@@ -3145,6 +3146,8 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         royaltyCpBalance: gpSource === 'ROYALTY'
           ? Math.round(((wallet.royaltyCpBalance || 0) + cpCredited) * 100) / 100
           : (wallet.royaltyCpBalance || 0),
+        updatedAt: actionTs,
+        cpUpdatedAt: actionTs,
       };
 
       newTx = {
@@ -3172,11 +3175,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       const cpCredited = swapAmount > 0 ? Math.round(swapAmount * 100) / 100 : Math.round(gpAmount * gpToCpRate * 100) / 100;
       finalGpAmount = gpAmount;
 
+      const actionTs = Date.now();
       updatedWallet = {
         ...wallet,
         gpBalance: Math.max(0, Math.round(((wallet.gpBalance || 0) - gpAmount) * 100) / 100),
         cpBalance: Math.round(((wallet.cpBalance || 0) + (wallet.cashBalance || 0) + cpCredited) * 100) / 100,
         cashBalance: 0,
+        updatedAt: actionTs,
+        cpUpdatedAt: actionTs,
       };
 
       newTx = {
@@ -3203,12 +3209,15 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       finalGpAmount = gpAmount > 0 ? gpAmount : Math.round(swapAmount * gpRate * 100) / 100;
       const nextCpBalance = Math.max(0, Math.round((totalCp - swapAmount) * 100) / 100);
 
+      const actionTs = Date.now();
       updatedWallet = {
         ...wallet,
         cpBalance: nextCpBalance,
         earningCpBalance: Math.min(nextCpBalance, Math.max(0, wallet.earningCpBalance ?? 0)),
         cashBalance: 0,
         gpBalance: Math.round(((wallet.gpBalance || 0) + finalGpAmount) * 100) / 100,
+        updatedAt: actionTs,
+        cpUpdatedAt: actionTs,
       };
 
       newTx = {
@@ -3237,8 +3246,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     setStoredTransactions(updatedTxns);
 
     if (currentUser?.id) {
-      apiCreateTransaction(newTx, currentUser.id, updatedWallet).catch(console.log);
-      apiUpdateWallet(updatedWallet, currentUser.id).catch(console.log);
+      apiCreateTransaction(newTx, currentUser.id, updatedWallet)
+        .then(() => apiUpdateWallet(updatedWallet, currentUser.id))
+        .catch(console.log);
     }
 
     if (direction === 'GP_TO_CP') {
@@ -3457,6 +3467,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     // Deduct GP for plan purchase (Rule 3)
     newGpBalance = Math.max(0, Math.round((newGpBalance - amount) * 100) / 100);
 
+    const now = Date.now();
     const updatedWallet: Wallet = {
       ...wallet,
       cpBalance: newCpBalance,
@@ -3464,9 +3475,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       cashBalance: 0,
       gpBalance: newGpBalance,
       totalInvested: wallet.totalInvested + amount,
+      updatedAt: now,
+      ...(autoSwappedCash > 0 ? { cpUpdatedAt: now } : {}),
     };
-
-    const now = Date.now();
     const lockedUntil = has6hCycle ? now + 24 * 3600 * 1000 : now;
     const cycleReturn = has6hCycle ? (amount * (plan.dailyRoiPercent / 4)) / 100 : 0;
 
@@ -3583,9 +3594,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     setStoredTransactions(updatedTxns);
 
     if (currentUser?.id) {
-      apiCreateInvestment(newInvestment, currentUser.id, updatedWallet).catch(console.log);
-      newTxns.forEach((tx) => apiCreateTransaction(tx, currentUser.id, updatedWallet).catch(console.log));
-      apiUpdateWallet(updatedWallet, currentUser.id).catch(console.log);
+      apiCreateInvestment(newInvestment, currentUser.id, updatedWallet)
+        .then(async () => {
+          for (const tx of newTxns) {
+            await apiCreateTransaction(tx, currentUser.id, updatedWallet).catch(console.log);
+          }
+          await apiUpdateWallet(updatedWallet, currentUser.id).catch(console.log);
+        })
+        .catch(console.log);
     }
 
     // Trigger Personalized Audio Voice Announcement

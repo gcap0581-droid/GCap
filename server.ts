@@ -773,6 +773,7 @@ let firestoreInitError: string | null = null;
 let lastFirestoreWriteRetryAt = 0;
 let lastSyncedTimestamp: string = "";
 let lastRemoteMetaSeen: string = "";
+let lastRemoteMetaUpdateTime: string = "";
 let hasCompletedInitialFirestoreSync: boolean = false;
 let writeDebounceTimer: NodeJS.Timeout | null = null;
 
@@ -848,13 +849,13 @@ try {
         const colRef = clientCollection(firestore, "gcap_database");
         let isFirstServerSnapshot = true;
         clientOnSnapshot(colRef, (snapshot: any) => {
-          if (snapshot?.metadata?.hasPendingWrites) {
-            return; // Ignore local write echoes from server's own saveToFirestore calls
-          }
           if (!snapshot.empty) {
             const changedDocs = isFirstServerSnapshot
-              ? snapshot.docs
-              : snapshot.docChanges().filter((c: any) => c.type !== "removed").map((c: any) => c.doc);
+              ? snapshot.docs.filter((d: any) => !d?.metadata?.hasPendingWrites)
+              : snapshot
+                  .docChanges()
+                  .filter((c: any) => c.type !== "removed" && !c.doc?.metadata?.hasPendingWrites)
+                  .map((c: any) => c.doc);
             isFirstServerSnapshot = false;
             if (!changedDocs || changedDocs.length === 0) {
               return;
@@ -1094,6 +1095,7 @@ try {
                     if (!prevInvRaw) {
                       invMap.set(fixedInv.id, fixedInv);
                       financialChanged = true;
+                      changedDocTypes.add("investments");
                       changed = true;
                     } else {
                       const prevInv = clampPostResetInvestmentServer(prevInvRaw, db.rules);
@@ -1105,6 +1107,7 @@ try {
                       if (incReset && !prevReset) {
                         invMap.set(fixedInv.id, clampPostResetInvestmentServer({ ...prevInv, ...fixedInv }, db.rules));
                         financialChanged = true;
+                        changedDocTypes.add("investments");
                         changed = true;
                         return;
                       }
@@ -1123,6 +1126,7 @@ try {
                       if (JSON.stringify(prevInvRaw) !== JSON.stringify(nextInv)) {
                         invMap.set(fixedInv.id, nextInv);
                         financialChanged = true;
+                        changedDocTypes.add("investments");
                         changed = true;
                       }
                     }
@@ -1149,6 +1153,7 @@ try {
                       txnMap.set(fixedT.id, fixedT);
                       financialChanged = true;
                       txnsChanged = true;
+                      changedDocTypes.add("transactions");
                       changed = true;
                     } else {
                       const prevFinal = prevT.status === "SUCCESS" || prevT.status === "REJECTED" || prevT.status === "FAILED";
@@ -1554,7 +1559,7 @@ function fromFirestoreRestValue(v: any): any {
   return null;
 }
 
-async function firestoreRestGetDoc(docId: string): Promise<{ exists: () => boolean; data: () => any }> {
+async function firestoreRestGetDoc(docId: string): Promise<{ exists: () => boolean; data: () => any; updateTime?: string }> {
   const { docsBaseUrl, apiKey } = getFirestoreRestConfig();
   const url = `${docsBaseUrl}/gcap_database/${encodeURIComponent(docId)}?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
@@ -1563,7 +1568,7 @@ async function firestoreRestGetDoc(docId: string): Promise<{ exists: () => boole
     signal: AbortSignal.timeout(10000),
   });
   if (res.status === 404) {
-    return { exists: () => false, data: () => undefined };
+    return { exists: () => false, data: () => undefined, updateTime: "" };
   }
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -1578,6 +1583,7 @@ async function firestoreRestGetDoc(docId: string): Promise<{ exists: () => boole
   return {
     exists: () => true,
     data: () => decoded,
+    updateTime: json?.updateTime || "",
   };
 }
 
@@ -1739,7 +1745,7 @@ async function saveToFirestore(db: ServerDB, forceAll: boolean = false): Promise
       return true;
     }
 
-    const metaIso = db.lastUpdated || new Date().toISOString();
+    const metaIso = forceAll ? new Date().toISOString() : (db.lastUpdated || new Date().toISOString());
     if (nonPresenceWrites > 0 || forceAll) {
       if (useSdk && batch) {
         const metaRef = clientDoc(firestore, "gcap_database", "metadata");
@@ -4917,21 +4923,23 @@ async function startServer() {
   if (isFirestoreAvailable()) {
     syncFromFirestoreNow("startup").catch(() => {});
 
-    // When SDK onSnapshot is unavailable (e.g. REST fallback on production bundles), poll only the tiny metadata doc every 20s
-    if (firestoreMode === "rest") {
-      setInterval(async () => {
-        if (isSavingToFirestore || isFirestorePullRunning) return;
-        try {
-          const metaSnap = await firestoreRestGetDoc("metadata");
-          if (!metaSnap.exists()) return;
-          const remoteMeta = metaSnap.data()?.lastUpdated;
-          if (!remoteMeta) return;
-          if (remoteMeta !== lastRemoteMetaSeen && remoteMeta !== lastSyncedTimestamp) {
-            await syncFromFirestoreNow("rest_poll");
-          }
-        } catch {}
-      }, 20000);
-    }
+    // Poll only the tiny metadata doc (20s in REST mode, 60s safety net in SDK mode) using both lastUpdated & Firestore updateTime
+    const metaPollIntervalMs = firestoreMode === "rest" ? 20000 : 60000;
+    setInterval(async () => {
+      if (isSavingToFirestore || isFirestorePullRunning) return;
+      try {
+        const metaSnap = await firestoreRestGetDoc("metadata");
+        if (!metaSnap.exists()) return;
+        const remoteMeta = metaSnap.data()?.lastUpdated || "";
+        const remoteUpdateTime = metaSnap.updateTime || "";
+        const metaChanged = Boolean(remoteMeta && remoteMeta !== lastRemoteMetaSeen && remoteMeta !== lastSyncedTimestamp);
+        const updateTimeChanged = Boolean(remoteUpdateTime && remoteUpdateTime !== lastRemoteMetaUpdateTime);
+        if (metaChanged || updateTimeChanged) {
+          lastRemoteMetaUpdateTime = remoteUpdateTime || lastRemoteMetaUpdateTime;
+          await syncFromFirestoreNow(firestoreMode === "rest" ? "rest_poll" : "sdk_safety_poll");
+        }
+      } catch {}
+    }, metaPollIntervalMs);
   }
 
   // Cross-Cluster Peer-to-Peer Synchronization (keeps dev and preview/shared URLs aligned cleanly)
@@ -5763,6 +5771,7 @@ async function startServer() {
     const existingWallet = getBestUserWallet(db, cleanId, user);
 
     let wallet = { ...DEFAULT_WALLET, ...existingWallet };
+    const prevCpTotal = Number(wallet.cpBalance || 0) + Number(wallet.cashBalance || 0);
 
     if (incomingWallet && typeof incomingWallet === 'object') {
       wallet = {
@@ -5804,6 +5813,21 @@ async function startServer() {
       }
     } else if (transaction.type === "REFERRAL_BONUS") {
       wallet.cpBalance = (wallet.cpBalance || 0) + Number(transaction.amount || 0);
+    }
+
+    const nextCpTotal = Number(wallet.cpBalance || 0) + Number(wallet.cashBalance || 0);
+    const txNowTs = Date.now();
+    wallet.updatedAt = Math.max(txNowTs, Number(wallet.updatedAt || 0));
+    const affectsCp =
+      transaction.type === "SWAP_GP" ||
+      transaction.type === "SWAP_GP_TO_CP" ||
+      transaction.type === "DEPOSIT" ||
+      transaction.type === "ADMIN_ADD" ||
+      transaction.type === "WITHDRAWAL" ||
+      transaction.type === "REFERRAL_BONUS" ||
+      nextCpTotal !== prevCpTotal;
+    if (affectsCp) {
+      wallet.cpUpdatedAt = Math.max(txNowTs, Number(wallet.cpUpdatedAt || 0));
     }
 
     wallet = reconcileUserWalletOnServer(db, effectiveUserId, user, wallet);
@@ -6054,6 +6078,7 @@ async function startServer() {
     const existingWallet = getBestUserWallet(db, cleanId, user);
 
     let wallet = { ...DEFAULT_WALLET, ...existingWallet };
+    const prevInvCpTotal = Number(wallet.cpBalance || 0) + Number(wallet.cashBalance || 0);
     const amount = Number(investment.investedAmount || 0);
 
     if (incomingWallet && typeof incomingWallet === 'object') {
@@ -6064,6 +6089,13 @@ async function startServer() {
     } else {
       wallet.gpBalance = Math.max(0, (wallet.gpBalance || 0) - amount);
       wallet.totalInvested = (wallet.totalInvested || 0) + amount;
+    }
+
+    const invNowTs = Date.now();
+    wallet.updatedAt = Math.max(invNowTs, Number(wallet.updatedAt || 0));
+    const nextInvCpTotal = Number(wallet.cpBalance || 0) + Number(wallet.cashBalance || 0);
+    if (nextInvCpTotal !== prevInvCpTotal) {
+      wallet.cpUpdatedAt = Math.max(invNowTs, Number(wallet.cpUpdatedAt || 0));
     }
 
     const keysToSave = new Set<string>();
@@ -9184,7 +9216,7 @@ async function startServer() {
   // Periodic background flush to Firestore when daily quota resets or pending diff exists
   setInterval(() => {
     if (
-      firestore &&
+      isFirestoreAvailable() &&
       hasPendingFirestoreSync &&
       lastFirestoreWriteRetryAt <= Date.now() &&
       (!isFirestoreQuotaExhausted || Date.now() - quotaExhaustedTime > 1800000)

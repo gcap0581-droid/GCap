@@ -747,17 +747,38 @@ export async function apiCreateTransaction(
     date: transaction.date || new Date().toISOString(),
   };
 
+  const txNowTs = Date.now();
+  const isCpAffectingTxn =
+    newTxn.type === 'SWAP_GP' ||
+    newTxn.type === 'SWAP_GP_TO_CP' ||
+    newTxn.type === 'TRANSFER' ||
+    newTxn.type === 'DEPOSIT' ||
+    newTxn.type === 'ADMIN_ADD' ||
+    newTxn.type === 'WITHDRAWAL' ||
+    newTxn.type === 'REFERRAL_BONUS';
+  const normalizedWallet: Wallet | undefined = wallet
+    ? {
+        ...wallet,
+        updatedAt: Math.max(txNowTs, Number(wallet.updatedAt || 0)),
+        ...(isCpAffectingTxn
+          ? { cpUpdatedAt: Math.max(txNowTs, Number(wallet.cpUpdatedAt || 0)) }
+          : wallet.cpUpdatedAt
+          ? { cpUpdatedAt: wallet.cpUpdatedAt }
+          : {}),
+      }
+    : undefined;
+
   const { aliases } = findUserAndAllAliases(userId, getCachedFirestoreState()?.users || []);
   const walletsMap: Record<string, Wallet> = {};
-  if (wallet) {
+  if (normalizedWallet) {
     aliases.forEach((alias) => {
-      if (alias) walletsMap[alias] = wallet;
+      if (alias) walletsMap[alias] = normalizedWallet;
     });
   }
   updateFirestoreBridgeCache(
     {
       transactions: [newTxn],
-      ...(wallet ? { wallets: walletsMap } : {}),
+      ...(normalizedWallet ? { wallets: walletsMap } : {}),
     },
     { isFullSnapshot: false }
   );
@@ -767,11 +788,11 @@ export async function apiCreateTransaction(
     apiFetch(`${API_BASE}/transactions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transaction: newTxn, userId, wallet }),
+      body: JSON.stringify({ transaction: newTxn, userId, wallet: normalizedWallet }),
     }).then(async (r) => (r.ok ? r.json().catch(() => null) : null)),
     (async () => {
       await saveTransactionsToFirestore([newTxn]);
-      if (wallet) {
+      if (normalizedWallet) {
         await saveWalletsToFirestore(walletsMap);
       }
       return true;
