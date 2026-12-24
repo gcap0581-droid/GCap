@@ -435,12 +435,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       refreshUsers(false);
     }, 0);
 
-    // 2. Continuous auto-refresh polling every 10 seconds when panel is active/visible
+    // 2. Fallback auto-refresh polling every 60 seconds when panel is active/visible (SSE + Firestore push instantly)
     const autoRefreshInterval = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
         refreshUsers(false);
       }
-    }, 10000);
+    }, 60000);
 
     const handleResume = () => {
       if (document.visibilityState === 'visible') {

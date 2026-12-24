@@ -52,6 +52,7 @@ class RealtimeSyncManager {
   private broadcastChannel: BroadcastChannel | null = null;
   private isConnected: boolean = false;
   private reconnectTimer: any = null;
+  private reconnectAttempts: number = 0;
   private lastEventTimestamp: number = Date.now();
   private audioContext: AudioContext | null = null;
 
@@ -99,6 +100,7 @@ class RealtimeSyncManager {
 
   private connectSSE() {
     if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
     if (this.eventSource) {
       try {
@@ -115,6 +117,7 @@ class RealtimeSyncManager {
 
       this.eventSource.onopen = () => {
         this.isConnected = true;
+        this.reconnectAttempts = 0;
         this.lastEventTimestamp = Date.now();
       };
 
@@ -162,12 +165,14 @@ class RealtimeSyncManager {
           this.eventSource = null;
         }
 
-        // Auto-reconnect after 2.5s
+        // Exponential backoff (5s -> 10s -> 20s -> 40s -> 60s max) prevents preview rate-limit loops
         if (!this.reconnectTimer) {
+          this.reconnectAttempts = Math.min(this.reconnectAttempts + 1, 5);
+          const delayMs = Math.min(60000, 5000 * Math.pow(2, this.reconnectAttempts - 1));
           this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
             this.connectSSE();
-          }, 2500);
+          }, delayMs);
         }
       };
     } catch (err) {

@@ -992,7 +992,7 @@ try {
 
                   if (db.users) {
                     const nowP = Date.now();
-                    const ONLINE_THRESHOLD_MS = 25 * 1000;
+                    const ONLINE_THRESHOLD_MS = 120 * 1000;
                     db.users = db.users.map((u: any) => {
                       const uPhone10 = String(u.phone || '').replace(/[^0-9]/g, '').slice(-10);
                       const p = presenceMap[u.id] || (u.loginId ? presenceMap[u.loginId] : undefined) || (uPhone10 ? presenceMap[uPhone10] : undefined);
@@ -7469,7 +7469,7 @@ async function startServer() {
     }
 
     const nowTs = Date.now();
-    const ONLINE_THRESHOLD_MS = 25 * 1000;
+    const ONLINE_THRESHOLD_MS = 120 * 1000;
 
     const delSet = new Set((db.deletedUserIds || []).map((x: string) => String(x).toLowerCase().trim()));
     const validUsers = db.users.filter((u: any) => {
@@ -8991,14 +8991,18 @@ async function startServer() {
   const distPath = path.join(process.cwd(), "dist");
   const useDist = fs.existsSync(path.join(distPath, "index.html"));
 
-  // 1. Explicitly serve dist/assets with strict Content-Type headers for JavaScript and CSS
+  // 1. Explicitly serve dist/assets with long-term immutable caching for content-hashed bundles
   if (fs.existsSync(path.join(distPath, "assets"))) {
     app.use("/assets", express.static(path.join(distPath, "assets"), {
+      maxAge: "365d",
+      immutable: true,
       setHeaders: (res, filePath) => {
         if (filePath.endsWith(".js")) {
           res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         } else if (filePath.endsWith(".css")) {
           res.setHeader("Content-Type", "text/css; charset=utf-8");
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         }
       }
     }));
@@ -9172,7 +9176,7 @@ async function startServer() {
 
       // Presence Reaper: Check for users who haven't sent a heartbeat in > 25 seconds
       const nowTs = Date.now();
-      const ONLINE_THRESHOLD_MS = 25 * 1000;
+      const ONLINE_THRESHOLD_MS = 120 * 1000;
       let presenceChanged = false;
       const changedUserIds: string[] = [];
       if (Array.isArray(db.users)) {

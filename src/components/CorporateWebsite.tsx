@@ -379,87 +379,80 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
       {/* 2. PRIMARY LOGO HEADER */}
       <header className="bg-slate-950/95 border-b border-amber-500/20 shrink-0 backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-3 sm:px-8 py-3 flex items-center justify-between gap-2">
-          {/* Logo & Brand */}
-          <div className="flex items-center gap-3 cursor-pointer min-w-0 flex-1" onClick={() => handleTabChange('home')}>
-            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border-2 border-amber-400/70 bg-slate-900 shrink-0 shadow-[0_0_20px_rgba(245,158,11,0.4)] flex items-center justify-center">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5">
+          {/* Logo & Brand Lockup */}
+          <div className="flex items-center gap-2.5 sm:gap-3.5 cursor-pointer min-w-0 flex-1" onClick={() => handleTabChange('home')}>
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-amber-400/60 bg-slate-900 shrink-0 shadow-[0_0_14px_rgba(245,158,11,0.2)] flex items-center justify-center">
               <img
                 src={PRIMARY_COMPANY_LOGO}
                 alt="GCap Logo"
                 className="w-full h-full object-cover"
               />
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm sm:text-xl md:text-2xl font-black tracking-tight text-white font-mono leading-tight">
-                  GCap OPC Private Limited
-                </span>
-                <span className="inline-block text-[10px] uppercase font-mono font-black text-slate-950 bg-amber-400 border border-amber-300 px-2 py-0.5 rounded-full shadow-sm">
-                  MCA REG
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-amber-300/90 font-bold truncate mt-0.5">
+            <div className="min-w-0 flex-1 flex flex-col justify-center">
+              <span className="text-[clamp(16px,4.4vw,26px)] font-extrabold tracking-[0.01em] text-white leading-none whitespace-nowrap truncate">
+                GCap OPC Private Limited
+              </span>
+              <p className="text-[clamp(11.5px,3vw,14px)] text-amber-300/90 font-semibold tracking-[0.04em] truncate mt-1 leading-none">
                 {isHi ? 'कॉरपोरेट परिसंपत्ति प्रबंधन' : 'Corporate Asset Management'}
               </p>
             </div>
           </div>
 
-          {/* Action Buttons in Header */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Direct Login Button */}
-            <button
-              id="btn-website-header-login"
-              type="button"
-              onClick={() => {
-                setIsNavMenuOpen(false);
-                onOpenLogin();
-              }}
-              className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/20 active:scale-95"
-            >
-              <LogIn className="w-4 h-4 shrink-0" />
-              <span>{isHi ? 'लॉगिन' : 'Login'}</span>
-            </button>
-
-            {/* Navigation Menu Button - Icon Only (3-lines blinking icon) */}
-            <button
-              id="btn-website-main-menu-toggle"
-              onClick={() => setIsNavMenuOpen(!isNavMenuOpen)}
-              aria-label={isNavMenuOpen ? 'Close Menu' : 'Open Menu'}
-              title={isNavMenuOpen ? (isHi ? 'मेन्यू बंद करें' : 'Close Menu') : (isHi ? 'मुख्य मेन्यू खोलें' : 'Open Main Menu')}
-              className="p-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-yellow-500/20 to-amber-500/20 hover:from-amber-500/30 hover:to-yellow-500/30 border border-amber-500/40 text-amber-300 flex items-center justify-center transition-all cursor-pointer shadow-md active:scale-95"
-            >
-              {isNavMenuOpen ? (
-                <X className="w-5 h-5 text-amber-400" />
-              ) : (
-                <Menu className="w-5 h-5 text-amber-400 animate-pulse" />
-              )}
-            </button>
-          </div>
+          {/* Menu Button Only (Login placed inside menu for a clean header) */}
+          <button
+            id="btn-website-main-menu-toggle"
+            type="button"
+            onClick={() => setIsNavMenuOpen(!isNavMenuOpen)}
+            aria-label={isNavMenuOpen ? 'Close Menu' : 'Open Menu'}
+            title={isNavMenuOpen ? (isHi ? 'मेन्यू बंद करें' : 'Close Menu') : (isHi ? 'मुख्य मेन्यू खोलें' : 'Open Main Menu')}
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-400/35 hover:border-amber-400/60 text-amber-300 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+          >
+            {isNavMenuOpen ? (
+              <X className="w-5 h-5 text-amber-400" />
+            ) : (
+              <Menu className="w-5 h-5 text-amber-400" />
+            )}
+          </button>
         </div>
 
         {/* 3. COLLAPSIBLE NAVIGATION MENU DROPDOWN PANEL */}
         {isNavMenuOpen && (
-          <div className="bg-slate-900/98 border-t border-b border-amber-500/30 px-3 sm:px-8 py-3 shadow-2xl animate-in slide-in-from-top-3 duration-200 backdrop-blur-2xl">
+          <div className="bg-slate-900/98 border-t border-b border-amber-500/25 px-3 sm:px-6 lg:px-8 py-3.5 shadow-2xl animate-in slide-in-from-top-3 duration-200 backdrop-blur-2xl">
             <div className="max-w-7xl mx-auto space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400 border-b border-slate-800 pb-2 flex-wrap gap-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-400 border-b border-slate-800 pb-2.5 flex-wrap gap-2">
                 <span className="text-amber-400 flex items-center gap-1.5">
                   <Menu className="w-3.5 h-3.5" />
-                  <span>{isHi ? 'वेबसाइट नेविगेशन मेन्यू (Navigation Menu)' : 'Website Navigation Menu'}</span>
+                  <span>{isHi ? 'वेबसाइट नेविगेशन मेन्यू' : 'Website Navigation Menu'}</span>
                 </span>
                 
                 {/* Language Toggle inside Menu Panel */}
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400">{isHi ? 'भाषा (Language):' : 'Language:'}</span>
                   <button
                     id="btn-menu-language-toggle"
+                    type="button"
                     onClick={() => setLang(isHi ? 'en' : 'hi')}
-                    className="px-2.5 py-0.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shadow-sm active:scale-95"
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/35 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
                   >
                     <Globe className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{isHi ? '🌐 English में बदलें' : '🌐 Switch to हिन्दी'}</span>
+                    <span>{isHi ? 'English' : 'हिन्दी'}</span>
                   </button>
                 </div>
               </div>
+
+              {/* Member Login Action inside Menu */}
+              <button
+                id="btn-website-header-login"
+                type="button"
+                onClick={() => {
+                  setIsNavMenuOpen(false);
+                  onOpenLogin();
+                }}
+                className="w-full sm:w-auto sm:min-w-[240px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/15 active:scale-[0.99]"
+              >
+                <LogIn className="w-4 h-4 shrink-0" />
+                <span>{isHi ? 'सदस्य लॉगिन (Member Login)' : 'Member Login'}</span>
+              </button>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {tabsConfig.map((tab) => {

@@ -13,7 +13,9 @@ import { getStoredCompanyProfile, saveStoredCompanyProfile } from './utils/compa
 import { saveStoredLiveConfig } from './utils/liveConfigStorage';
 import { apiFetch } from './utils/apiConfig';
 
-import { LoginPage } from './components/LoginPage';
+const LoginPage = lazy(() =>
+  import('./components/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
 
 const CorporateWebsite = lazy(() =>
   import('./components/CorporateWebsite').then((m) => ({ default: m.CorporateWebsite }))
@@ -261,31 +263,33 @@ export default function App() {
   if (!currentUser) {
     return (
       <>
-        <LoginPage
-          onLoginSuccess={(user) => {
-            if (user?.status === 'PENDING_APPROVAL') {
-              clearStoredAuthSession();
-              return;
-            }
-            try {
-              localStorage.setItem(LAST_ACTIVE_TS_KEY, String(Date.now()));
-              localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
-            } catch {}
-            setCurrentUser(user);
-            setIsWebsiteRoute(false);
-            if (typeof window !== 'undefined') {
+        <Suspense fallback={<PageLoader />}>
+          <LoginPage
+            onLoginSuccess={(user) => {
+              if (user?.status === 'PENDING_APPROVAL') {
+                clearStoredAuthSession();
+                return;
+              }
               try {
-                window.scrollTo({ top: 0, behavior: 'auto' });
+                localStorage.setItem(LAST_ACTIVE_TS_KEY, String(Date.now()));
+                localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
               } catch {}
-            }
-          }}
-          language={language}
-          onLanguageChange={setLanguage}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-          onOpenWebsite={navigateToWebsite}
-          onOpenYouTubeStudio={() => setIsYouTubeStudioOpen(true)}
-        />
+              setCurrentUser(user);
+              setIsWebsiteRoute(false);
+              if (typeof window !== 'undefined') {
+                try {
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                } catch {}
+              }
+            }}
+            language={language}
+            onLanguageChange={setLanguage}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            onOpenWebsite={navigateToWebsite}
+            onOpenYouTubeStudio={() => setIsYouTubeStudioOpen(true)}
+          />
+        </Suspense>
         <Suspense fallback={null}>
           {isYouTubeStudioOpen && (
             <YouTubePromoStudioModal

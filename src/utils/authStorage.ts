@@ -1479,19 +1479,20 @@ export function syncServerUsersToLocal(users: UserProfile[]): void {
 
 // Automatic continuous presence synchronization across all devices & PWA
 if (typeof window !== 'undefined') {
-  // Send heartbeat every 20 seconds for active session
+  // Send heartbeat every 60 seconds while tab is visible
   setInterval(() => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const user = getCurrentUser();
     if (user && user.id) {
       sendUserHeartbeat(user.id);
     }
-  }, 20000);
+  }, 60000);
 
-  // Send heartbeat on user interaction (throttled to once per 10s)
+  // Send heartbeat on user interaction (throttled to once per 45s)
   let lastActivityTs = 0;
   const onUserActivity = () => {
     const now = Date.now();
-    if (now - lastActivityTs > 10000) {
+    if (now - lastActivityTs > 45000) {
       lastActivityTs = now;
       const user = getCurrentUser();
       if (user && user.id) {

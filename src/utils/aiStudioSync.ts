@@ -39,6 +39,7 @@ type UpdateCallback = (info: BuildVersionInfo) => void;
 const updateListeners: Set<UpdateCallback> = new Set();
 
 let isChecking = false;
+let lastVersionCheckAt = 0;
 let updateAvailable: BuildVersionInfo | null = null;
 let isUpdatingNow = false;
 
@@ -123,6 +124,9 @@ export async function checkForAiStudioUpdate(autoApplyOnDetect: boolean = true):
   error?: string;
 }> {
   if (isChecking || isUpdatingNow) return { hasUpdate: false };
+  const nowCheck = Date.now();
+  if (nowCheck - lastVersionCheckAt < 60000) return { hasUpdate: false };
+  lastVersionCheckAt = nowCheck;
   isChecking = true;
 
   try {
@@ -189,14 +193,14 @@ export function initAiStudioLiveSync(): () => void {
   // 1. Check immediately on app boot
   checkAndAutoApplyOnLaunch();
 
-  // 2. Background version check every 30 seconds (SSE pushes instant updates immediately)
+  // 2. Background version check every 5 minutes (SSE SYSTEM_FORCE_UPDATE pushes instant updates)
   const interval = setInterval(() => {
     if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
       checkForAiStudioUpdate(true);
     }
-  }, 30000);
+  }, 300000);
 
-  // 3. Whenever user opens/resumes the app on their mobile (visibilitychange)
+  // 3. Whenever user resumes the app on mobile (cooldown prevents request bursts)
   const onVisibilityChange = () => {
     if (document.visibilityState === 'visible') {
       checkForAiStudioUpdate(true);
@@ -204,16 +208,16 @@ export function initAiStudioLiveSync(): () => void {
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
-  // 4. Window focus check
+  // 4. Window focus check (throttled by 60s cooldown)
   const onFocus = () => {
     checkForAiStudioUpdate(true);
   };
   window.addEventListener('focus', onFocus);
 
-  // 5. SSE Real-Time Sync: Listen for SYSTEM_FORCE_UPDATE from Admin or Server
+  // 5. SSE Real-Time Sync: Only check build on explicit SYSTEM_FORCE_UPDATE (not every STATE_CHANGED)
   const unsubscribeSse = subscribeToRealtimeEvents((event) => {
-    if (event.type === 'SYSTEM_FORCE_UPDATE' || event.type === 'STATE_CHANGED') {
-      console.log('[AutoSync] SSE System Update event received, verifying build...');
+    if (event.type === 'SYSTEM_FORCE_UPDATE') {
+      lastVersionCheckAt = 0;
       checkForAiStudioUpdate(true);
     }
   });

@@ -334,12 +334,12 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     // Mark online shortly after mount so it doesn't compete with initial render
     const initialPingTimer = setTimeout(() => markOnline(true), 500);
 
-    // Repeat active heartbeat every 10 seconds while window is open (well under 35s online threshold)
+    // Repeat active heartbeat every 45 seconds while window is visible (matches server 120s online window)
     const heartbeatInterval = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
         markOnline(false);
       }
-    }, 10000);
+    }, 45000);
 
     const handleForeground = () => markOnline(false);
     const handleVisibilityChange = () => {
@@ -1193,13 +1193,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       }
     };
 
-    // Run immediately, then poll every 20s when visible (SSE + Firestore handle instant pushes)
+    // Run immediately, then poll every 60s when visible (SSE + Firestore handle instant pushes)
     syncWithCentralDb();
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
         syncWithCentralDb();
       }
-    }, 20000);
+    }, 60000);
 
     const handleResume = () => {
       if (document.visibilityState === 'visible') {
@@ -1376,7 +1376,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
         refreshMessages();
       }
-    }, 45000);
+    }, 120000);
     return () => clearInterval(interval);
   }, [currentUser?.id]);
 
@@ -2971,15 +2971,17 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     // Send heartbeat immediately on load/login
     sendUserHeartbeat(currentUser.id);
 
-    // Heartbeat every 10 seconds to keep Online status active in Admin Panel & worldwide
+    // Heartbeat every 60 seconds when visible to keep Online status active without triggering rate limits
     const hbInterval = setInterval(() => {
-      sendUserHeartbeat(currentUser.id);
-    }, 10000);
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        sendUserHeartbeat(currentUser.id);
+      }
+    }, 60000);
 
     let lastActivityPing = Date.now();
     const handleUserActivity = () => {
       const now = Date.now();
-      if (now - lastActivityPing > 5000) {
+      if (now - lastActivityPing > 45000) {
         lastActivityPing = now;
         sendUserHeartbeat(currentUser.id);
       }

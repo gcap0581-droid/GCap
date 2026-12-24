@@ -11,10 +11,27 @@ export default defineConfig({
   build: {
     target: 'esnext',
     chunkSizeWarningLimit: 3000,
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter(
+          (dep) =>
+            !dep.includes('vendor-xlsx') &&
+            !dep.includes('vendor-jspdf') &&
+            !dep.includes('vendor-html2canvas') &&
+            !dep.includes('vendor-charts') &&
+            !dep.includes('vendor-firebase') &&
+            !dep.includes('vendor-three')
+        ),
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('commonjsHelpers') || id.includes('\0commonjsHelpers')) {
+          if (
+            id.includes('commonjsHelpers') ||
+            id.includes('\0commonjsHelpers') ||
+            id.includes('vite/preload-helper') ||
+            id.includes('\0vite/preload-helper')
+          ) {
             return 'vendor-react';
           }
           if (id.includes('node_modules')) {
@@ -31,11 +48,20 @@ export default defineConfig({
             if (id.includes('lucide-react')) {
               return 'vendor-icons';
             }
-            if (id.includes('xlsx') || id.includes('jspdf')) {
-              return 'vendor-export';
+            if (id.includes('xlsx')) {
+              return 'vendor-xlsx';
+            }
+            if (id.includes('jspdf')) {
+              return 'vendor-jspdf';
+            }
+            if (id.includes('html2canvas')) {
+              return 'vendor-html2canvas';
             }
             if (id.includes('recharts') || id.includes('d3-')) {
               return 'vendor-charts';
+            }
+            if (id.includes('three')) {
+              return 'vendor-three';
             }
           }
         },
