@@ -54,7 +54,6 @@ import {
 } from '../types';
 import { formatINR, formatCP } from '../utils/storage';
 import { PRIMARY_COMPANY_LOGO } from '../utils/logoAssets';
-import { OFFICIAL_APK_DOWNLOAD_URL } from '../utils/apkConfig';
 
 export type AdminDrawerSubTab =
   | 'OVERVIEW'
@@ -815,13 +814,6 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                           },
                         ]
                       : []),
-                    {
-                      id: 'apk-download',
-                      label: isHi ? 'एंड्रॉइड APK डाउनलोड' : 'Download Android APK',
-                      icon: Smartphone,
-                      meta: '.apk',
-                      href: OFFICIAL_APK_DOWNLOAD_URL,
-                    },
                     ...(onOpenWebsite
                       ? [
                           {
