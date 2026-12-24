@@ -5,9 +5,18 @@ import {
   Flame,
   Clock,
   Percent,
+  Leaf,
+  Sparkles,
+  ShoppingBag,
+  Activity,
+  ExternalLink,
+  Handshake,
 } from 'lucide-react';
 import { Language, Wallet, InvestmentPlan } from '../types';
 import { getStoredPlans } from '../utils/plansStorage';
+import ayurvecareHeroImg from '../assets/images/ayurvecare_partner_hero_1797866010962.jpg';
+
+const AYURVECARE_URL = 'https://ayurvecare-advanced-ayurvedic-wellness-mlm-platfo.ai.studio/';
 
 interface EcommerceBannerProps {
   language: Language;
@@ -27,22 +36,36 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
 }) => {
   const isHi = language === 'hi';
   const [activeSlide, setActiveSlide] = useState(0);
+  const [ayurImgFailed, setAyurImgFailed] = useState(false);
 
   const activePlans = plans && plans.length > 0 ? plans : getStoredPlans();
+
+  interface DealFeature {
+    icon: React.ReactNode;
+    label: string;
+  }
 
   interface DealItem {
     id: string;
     tag: string;
     tagColor: string;
+    secondaryTag?: string;
+    secondaryIcon?: React.ReactNode;
     title: string;
     desc: string;
     badgeText: string;
     badgeSub: string;
+    badgeClass?: string;
     ctaText: string;
+    ctaClass?: string;
     targetTab: 'dashboard' | 'plans' | 'investments' | 'wallet' | 'calculator' | 'rules';
     action?: () => void;
+    href?: string;
     gradient: string;
     middleFeature: string;
+    features?: DealFeature[];
+    bgImage?: string;
+    bgImageAlt?: string;
   }
 
   const planDeals: DealItem[] = activePlans.map((plan) => {
@@ -117,11 +140,49 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
       gradient: 'from-amber-950/40 via-slate-900/95 to-slate-950 border-amber-500/40',
       middleFeature: isHi ? 'तत्काल UPI क्रेडिट' : 'Instant UPI Credit',
     },
+    {
+      id: 'deal-ayurvecare',
+      tag: isHi ? 'AyurveCare · बिज़नेस एसोसिएट' : 'AyurveCare · Business Associate',
+      tagColor: 'bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500 text-slate-950 font-black',
+      secondaryTag: isHi ? 'आयुर्वेद एवं वेलनेस' : 'Ayurveda & Wellness',
+      secondaryIcon: <Handshake className="w-3.5 h-3.5 text-emerald-400 shrink-0" />,
+      title: isHi
+        ? 'AyurveCare — समग्र आयुर्वेदिक वेलनेस एवं वितरण प्लेटफ़ॉर्म'
+        : 'AyurveCare — Holistic Ayurvedic Wellness & MLM Platform',
+      desc: isHi
+        ? 'AI-आधारित दोष विश्लेषण (वात·पित्त·कफ), प्राकृतिक हर्बल ई-कॉमर्स, दैनिक स्वास्थ्य ट्रैकर और संगठित MLM वितरण नेटवर्क।'
+        : 'AI-powered Dosha analysis (Vata·Pitta·Kapha), natural herbal e-commerce, daily health tracker & structured MLM network.',
+      badgeText: 'AyurveCare',
+      badgeSub: isHi ? 'सहयोगी प्लेटफ़ॉर्म' : 'Associate Portal',
+      badgeClass: 'text-emerald-300',
+      ctaText: isHi ? 'वेबसाइट खोलें' : 'Visit Website',
+      ctaClass: 'bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 hover:from-emerald-300 hover:to-teal-300 text-slate-950 rounded-xl shadow-lg shadow-emerald-950/60',
+      targetTab: 'dashboard' as const,
+      href: AYURVECARE_URL,
+      gradient: 'from-emerald-950/80 via-slate-950/95 to-teal-950/80 border-emerald-500/40',
+      middleFeature: isHi ? 'हर्बल ई-कॉमर्स' : 'Herbal Store',
+      features: [
+        {
+          icon: <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />,
+          label: isHi ? 'AI दोष विश्लेषण' : 'AI Dosha Analysis',
+        },
+        {
+          icon: <ShoppingBag className="w-3 h-3 text-emerald-400 shrink-0" />,
+          label: isHi ? 'हर्बल ई-कॉमर्स' : 'Herbal Store',
+        },
+        {
+          icon: <Activity className="w-3 h-3 text-cyan-400 shrink-0" />,
+          label: isHi ? 'हेल्थ ट्रैकर व MLM' : 'Health Tracker & MLM',
+        },
+      ],
+      bgImage: ayurvecareHeroImg,
+      bgImageAlt: isHi ? 'AyurveCare आयुर्वेदिक वेलनेस' : 'AyurveCare Ayurvedic Wellness',
+    },
   ];
 
   const [isPaused, setIsPaused] = useState(false);
 
-  // Auto-scroll banner every 4 seconds continuously, pausing on touch/hover
+  // Auto-scroll banner every 4.5 seconds continuously, pausing on touch/hover
   useEffect(() => {
     if (isPaused) return;
     const timer = setInterval(() => {
@@ -130,7 +191,8 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
     return () => clearInterval(timer);
   }, [deals.length, isPaused]);
 
-  const currentDeal = deals[activeSlide];
+  const safeSlideIndex = activeSlide % deals.length;
+  const currentDeal = deals[safeSlideIndex];
 
   return (
     <div className="space-y-3.5">
@@ -142,6 +204,21 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
         onTouchEnd={() => setIsPaused(false)}
         className={`relative overflow-hidden rounded-3xl border bg-gradient-to-r ${currentDeal.gradient} p-3.5 sm:p-5 shadow-2xl shadow-black/50 backdrop-blur-2xl h-[245px] sm:h-[215px] flex flex-col justify-between select-none`}
       >
+        {/* Optional slide hero image blended smoothly on the right */}
+        {currentDeal.bgImage && !ayurImgFailed && (
+          <div className="absolute inset-y-0 right-0 w-[55%] sm:w-[46%] pointer-events-none overflow-hidden">
+            <img
+              src={currentDeal.bgImage}
+              alt={currentDeal.bgImageAlt || currentDeal.title}
+              referrerPolicy="no-referrer"
+              onError={() => setAyurImgFailed(true)}
+              className="w-full h-full object-cover opacity-35 sm:opacity-45 transition-transform duration-700"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-emerald-950 via-emerald-950/75 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-emerald-950/30" />
+          </div>
+        )}
+
         {/* Background glow orbs */}
         <div className="absolute -right-10 -bottom-10 w-52 h-52 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
         <div className="absolute left-1/3 -top-10 w-48 h-48 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
@@ -149,12 +226,13 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 relative z-10 h-full overflow-hidden">
           <div className="space-y-1.5 max-w-2xl flex-1 overflow-hidden">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className={`text-[10px] sm:text-xs uppercase px-2.5 py-0.5 rounded-full shadow-md font-extrabold ${currentDeal.tagColor}`}>
+              <span className={`inline-flex items-center gap-1 text-[10px] sm:text-xs uppercase px-2.5 py-0.5 rounded-full shadow-md font-extrabold ${currentDeal.tagColor}`}>
+                {currentDeal.id === 'deal-ayurvecare' && <Leaf className="w-3 h-3 shrink-0" />}
                 {currentDeal.tag}
               </span>
               <span className="text-[10px] text-slate-300 bg-slate-950/80 px-2 py-0.5 rounded-full border border-slate-800 flex items-center gap-1 font-mono shadow-sm">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />
-                {isHi ? 'सीमित समय ऑफर' : 'Limited Period Offer'}
+                {currentDeal.secondaryIcon || <Clock className="w-3.5 h-3.5 text-amber-400" />}
+                {currentDeal.secondaryTag || (isHi ? 'सीमित समय ऑफर' : 'Limited Period Offer')}
               </span>
             </div>
 
@@ -168,25 +246,39 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
 
             {/* Micro action tags - Horizontal Scrollable Row without Clipping */}
             <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none w-full pt-0.5 text-[10px] sm:text-[11px] text-slate-300">
-              <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
-                <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                {isHi ? '100% मूलधन सुरक्षित' : '100% Safe'}
-              </span>
-              <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
-                <Flame className="w-3 h-3 text-amber-400" />
-                {currentDeal.middleFeature}
-              </span>
-              <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
-                <Percent className="w-3 h-3 text-cyan-400" />
-                {isHi ? '2% निकासी शुल्क' : '2% Fee'}
-              </span>
+              {currentDeal.features ? (
+                currentDeal.features.map((feat, i) => (
+                  <span
+                    key={i}
+                    className="flex items-center gap-1 bg-slate-950/75 px-2 py-0.5 rounded-lg border border-emerald-500/25 shadow-sm font-medium shrink-0 text-emerald-100"
+                  >
+                    {feat.icon}
+                    {feat.label}
+                  </span>
+                ))
+              ) : (
+                <>
+                  <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
+                    <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                    {isHi ? '100% मूलधन सुरक्षित' : '100% Safe'}
+                  </span>
+                  <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
+                    <Flame className="w-3 h-3 text-amber-400" />
+                    {currentDeal.middleFeature}
+                  </span>
+                  <span className="flex items-center gap-1 bg-slate-950/70 px-2 py-0.5 rounded-lg border border-slate-800 shadow-sm font-medium shrink-0">
+                    <Percent className="w-3 h-3 text-cyan-400" />
+                    {isHi ? '2% निकासी शुल्क' : '2% Fee'}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
           {/* Right side Deal Badge & Button */}
           <div className="flex items-center md:flex-col md:items-end justify-between w-full md:w-auto gap-2.5 shrink-0 pt-1.5 md:pt-0 border-t md:border-t-0 border-slate-800/80">
             <div className="text-left md:text-right">
-              <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono tracking-tight leading-none">
+              <div className={`text-xl sm:text-2xl font-black font-mono tracking-tight leading-none ${currentDeal.badgeClass || 'text-emerald-400'}`}>
                 {currentDeal.badgeText}
               </div>
               <div className="text-[9px] sm:text-[10px] text-slate-400 uppercase font-bold tracking-wider">
@@ -194,30 +286,46 @@ export const EcommerceBanner: React.FC<EcommerceBannerProps> = ({
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                if (currentDeal.action) {
-                  currentDeal.action();
-                } else {
-                  onNavigateTab(currentDeal.targetTab);
-                }
-              }}
-              className="gcap-btn-gold px-4 py-2 font-black text-xs flex items-center gap-1.5 shadow-lg active:scale-95"
-            >
-              <span>{currentDeal.ctaText}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            {currentDeal.href ? (
+              <a
+                href={currentDeal.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`px-4 py-2 font-black text-xs inline-flex items-center gap-1.5 transition-all active:scale-95 whitespace-nowrap ${currentDeal.ctaClass || 'gcap-btn-gold shadow-lg'}`}
+              >
+                <span>{currentDeal.ctaText}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              </a>
+            ) : (
+              <button
+                onClick={() => {
+                  if (currentDeal.action) {
+                    currentDeal.action();
+                  } else {
+                    onNavigateTab(currentDeal.targetTab);
+                  }
+                }}
+                className="gcap-btn-gold px-4 py-2 font-black text-xs flex items-center gap-1.5 shadow-lg active:scale-95"
+              >
+                <span>{currentDeal.ctaText}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
         {/* Carousel Dots */}
-        <div className="flex items-center justify-center gap-2 pt-1.5 shrink-0 border-t border-slate-800/50">
+        <div className="flex items-center justify-center gap-2 pt-1.5 shrink-0 border-t border-slate-800/50 relative z-10">
           {deals.map((deal, idx) => (
             <button
               key={deal.id}
               onClick={() => setActiveSlide(idx)}
               className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                activeSlide === idx ? 'w-8 bg-gradient-to-r from-amber-400 to-yellow-400 shadow-sm' : 'w-2 bg-slate-700 hover:bg-slate-500'
+                safeSlideIndex === idx
+                  ? deal.id === 'deal-ayurvecare'
+                    ? 'w-8 bg-gradient-to-r from-emerald-400 to-teal-400 shadow-sm'
+                    : 'w-8 bg-gradient-to-r from-amber-400 to-yellow-400 shadow-sm'
+                  : 'w-2 bg-slate-700 hover:bg-slate-500'
               }`}
               title={`Slide ${idx + 1}`}
             />
